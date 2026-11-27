@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shader LLM training — Level 2</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #101117;
+      color: #f0f1f7;
+      --surface: #181a23;
+      --line: #303342;
+      --muted: #a8adbf;
+      --accent: #c8ff83;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1100px; margin: auto; padding: clamp(20px, 5vw, 60px); }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.055em; }
+    h2, p, figure, dl, dd { margin: 0; }
+    h2 { font-size: 1rem; }
+    header p { color: var(--muted); margin-top: 8px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-top: 26px; align-items: start; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .muted, figcaption { color: var(--muted); font-size: .875rem; }
+    .mono, output, dd, code { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+    [hidden] { display: none !important; }
+    .prediction-stack, aside { display: grid; gap: 16px; min-width: 0; }
+    button, select, textarea { background: #252837; border: 1px solid var(--line); border-radius: 8px; color: inherit; font: inherit; }
+    button, select { padding: 7px 10px; }
+    button { cursor: pointer; font-size: .875rem; font-weight: 650; }
+    button.primary { background: var(--accent); color: #19210f; border-color: var(--accent); }
+    button:hover:enabled { filter: brightness(1.15); }
+    button:disabled, select:disabled, textarea:disabled { opacity: .5; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    textarea { display: block; width: 100%; padding: 9px; min-height: 66px; resize: vertical; }
+    select { font-size: .875rem; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+    canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; border-radius: 5px; background: #101117; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .field { display: grid; gap: 6px; }
+    .field + .field, .section-gap { margin-top: 12px; }
+    .small-label { font-weight: 650; color: inherit; }
+    .note { margin-top: 10px; line-height: 1.45; }
+    .eval-result { display: grid; align-content: center; gap: 2px; min-width: 0; }
+    .eval-result output { overflow-wrap: anywhere; }
+    #prediction-token { color: var(--accent); }
+    #shown-context { overflow-wrap: anywhere; }
+    .token-slots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); text-align: center; gap: 2px; margin: 8px 0 5px; }
+    .token-slot { font-size: .78rem; line-height: 1.25; padding: 4px 1px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    .context-map { display: grid; grid-template-columns: 76px minmax(0, 1fr); grid-auto-rows: calc(var(--token-rows) * 11px); gap: 8px; align-items: stretch; max-height: 340px; overflow-y: auto; }
+    .context-labels { display: grid; grid-auto-rows: 1fr; margin: 0; padding: 0; list-style: none; text-align: right; }
+    .context-labels li { font: .67rem/1 ui-monospace, monospace; display: flex; align-items: center; justify-content: flex-end; min-height: 10px; color: var(--muted); }
+    .context-labels li.active { color: var(--accent); }
+    #context-image { height: 100%; }
+    .context-positions { padding-left: 84px; }
+    .probabilities { list-style: none; display: grid; gap: 5px; padding: 0; margin: 12px 0 0; max-height: 420px; overflow-y: auto; }
+    .probability { display: grid; grid-template-columns: 74px minmax(0, 1fr) 49px; align-items: center; gap: 6px; font-size: .76rem; }
+    .probability span:last-child { text-align: right; }
+    .probability-bar { display: block; border-radius: 3px; height: 7px; background: #252837; overflow: hidden; }
+    .probability-bar span { display: block; height: 100%; background: var(--muted); }
+    .probability.winner { color: var(--accent); font-weight: 700; }
+    .probability.winner .probability-bar span { background: var(--accent); }
+    .loss-chart { aspect-ratio: 660 / 180; image-rendering: auto; margin-top: 12px; }
+    .completion-samples { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: 0 12px; margin-top: 10px; }
+    .completion-samples dt, .completion-samples dd { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+    .completion-samples dt { color: var(--muted); }
+    .completion-samples dd { margin: 0; }
+    summary { cursor: pointer; font-weight: 650; }
+    .inspectors { display: grid; gap: 12px; margin-top: 10px; }
+    figcaption { margin-bottom: 6px; }
+    .activation-image { aspect-ratio: 28 / 1; min-height: 18px; }
+    .weight-image { height: clamp(62px, 11vw, 105px); }
+    .architecture {
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 24px;
+      width: min(100%, 18rem);
+      margin: 16px auto 0;
+      padding: 0;
+      list-style: none;
+      text-align: center;
+    }
+    .architecture li { position: relative; padding: 8px; border: 1px solid var(--line); border-radius: 7px; font-size: .78rem; background: #101117; }
+    .architecture li:not(:last-child)::before,
+    .architecture li:not(:last-child)::after { content: ""; position: absolute; left: 50%; color: var(--muted); }
+    .architecture li:not(:last-child)::before { bottom: 100%; height: 21px; border-left: 1px solid; }
+    .architecture li:not(:last-child)::after {
+      bottom: calc(100% + 14px);
+      width: 8px;
+      height: 8px;
+      border-top: 1px solid;
+      border-left: 1px solid;
+      transform: translateX(-50%) rotate(45deg);
+    }
+    .architecture strong { display: block; margin-bottom: 4px; }
+    .architecture .trainable { border-color: var(--accent); }
+    #error { color: #ffaba6; margin-top: 14px; }
+    @media (max-width: 780px) {
+      .layout { grid-template-columns: 1fr; }
+      main { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Shader LLM training · Level 2</h1>
+      <p>Predict the next token from an image of the last eight tokens.</p>
+    </header>
+    <p id="error" role="alert" hidden></p>
+    <div class="layout">
+      <div class="prediction-stack">
+        <section class="card" aria-labelledby="training-title">
+          <div class="row"><h2 id="training-title">Training</h2><span class="muted">Step <output id="steps">0</output></span></div>
+          <div class="actions">
+            <button class="primary" id="train-step" disabled>Train step</button>
+            <button id="play-training" disabled>Play training</button>
+            <button id="reset-weights" disabled>Reset weights</button>
+          </div>
+          <label class="field section-gap" for="learning-rate">
+            <span class="row muted"><span>Learning rate</span><output id="learning-rate-value">0.03</output></span>
+            <input id="learning-rate" type="range" min="-5" max="-0.5" step="0.01" value="-1.52" disabled>
+          </label>
+          <div class="row section-gap">
+            <label class="muted" for="steps-per-frame">Steps per update</label>
+            <select id="steps-per-frame" disabled><option>1</option><option selected>4</option><option>16</option><option>32</option></select>
+          </div>
+          <div class="actions">
+            <button id="use-training-context" disabled>Copy example to prompt</button>
+          </div>
+          <p class="muted note" id="corpus-summary"></p>
+        </section>
+        <section class="card" aria-labelledby="loss-title">
+          <div class="row"><h2 id="loss-title">Training loss</h2><span class="muted">20-step mean <output id="loss">—</output></span></div>
+          <canvas class="loss-chart" id="loss-chart" width="660" height="180" role="img" aria-label="Training cross-entropy, shown as a trailing 20-step mean since reset"></canvas>
+        </section>
+        <section class="card" aria-labelledby="preview-title">
+          <div class="row">
+            <h2 id="preview-title">Context window</h2>
+            <span class="muted" id="preview-source">Prompt</span>
+          </div>
+          <p class="muted note" id="training-target" hidden>Training target <output id="target-token">—</output></p>
+          <p id="shown-context" class="mono muted note"></p>
+          <div class="context-positions">
+            <div id="token-slots" class="token-slots" aria-hidden="true"></div>
+          </div>
+          <div class="context-map" role="region" aria-label="Context token rows" tabindex="0">
+            <ol id="context-labels" class="context-labels" aria-hidden="true"></ol>
+            <canvas id="context-image" role="img" aria-label="Context window. Columns are token positions. Rows are the start marker and dictionary entries."></canvas>
+          </div>
+          <p id="unknown-tokens" class="muted note" hidden></p>
+        </section>
+        <section class="card" aria-labelledby="completions-title">
+          <div class="row">
+            <h2 id="completions-title">Sample completions</h2>
+            <span class="muted">Evaluated at step <output id="completion-step">—</output></span>
+          </div>
+          <dl class="completion-samples" id="completion-samples"></dl>
+        </section>
+        <details class="card" id="activation-images">
+          <summary>Layer images</summary>
+          <div class="inspectors">
+            <figure><figcaption>Hidden ReLU activations</figcaption><canvas class="activation-image" id="hidden-image" role="img" aria-label="Hidden ReLU activations by unit"></canvas></figure>
+            <figure><figcaption>Linear logits</figcaption><canvas class="activation-image" id="logit-image" role="img" aria-label="Linear logits in dictionary order. Mid-gray is zero."></canvas></figure>
+            <figure><figcaption>Token probabilities</figcaption><canvas class="activation-image" id="probability-image" role="img" aria-label="Next-token probabilities in dictionary order"></canvas></figure>
+          </div>
+        </details>
+        <details class="card" id="weight-images">
+          <summary>Layer weights</summary>
+          <p class="muted note">Each pixel is a weight. Rows are destination units. The last column is the bias. Black is negative, gray is zero, and white is positive.</p>
+          <div class="inspectors">
+            <figure><figcaption>Context pixels → hidden units</figcaption><canvas class="weight-image" id="hidden-weights" role="img" aria-label="Hidden-layer weight matrix"></canvas></figure>
+            <figure><figcaption>Hidden units → dictionary logits</figcaption><canvas class="weight-image" id="output-weights" role="img" aria-label="Output-layer weight matrix"></canvas></figure>
+          </div>
+        </details>
+        <details class="card">
+          <summary>Model diagram</summary>
+          <ol class="architecture" role="list" aria-label="Forward pass from input to next token">
+            <li><strong>Context window</strong><span id="image-shape"></span></li>
+            <li class="trainable"><strong>Dense · ReLU</strong>48 hidden units</li>
+            <li class="trainable"><strong>Dense · Linear</strong><span id="dictionary-shape"></span></li>
+            <li><strong>Softmax</strong>Next-token probabilities</li>
+            <li><strong>Argmax</strong>Predicted next token</li>
+          </ol>
+        </details>
+      </div>
+      <aside>
+        <section class="card" aria-labelledby="prompt-title">
+          <h2 id="prompt-title">Prompt</h2>
+          <label for="prompt" class="field muted section-gap">Type a context
+            <textarea id="prompt" disabled spellcheck="false">a pumpkin is growing in the</textarea>
+          </label>
+          <div class="actions">
+            <button id="eval-step" disabled>Eval prompt</button>
+            <div class="eval-result">
+              <span class="muted" id="argmax-label">Argmax</span>
+              <span><output id="prediction-token" aria-labelledby="argmax-label">—</output> <output id="confidence" class="muted" aria-label="Probability">—</output></span>
+            </div>
+            <button id="generate-token" disabled>Append argmax</button>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="distribution-title">
+          <div class="row"><h2 id="distribution-title">Next-token probabilities</h2><span class="muted" id="dictionary-count"></span></div>
+          <ol id="probabilities" class="probabilities mono" aria-label="Dictionary probabilities" tabindex="0"></ol>
+        </section>
+      </aside>
+    </div>
+    <canvas id="gpu" width="1" height="1" hidden></canvas>
+  </main>
+  <script id="corpus" type="text/plain">A carrot is growing in the garden.<stop>
+A fish is swimming in the sea.<stop>
+A sailboat is sailing in the sea.<stop>
+The cat sat on the mat.<stop>
+The dog is barking at the cat.<stop>
+The dog sat on the couch.<stop>
+Two birds are flying.<stop>
+A rabbit is hopping in the field.<stop>
+A squirrel is climbing the tree.<stop>
+The cow is grazing in the meadow.<stop>
+A butterfly is resting on the flower.<stop>
+The frog is jumping into the pond.<stop>
+A pumpkin is growing in the garden.<stop>
+A dolphin is swimming in the ocean.<stop>
+A seagull is soaring over the sea.<stop>
+The cat is sleeping on the rug.<stop>
+The dog is chasing the squirrel.<stop>
+The puppy sat on the blanket.<stop>
+Three birds are singing in the tree.<stop>
+A deer is grazing in the field.<stop>
+A butterfly is fluttering near the flower.<stop>
+The frog is resting on a lily pad.<stop>
+A tomato is ripening in the garden.<stop>
+A whale is diving in the ocean.<stop>
+A canoe is floating on the lake.<stop>
+The kitten is playing on the mat.<stop>
+The dog is running after the ball.<stop>
+The cat curled up on the chair.<stop>
+Four ducks are waddling by the pond.<stop>
+A horse is trotting in the meadow.<stop>
+A bee is buzzing around the flower.<stop>
+The turtle is basking on a rock.<stop>
+A turtle is crawling on the sand.<stop>
+A monkey is swinging from the tree.<stop>
+The horse is running in the field.<stop>
+A bee is buzzing around the flowers.<stop>
+The train is moving on the tracks.<stop>
+A child is playing in the park.<stop>
+The sun is shining in the sky.<stop>
+A chef is cooking in the kitchen.<stop>
+The wind is blowing through the trees.<stop>
+A dolphin is jumping in the ocean.<stop>
+The clock is ticking on the wall.<stop>
+A snail is moving on the leaf.<stop>
+The elephant is drinking from the river.<stop>
+A spider is spinning a web.<stop>
+The owl is hooting in the night.<stop>
+A fox is running through the forest.<stop>
+The candle is burning on the table.<stop>
+A parrot is talking to the people.<stop>
+The waves are crashing on the shore.<stop>
+A baby is sleeping in the crib.<stop>
+The playful puppy is chasing a bright red ball.<stop>
+A tall giraffe is eating fresh green leaves from the tree.<stop>
+The sleepy cat is curled up on the soft, warm blanket.<stop>
+A shiny blue car is speeding down the empty road.<stop>
+The gentle breeze is moving through the golden wheat fields.<stop>
+A tiny hummingbird is hovering near the fragrant purple flowers.<stop>
+The massive elephant is drinking from the cool, clear river.<stop>
+The old wooden boat is floating on the calm, peaceful lake.<stop>
+A hungry squirrel is nibbling on a crunchy brown acorn.<stop>
+The excited child is jumping on the bouncy trampoline.<stop>
+A fluffy white rabbit is hiding under the thick green bush.<stop>
+The glowing moon is rising over the dark, quiet forest.<stop>
+A fast black horse is galloping across the wide, open field.<stop>
+The little boy is carrying a heavy blue backpack to school.<stop>
+A scary thunderstorm is shaking the small wooden house.<stop>
+The friendly dolphin is swimming in the deep blue ocean.<stop>
+A delicious chocolate cake is sitting on the fancy table.<stop>
+The tired old man is resting on the worn-out wooden bench.<stop>
+The young artist is painting a colorful sunset on the canvas.<stop>
+A strong wind is blowing through the tall green pine trees.<stop>
+</script>
+  <script>
+    (() => {
+      const get = id => document.getElementById(id);
+      const contextSize = 8;
+      const hiddenSize = 48;
+      const startToken = "⟨start⟩";
+      const stopToken = "<stop>";
+      const completionSeeds = [
+        "The cat sat", "A pumpkin is", "Two birds are", "The frog is", "A snail is",
+        "The wind is", "The playful puppy", "A tiny hummingbird", "The glowing moon", "A strong wind"
+      ];
+      const completionInterval = 250;
+      const completionWordLimit = 10;
+      const lossWindow = 20;
+
+      function tokenize(text) {
+        return text.toLowerCase().match(/<stop>|[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|[^\s]/gu) || [];
+      }
+
+      const corpus = get("corpus").textContent;
+      const sentences = corpus.split(/\r?\n/).map(tokenize).filter(tokens => tokens.length > 0);
+      const dictionary = [...new Set(sentences.flat())].sort();
+      const tokenRows = new Map(dictionary.map((token, index) => [token, index]));
+      const imageRows = [startToken, ...dictionary];
+      const imageHeight = imageRows.length;
+      get("context-image").parentElement.style.setProperty("--token-rows", imageHeight);
+      const inputSize = contextSize * imageHeight;
+      const vocabularySize = dictionary.length;
+      const examples = sentences.flatMap(tokens =>
+        tokens.map((token, index) => ({ context: tokens.slice(0, index), target: tokenRows.get(token) })));
+
+      const trainButton = get("train-step");
+      const playButton = get("play-training");
+      const resetButton = get("reset-weights");
+      const evalButton = get("eval-step");
+      const generateButton = get("generate-token");
+      const copyButton = get("use-training-context");
+      const prompt = get("prompt");
+      const learningRate = get("learning-rate");
+      const stepsPerFrame = get("steps-per-frame");
+      const activationImages = get("activation-images");
+      const weightImages = get("weight-images");
+      const error = get("error");
+      const controls = [trainButton, playButton, resetButton, evalButton, generateButton, copyButton,
+        prompt, learningRate, stepsPerFrame];
+
+      function reportError(problem) {
+        for (const control of controls) control.disabled = true;
+        error.textContent = problem.message;
+        error.hidden = false;
+      }
+
+      function createModel() {
+        const canvas = get("gpu");
+        const gl = canvas.getContext("webgl2", { antialias: false, depth: false, stencil: false });
+        if (!gl || !gl.getExtension("EXT_color_buffer_float")) {
+          throw new Error("WebGL 2 with EXT_color_buffer_float is required to train this model.");
+        }
+        gl.bindVertexArray(gl.createVertexArray());
+
+        const vertexSource = `#version 300 es
+          void main() {
+            vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+            gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+          }`;
+        const fragmentHeader = "#version 300 es\nprecision highp float;\nprecision highp int;\n" +
+          "const int contextSize = " + contextSize + ";\n" +
+          "const int imageHeight = " + imageHeight + ";\n" +
+          "const int inputSize = " + inputSize + ";\n" +
+          "const int hiddenSize = " + hiddenSize + ";\n" +
+          "const int vocabularySize = " + vocabularySize + ";\n" +
+          `out vec4 pixelValue;
+          float at(sampler2D image, int x, int y) {
+            return texelFetch(image, ivec2(x, y), 0).r;
+          }
+          void writeValue(float value) {
+            pixelValue = vec4(value, 0.0, 0.0, 1.0);
+          }
+          `;
+        const shaders = {
+          hidden: `
+            uniform sampler2D contextImage;
+            uniform sampler2D weights;
+            void main() {
+              int unit = int(gl_FragCoord.x);
+              float sum = at(weights, inputSize, unit);
+              // Every hidden unit connects to the whole context image.
+              for (int row = 0; row < imageHeight; row++) {
+                for (int position = 0; position < contextSize; position++) {
+                  float pixel = at(contextImage, position, row);
+                  if (pixel != 0.0) sum += pixel * at(weights, row * contextSize + position, unit);
+                }
+              }
+              writeValue(max(sum, 0.0));
+            }
+          `,
+          output: `
+            uniform sampler2D hidden;
+            uniform sampler2D weights;
+            void main() {
+              int token = int(gl_FragCoord.x);
+              float sum = at(weights, hiddenSize, token);
+              for (int unit = 0; unit < hiddenSize; unit++) {
+                sum += at(weights, unit, token) * at(hidden, unit, 0);
+              }
+              writeValue(sum);
+            }
+          `,
+          hiddenGradient: `
+            uniform sampler2D hidden;
+            uniform sampler2D weights;
+            uniform sampler2D tokenGradient;
+            void main() {
+              int unit = int(gl_FragCoord.x);
+              float sum = 0.0;
+              if (at(hidden, unit, 0) > 0.0) {
+                for (int token = 0; token < vocabularySize; token++) {
+                  sum += at(weights, unit, token) * at(tokenGradient, token, 0);
+                }
+              }
+              writeValue(sum);
+            }
+          `,
+          updateHidden: `
+            uniform sampler2D weights;
+            uniform sampler2D contextImage;
+            uniform sampler2D gradient;
+            uniform float rate;
+            void main() {
+              ivec2 weight = ivec2(gl_FragCoord.xy);
+              float inputValue = weight.x == inputSize ? 1.0
+                : at(contextImage, weight.x % contextSize, weight.x / contextSize);
+              writeValue(at(weights, weight.x, weight.y) - rate * inputValue * at(gradient, weight.y, 0));
+            }
+          `,
+          updateOutput: `
+            uniform sampler2D weights;
+            uniform sampler2D hidden;
+            uniform sampler2D gradient;
+            uniform float rate;
+            void main() {
+              ivec2 weight = ivec2(gl_FragCoord.xy);
+              float inputValue = weight.x == hiddenSize ? 1.0 : at(hidden, weight.x, 0);
+              writeValue(at(weights, weight.x, weight.y) - rate * inputValue * at(gradient, weight.y, 0));
+            }
+          `
+        };
+
+        function compile(type, source) {
+          const shader = gl.createShader(type);
+          gl.shaderSource(shader, source);
+          gl.compileShader(shader);
+          if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+            throw new Error("Shader compilation failed. " + gl.getShaderInfoLog(shader));
+          }
+          return shader;
+        }
+
+        const vertex = compile(gl.VERTEX_SHADER, vertexSource);
+        const programs = Object.fromEntries(Object.entries(shaders).map(([name, source]) => {
+          const fragment = compile(gl.FRAGMENT_SHADER, fragmentHeader + source);
+          const program = gl.createProgram();
+          gl.attachShader(program, vertex);
+          gl.attachShader(program, fragment);
+          gl.linkProgram(program);
+          gl.deleteShader(fragment);
+          if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            throw new Error("Shader linking failed. " + gl.getProgramInfoLog(program));
+          }
+          const uniforms = {};
+          for (let index = 0; index < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); index++) {
+            const { name } = gl.getActiveUniform(program, index);
+            uniforms[name] = gl.getUniformLocation(program, name);
+          }
+          return [name, { program, uniforms }];
+        }));
+        gl.deleteShader(vertex);
+
+        function texture(width, height) {
+          const texture = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, width, height);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          const framebuffer = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+            throw new Error("Could not create a floating-point framebuffer.");
+          }
+          return { texture, framebuffer, width, height,
+            transfer: new Float32Array(width * height * 4), values: new Float32Array(width * height) };
+        }
+
+        function upload(surface, values) {
+          for (let index = 0; index < values.length; index++) surface.transfer[index * 4] = values[index];
+          gl.bindTexture(gl.TEXTURE_2D, surface.texture);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, surface.width, surface.height, gl.RGBA, gl.FLOAT, surface.transfer);
+        }
+
+        function read(surface) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, surface.framebuffer);
+          gl.readPixels(0, 0, surface.width, surface.height, gl.RGBA, gl.FLOAT, surface.transfer);
+          for (let index = 0; index < surface.values.length; index++) {
+            surface.values[index] = surface.transfer[index * 4];
+          }
+          return surface.values;
+        }
+
+        function draw(name, target, inputs, rate) {
+          const { program, uniforms } = programs[name];
+          gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+          gl.viewport(0, 0, target.width, target.height);
+          gl.useProgram(program);
+          Object.entries(inputs).forEach(([uniform, input], unit) => {
+            gl.activeTexture(gl.TEXTURE0 + unit);
+            gl.bindTexture(gl.TEXTURE_2D, input.texture);
+            gl.uniform1i(uniforms[uniform], unit);
+          });
+          if (rate !== undefined) gl.uniform1f(uniforms.rate, rate);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+
+        const contextImage = texture(contextSize, imageHeight);
+        const hidden = texture(hiddenSize, 1);
+        const logits = texture(vocabularySize, 1);
+        const tokenGradient = texture(vocabularySize, 1);
+        const gradient = texture(hiddenSize, 1);
+        let hiddenWeights = texture(inputSize + 1, hiddenSize);
+        let nextHiddenWeights = texture(inputSize + 1, hiddenSize);
+        let outputWeights = texture(hiddenSize + 1, vocabularySize);
+        let nextOutputWeights = texture(hiddenSize + 1, vocabularySize);
+
+        function reset() {
+          // The one-hot image has at most one active pixel per position.
+          for (const [surface, fanIn] of [[hiddenWeights, contextSize], [outputWeights, hiddenSize]]) {
+            const range = Math.sqrt(3 / fanIn);
+            const values = Float32Array.from(surface.values, (_, index) =>
+              index % surface.width === surface.width - 1 ? 0 : (Math.random() * 2 - 1) * range);
+            upload(surface, values);
+          }
+        }
+
+        function forward(pixels) {
+          upload(contextImage, pixels);
+          draw("hidden", hidden, { contextImage, weights: hiddenWeights });
+          draw("output", logits, { hidden, weights: outputWeights });
+
+          const values = read(logits);
+          const maxLogit = Math.max(...values);
+          const probabilities = Float64Array.from(values, value => Math.exp(value - maxLogit));
+          const total = probabilities.reduce((sum, value) => sum + value, 0);
+          if (!(total > 0) || !Number.isFinite(total)) {
+            throw new Error("The model produced an invalid probability distribution. Reload to reset the weights.");
+          }
+          let winner = 0;
+          for (let index = 0; index < probabilities.length; index++) {
+            probabilities[index] /= total;
+            if (probabilities[index] > probabilities[winner]) winner = index;
+          }
+          return { logits: values, probabilities, winner, logSumExp: maxLogit + Math.log(total) };
+        }
+
+        function train(pixels, target, rate) {
+          const { probabilities, logSumExp, logits } = forward(pixels);
+          const loss = logSumExp - logits[target];
+          probabilities[target] -= 1;
+          upload(tokenGradient, probabilities);
+          draw("hiddenGradient", gradient, { hidden, weights: outputWeights, tokenGradient });
+          draw("updateHidden", nextHiddenWeights, { weights: hiddenWeights, contextImage, gradient }, rate);
+          draw("updateOutput", nextOutputWeights, { weights: outputWeights, hidden, gradient: tokenGradient }, rate);
+          [hiddenWeights, nextHiddenWeights] = [nextHiddenWeights, hiddenWeights];
+          [outputWeights, nextOutputWeights] = [nextOutputWeights, outputWeights];
+          return loss;
+        }
+
+        return {
+          reset, forward, train,
+          hiddenActivations: () => read(hidden),
+          weightImages: () => [hiddenWeights, outputWeights].map(surface => ({
+            width: surface.width, height: surface.height, values: read(surface)
+          }))
+        };
+      }
+
+      function encodeContext(tokens) {
+        const tail = [startToken, ...tokens].slice(-contextSize);
+        const slots = [...Array(contextSize - tail.length).fill(null), ...tail];
+        const pixels = new Float32Array(inputSize);
+        const unknown = [];
+        const activeRows = new Set();
+        slots.forEach((token, position) => {
+          if (token === null) return;
+          const row = token === startToken ? 0 : tokenRows.get(token) + 1;
+          if (Number.isNaN(row)) {
+            unknown.push(token);
+            return;
+          }
+          activeRows.add(row);
+          pixels[row * contextSize + position] = 1;
+        });
+        return { slots, pixels, activeRows, unknown };
+      }
+
+      function paint(canvas, width, height, values, colors) {
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        const context = canvas.getContext("2d");
+        const image = context.createImageData(width, height);
+        values.forEach((value, index) => {
+          const [red, green, blue] = colors(value);
+          const offset = index * 4;
+          image.data[offset] = red;
+          image.data[offset + 1] = green;
+          image.data[offset + 2] = blue;
+          image.data[offset + 3] = 255;
+        });
+        context.putImageData(image, 0, 0);
+      }
+
+      const grayscale = gray => [gray, gray, gray];
+      const signedGray = (value, scale) => grayscale(128 + 127 * value / (scale + Math.abs(value)));
+      const percent = value => (value * 100).toFixed(1) + "%";
+
+      function spellTokens(tokens) {
+        return tokens.join(" ").replace(/\s+([.,!?;:])/g, "$1");
+      }
+
+      function start(model) {
+        let steps = 0;
+        let currentExample;
+        let playing = false;
+        let animation = 0;
+        let order = [];
+        let displayed;
+        const rolling = [];
+        const history = [];
+        let highestLoss = 0;
+        const chart = get("loss-chart");
+        const plot = chart.getContext("2d");
+        const probabilityList = get("probabilities");
+        const dictionaryLabels = imageRows.map(token => {
+          const item = document.createElement("li");
+          item.textContent = token;
+          get("context-labels").append(item);
+          return item;
+        });
+        const tokenSlots = Array.from({ length: contextSize }, () => {
+          const item = document.createElement("span");
+          item.className = "token-slot mono";
+          get("token-slots").append(item);
+          return item;
+        });
+        const probabilityRows = dictionary.map(token => {
+          const item = document.createElement("li");
+          item.className = "probability";
+          item.dataset.token = token;
+          const label = document.createElement("span");
+          const bar = document.createElement("span");
+          const fill = document.createElement("span");
+          const value = document.createElement("span");
+          label.textContent = token;
+          bar.className = "probability-bar";
+          bar.setAttribute("aria-hidden", "true");
+          bar.append(fill);
+          item.append(label, bar, value);
+          return { item, fill, value };
+        });
+
+        get("corpus-summary").textContent = sentences.length + " corpus lines · " + examples.length +
+          " next-token examples. Training shuffles the examples each pass.";
+        get("dictionary-count").textContent = vocabularySize + " tokens";
+        get("dictionary-shape").textContent = vocabularySize + " dictionary logits";
+        get("image-shape").textContent = contextSize + " columns × " + imageHeight + " token rows";
+
+        function refreshControls() {
+          for (const control of controls) control.disabled = false;
+          trainButton.disabled = playing;
+          evalButton.disabled = playing;
+          generateButton.disabled = playing || prompt.value.trimEnd().toLowerCase().endsWith(stopToken);
+          copyButton.disabled = !currentExample || playing;
+          playButton.textContent = playing ? "Pause training" : "Play training";
+          playButton.setAttribute("aria-pressed", String(playing));
+        }
+
+        function drawLoss() {
+          const left = 39;
+          const bottom = chart.height - 26;
+          const top = 10;
+          const right = chart.width - 14;
+          const maximum = Math.max(Math.log(vocabularySize), highestLoss) * 1.1;
+          const x = index => left + index * (right - left) / Math.max(1, history.length - 1);
+          const y = loss => bottom - loss * (bottom - top) / maximum;
+          plot.clearRect(0, 0, chart.width, chart.height);
+          plot.strokeStyle = "#303342";
+          plot.fillStyle = "#a8adbf";
+          plot.font = "10px ui-monospace, monospace";
+          for (const loss of [0, maximum / 2, maximum]) {
+            const height = y(loss);
+            plot.beginPath();
+            plot.moveTo(left, height);
+            plot.lineTo(right, height);
+            plot.stroke();
+            plot.fillText(loss.toFixed(1), 8, height + 4);
+          }
+          if (steps > 0) plot.fillText("1", left, bottom + 15);
+          plot.textAlign = "right";
+          plot.fillText(steps + " steps", right, bottom + 15);
+          plot.textAlign = "left";
+          if (history.length === 0) return;
+
+          plot.strokeStyle = "#c8ff83";
+          plot.fillStyle = "#c8ff83";
+          plot.lineWidth = 1.5;
+          plot.beginPath();
+          plot.moveTo(left, y(history[0]));
+          for (let index = 1; index < history.length; index++) plot.lineTo(x(index), y(history[index]));
+          plot.stroke();
+          plot.fillRect(x(history.length - 1) - 1, y(history.at(-1)) - 1, 3, 3);
+          plot.lineWidth = 1;
+        }
+
+        function inspectActivations() {
+          if (!activationImages.open || !displayed) return;
+          paint(get("hidden-image"), hiddenSize, 1, model.hiddenActivations(),
+            value => grayscale(255 * value / (1 + value)));
+          paint(get("logit-image"), vocabularySize, 1, displayed.logits, value => signedGray(value, 2));
+          paint(get("probability-image"), vocabularySize, 1, displayed.probabilities, value => grayscale(value * 255));
+        }
+
+        function inspectWeights() {
+          if (!weightImages.open) return;
+          const names = ["hidden-weights", "output-weights"];
+          model.weightImages().forEach(({ width, height, values }, index) => {
+            paint(get(names[index]), width, height, values, value => signedGray(value, 0.2));
+          });
+        }
+
+        function present(tokens, example) {
+          const { pixels, slots, activeRows, unknown } = encodeContext(tokens);
+          displayed = model.forward(pixels);
+          const { probabilities, winner } = displayed;
+          get("preview-source").textContent = example ? "Corpus example" : "Prompt";
+          get("training-target").hidden = !example;
+          get("target-token").value = example ? dictionary[example.target] : "—";
+          get("argmax-label").textContent = example ? "Corpus argmax" : "Argmax";
+          get("prediction-token").value = dictionary[winner];
+          get("confidence").value = percent(probabilities[winner]);
+          get("shown-context").textContent = spellTokens(slots.filter(token => token && token !== startToken)) || "Start of sentence";
+          const unknownTokens = get("unknown-tokens");
+          unknownTokens.hidden = unknown.length === 0;
+          unknownTokens.textContent = "Outside the dictionary (blank columns) · " + [...new Set(unknown)].join(", ");
+          slots.forEach((token, index) => {
+            tokenSlots[index].textContent = token ?? "·";
+            tokenSlots[index].title = token ?? "Padding";
+          });
+          dictionaryLabels.forEach((label, row) => label.classList.toggle("active", activeRows.has(row)));
+          paint(get("context-image"), contextSize, imageHeight, pixels,
+            value => value === 1 ? [200, 255, 131] : [28, 31, 42]);
+          const ranked = Array.from(probabilities.keys()).sort((a, b) => probabilities[b] - probabilities[a]);
+          const fragment = document.createDocumentFragment();
+          for (const index of ranked) {
+            const { item, fill, value } = probabilityRows[index];
+            item.dataset.probability = String(probabilities[index]);
+            item.classList.toggle("winner", index === winner);
+            fill.style.width = probabilities[index] * 100 + "%";
+            value.textContent = percent(probabilities[index]);
+            fragment.append(item);
+          }
+          probabilityList.replaceChildren(fragment);
+          inspectActivations();
+          return dictionary[winner];
+        }
+
+        function readRate() {
+          return 10 ** Number(learningRate.value);
+        }
+
+        function updateRate() {
+          get("learning-rate-value").value = Number(readRate().toPrecision(3)).toString();
+        }
+
+        function evaluatePrompt() {
+          const tokens = tokenize(prompt.value);
+          if (tokens.at(-1) === stopToken) tokens.pop();
+          return present(tokens.slice(tokens.lastIndexOf(stopToken) + 1));
+        }
+
+        function completeSeed(seed) {
+          const tokens = tokenize(seed);
+          const generated = [];
+          let words = 0;
+          for (let index = 0; index < 2 * completionWordLimit; index++) {
+            const { winner } = model.forward(encodeContext(tokens).pixels);
+            const next = dictionary[winner];
+            if (next === stopToken) break;
+            words += Number(/[\p{L}\p{N}]/u.test(next));
+            if (words > completionWordLimit) break;
+            generated.push(next);
+            if (/^[.!?]$/.test(next)) break;
+            tokens.push(next);
+          }
+          return spellTokens(generated);
+        }
+
+        function evaluateCompletions() {
+          const fragment = document.createDocumentFragment();
+          for (const seed of completionSeeds) {
+            const label = document.createElement("dt");
+            label.textContent = seed;
+            const result = document.createElement("dd");
+            result.textContent = completeSeed(seed) || "—";
+            fragment.append(label, result);
+          }
+          get("completion-samples").replaceChildren(fragment);
+          get("completion-step").value = String(steps);
+        }
+
+        function nextExample() {
+          if (order.length === 0) {
+            order = examples.slice();
+            for (let index = order.length - 1; index > 0; index--) {
+              const other = Math.floor(Math.random() * (index + 1));
+              [order[index], order[other]] = [order[other], order[index]];
+            }
+          }
+          return order.pop();
+        }
+
+        function train(count) {
+          const rate = readRate();
+          for (let sample = 0; sample < count; sample++) {
+            currentExample = nextExample();
+            const { context, target } = currentExample;
+            const loss = model.train(encodeContext(context).pixels, target, rate);
+            rolling.push(loss);
+            if (rolling.length > lossWindow) rolling.shift();
+            const mean = rolling.reduce((sum, value) => sum + value, 0) / rolling.length;
+            history.push(mean);
+            highestLoss = Math.max(highestLoss, mean);
+            steps++;
+            if (steps % completionInterval === 0) evaluateCompletions();
+          }
+          get("steps").value = String(steps);
+          get("loss").value = history.at(-1).toFixed(3);
+          present(currentExample.context, currentExample);
+          inspectWeights();
+          drawLoss();
+          refreshControls();
+        }
+
+        function pause() {
+          playing = false;
+          cancelAnimationFrame(animation);
+          refreshControls();
+        }
+
+        function reset() {
+          pause();
+          model.reset();
+          steps = 0;
+          currentExample = undefined;
+          order = [];
+          rolling.length = history.length = 0;
+          highestLoss = 0;
+          get("steps").value = "0";
+          get("loss").value = "—";
+          evaluateCompletions();
+          evaluatePrompt();
+          inspectWeights();
+          drawLoss();
+          refreshControls();
+        }
+
+        function safely(action) {
+          return () => {
+            try {
+              action();
+            } catch (problem) {
+              pause();
+              reportError(problem);
+            }
+          };
+        }
+
+        const frame = safely(() => {
+          if (!playing) return;
+          train(Number(stepsPerFrame.value));
+          animation = requestAnimationFrame(frame);
+        });
+
+        trainButton.addEventListener("click", safely(() => train(1)));
+        playButton.addEventListener("click", safely(() => {
+          if (playing) {
+            pause();
+            return;
+          }
+          playing = true;
+          refreshControls();
+          animation = requestAnimationFrame(frame);
+        }));
+        resetButton.addEventListener("click", safely(reset));
+        evalButton.addEventListener("click", safely(evaluatePrompt));
+        prompt.addEventListener("input", refreshControls);
+        generateButton.addEventListener("click", safely(() => {
+          const next = evaluatePrompt();
+          const written = prompt.value.trimEnd();
+          const joinsPrevious = next === stopToken || /^[.,!?;:]/.test(next);
+          prompt.value = written + (written && !joinsPrevious ? " " : "") + next;
+          if (next !== stopToken) evaluatePrompt();
+          refreshControls();
+        }));
+        copyButton.addEventListener("click", safely(() => {
+          prompt.value = spellTokens(currentExample.context);
+          evaluatePrompt();
+          refreshControls();
+        }));
+        learningRate.addEventListener("input", updateRate);
+        activationImages.addEventListener("toggle", safely(inspectActivations));
+        weightImages.addEventListener("toggle", safely(inspectWeights));
+        get("gpu").addEventListener("webglcontextlost", event => {
+          event.preventDefault();
+          pause();
+          reportError(new Error("The WebGL context was lost. Reload the page to reset the weights."));
+        });
+
+        updateRate();
+        reset();
+      }
+
+      try {
+        start(createModel());
+      } catch (problem) {
+        reportError(problem);
+      }
+    })();
+  </script>
+</body>
+</html>
