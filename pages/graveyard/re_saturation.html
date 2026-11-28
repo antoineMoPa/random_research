@@ -1,0 +1,1960 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gameplay re-saturation · 64 × 64 connections</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #101117;
+      color: #f0f1f7;
+      --surface: #181a23;
+      --line: #303342;
+      --muted: #a8adbf;
+      --accent: #c8ff83;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1100px; margin: auto; padding: clamp(20px, 5vw, 60px); }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.055em; }
+    h2, p, figure, dl, dd { margin: 0; }
+    h2 { font-size: 1rem; }
+    header h2 { margin-top: 8px; }
+    header p { color: var(--muted); margin-top: 8px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-top: 26px; align-items: start; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .muted, figcaption { color: var(--muted); font-size: .875rem; }
+    .mono, output, dd, code { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    canvas, .swatch { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; }
+    canvas { height: auto; margin: 12px 0; image-rendering: pixelated; background: #101117; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    button { background: #252837; border: 1px solid var(--line); color: inherit; border-radius: 8px; padding: 9px 12px; font: inherit; font-size: .875rem; font-weight: 650; cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #19210f; }
+    button:hover:enabled { filter: brightness(1.15); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    button:disabled { opacity: .5; cursor: default; }
+    .prediction-stack, aside { display: grid; gap: 16px; }
+    .loss-chart { aspect-ratio: 680 / 150; image-rendering: auto; margin: 8px 0 0; }
+    .loss-panel { margin-top: 16px; }
+    .loss-baseline { color: #b9b7ca; }
+    .loss-prediction { color: var(--accent); }
+    .samples { display: grid; gap: 12px; }
+    figcaption { margin-bottom: 8px; }
+    .swatch { height: auto; margin: 0; }
+    .dataset { display: grid; gap: 12px; margin-bottom: 16px; }
+    .video-sources { margin-bottom: 16px; }
+    .video-sources .dataset { gap: 4px; }
+    select { background: #252837; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; }
+    .scrubber { display: grid; gap: 4px; margin: 14px 0 4px; }
+    .scrubber[hidden] { display: none; }
+    input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
+    dl { margin-top: 6px; }
+    dl .row { padding-top: 10px; margin-top: 7px; border-top: 1px solid var(--line); font-size: .875rem; }
+    dt { color: var(--muted); }
+    .note { margin-top: 12px; line-height: 1.5; }
+    #error { margin-top: 16px; color: #ffaba6; }
+
+    @media (max-width: 740px) {
+      .layout { grid-template-columns: 1fr; }
+      .samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .preview-controls select { font-size: .875rem; padding: 4px 6px; }
+    .preview-frame { position: relative; margin: 12px 0; overflow: hidden; border-radius: 8px; }
+    .preview-frame canvas { margin: 0; }
+    .split-marker { position: absolute; inset-block: 0; width: 1px; background: #f0f1f7; box-shadow: 0 0 2px #101117; pointer-events: none; }
+    .comparison-reference { display: flex; align-items: center; gap: 4px; }
+    .comparison-reference[hidden] { display: none; }
+    .comparison-legend { margin-bottom: 10px; }
+    .inspector summary { cursor: pointer; font-weight: 650; }
+    .activation-images { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-top: 12px; }
+    .activation-images canvas { margin: 0; }
+    .weight-banks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr)); gap: 12px; margin-top: 12px; }
+    .weight-bank { display: grid; gap: 8px; align-content: start; }
+    .weight-bank figcaption { margin-bottom: 4px; }
+    .weight-image { aspect-ratio: 8 / 1; border-radius: 4px; margin: 0; }
+    .architecture { margin-top: 16px; }
+    .architecture-link { display: inline-block; margin-top: 12px; color: var(--accent); }
+    .layer-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; margin: 16px 0 0; list-style: none; }
+    .layer-node { position: relative; display: flex; flex-direction: column; gap: 6px; margin-inline: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #101117; }
+    .layer-node.trainable { border-color: var(--accent); }
+    .layer-node strong { font-size: .9375rem; }
+    .layer-node .trainable-label { color: var(--accent); }
+    .layer-control { align-self: start; width: 100%; min-width: 0; margin-top: auto; padding: 4px 3px; font-size: .8125rem; }
+    .layer-toggle { position: absolute; z-index: 1; top: 5px; right: 5px; width: 22px; height: 22px; padding: 0; line-height: 1; }
+    .layer-node:has(.layer-toggle) strong { padding-right: 19px; }
+    .layer-node.is-bypassed { border-style: dashed; border-color: var(--line); }
+    .layer-node.is-bypassed .trainable-label { color: var(--muted); }
+    .tap-controls { display: grid; gap: 4px; margin-top: auto; }
+    .tap-distance { display: flex; align-items: center; gap: 5px; font-size: .8125rem; }
+    .tap-distance[hidden] { display: none; }
+    .tap-distance input { width: 48px; padding: 2px 3px; font: inherit; color: inherit; background: #252837; border: 1px solid var(--line); border-radius: 4px; }
+    .layer-control:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .layer-node:not(:last-child)::after { content: "→"; color: var(--muted); position: absolute; top: 50%; right: -21px; width: 20px; text-align: center; transform: translateY(-50%); }
+    .layer-skips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-auto-rows: minmax(36px, auto); }
+    .layer-skip { position: relative; display: flex; align-items: end; justify-content: center; padding: 10px 4px 6px; text-align: center; border: 1px dashed var(--muted); border-top: 0; border-radius: 0 0 8px 8px; }
+    .layer-skip[hidden] { display: none; }
+    .layer-skip::after { content: "▴"; position: absolute; top: -8px; right: -5px; line-height: 1; }
+    .hidden-skip { grid-column: 2 / 6; grid-row: 1; }
+    .luminance-output-skip { grid-column: 2 / 8; grid-row: 1 / 3; }
+    .architecture figcaption { margin-top: 14px; margin-bottom: 0; }
+    @media (max-width: 840px) {
+      .layer-flow { grid-template-columns: 1fr; gap: 20px; }
+      .layer-node { margin-inline: 0; }
+      .layer-node:not(:last-child)::after { content: "↓"; right: auto; left: 14px; top: auto; bottom: -21px; transform: none; }
+      .layer-skips { display: grid; grid-template-columns: 1fr; grid-auto-rows: auto; gap: 8px; margin-top: 12px; }
+      .layer-skip { grid-column: 1; grid-row: auto; display: block; min-height: 0; border-top: 1px dashed var(--muted); border-radius: 8px; text-align: left; padding: 8px 12px; }
+      .layer-skip::after { content: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Gameplay re-saturation · 64 × 64 connections</h1>
+      <p>Train the network to recolor grayscale gameplay frames. Each target is the original color version of the same frame.</p>
+    </header>
+
+    <div class="layout">
+      <div class="prediction-stack">
+        <section class="card" aria-labelledby="prediction-title">
+          <div class="row">
+            <h2 id="prediction-title">Prediction</h2>
+            <div class="preview-controls">
+              <span id="size" class="muted mono"></span>
+              <select id="preview-mode" aria-label="Preview comparison" disabled>
+                <option value="prediction">Prediction</option>
+                <option value="split">Split screen</option>
+                <option value="difference">Difference</option>
+              </select>
+              <label class="comparison-reference muted" id="comparison-reference-control" hidden>
+                Reference
+                <select id="comparison-reference" disabled>
+                  <option value="input">Grayscale input</option>
+                  <option value="target" selected>Color target</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="preview-frame">
+            <canvas id="prediction" width="512" height="288" aria-label="Evaluated RGB prediction">Evaluated RGB prediction</canvas>
+            <span class="split-marker" id="split-marker" aria-hidden="true" hidden></span>
+          </div>
+          <label id="comparison-legend" class="scrubber muted comparison-legend" hidden>
+            <span class="row" aria-hidden="true"><span id="split-reference">Color target</span><span>Prediction</span></span>
+            <input id="split-position" type="range" min="0" max="100" value="50" aria-label="Split position" disabled>
+          </label>
+          <div class="row muted" aria-live="polite">
+            <span>Showing step <output id="shown">—</output></span>
+            <span>Center pixel <output id="pixel">—</output></span>
+          </div>
+          <label id="scrubber" class="scrubber muted" for="frame" hidden>
+            <span class="row"><span>Frame</span><output id="frame-label">—</output></span>
+            <input id="frame" type="range" min="1" max="1" value="1" disabled>
+          </label>
+          <div class="actions">
+            <button id="train" class="primary" disabled>Train step</button>
+            <button id="play" disabled>Play training</button>
+            <button id="evaluate" disabled>Eval step</button>
+            <button id="play-video" disabled>Play video</button>
+            <button id="reset" disabled>Reset weights</button>
+          </div>
+          <label class="scrubber muted" for="learning-rate">
+            <span class="row"><span>Learning rate</span><output id="rate" for="learning-rate">0.006</output></span>
+            <input id="learning-rate" type="range" min="-6" max="-1" step="any" aria-valuetext="0.006" disabled>
+          </label>
+          <div class="actions">
+            <button id="calibrate-grid" disabled>Calibrate grid</button>
+            <label class="muted"><input id="grid-correction" type="checkbox" disabled> Grid correction</label>
+          </div>
+          <p id="help" class="muted note">Loading gameplay footage…</p>
+          <p id="error" role="alert" hidden></p>
+        </section>
+
+        <details class="card inspector" id="layer-images">
+          <summary>Layer images</summary>
+          <p class="muted note">One overlap phase. Mid-gray represents zero in each signed readout channel.</p>
+          <div class="activation-images">
+            <figure>
+              <figcaption>Hidden 1 · feature 1</figcaption>
+              <canvas class="swatch activation-image" width="128" height="72" role="img" aria-label="Hidden 1 first feature activations"></canvas>
+            </figure>
+            <figure>
+              <figcaption>Hidden 2 · feature 1</figcaption>
+              <canvas class="swatch activation-image" width="128" height="72" role="img" aria-label="Hidden 2 first feature activations"></canvas>
+            </figure>
+            <figure>
+              <figcaption>Luma correction</figcaption>
+              <canvas class="swatch activation-image" width="128" height="72" role="img" aria-label="Predicted luma correction"></canvas>
+            </figure>
+            <figure>
+              <figcaption>Cb</figcaption>
+              <canvas class="swatch activation-image" width="128" height="72" role="img" aria-label="Predicted Cb chroma"></canvas>
+            </figure>
+            <figure>
+              <figcaption>Cr</figcaption>
+              <canvas class="swatch activation-image" width="128" height="72" role="img" aria-label="Predicted Cr chroma"></canvas>
+            </figure>
+          </div>
+        </details>
+
+        <details class="card inspector" id="weight-images">
+          <summary>Layer weights</summary>
+          <p class="muted note">Each square is a 64 × 64 weight tile. The hidden strips show the eight inputs to feature 1. The readout strips show the eight input features for each output.</p>
+          <div class="weight-banks">
+            <section class="weight-bank" aria-labelledby="hidden-1-weights">
+              <h2 id="hidden-1-weights">Hidden 1</h2>
+              <figure><figcaption>Feature 1</figcaption><canvas class="weight-image" role="img" aria-label="Weights for Hidden 1 feature 1"></canvas></figure>
+            </section>
+            <section class="weight-bank" aria-labelledby="hidden-2-weights">
+              <h2 id="hidden-2-weights">Hidden 2</h2>
+              <figure><figcaption>Feature 1</figcaption><canvas class="weight-image" role="img" aria-label="Weights for Hidden 2 feature 1"></canvas></figure>
+            </section>
+            <section class="weight-bank" aria-labelledby="readout-weights">
+              <h2 id="readout-weights">Luma and chroma</h2>
+              <figure><figcaption>Y correction</figcaption><canvas class="weight-image" role="img" aria-label="Luma correction weights, input features 1 through 8"></canvas></figure>
+              <figure><figcaption>Cb</figcaption><canvas class="weight-image" role="img" aria-label="Cb weights, input features 1 through 8"></canvas></figure>
+              <figure><figcaption>Cr</figcaption><canvas class="weight-image" role="img" aria-label="Cr weights, input features 1 through 8"></canvas></figure>
+            </section>
+          </div>
+        </details>
+
+        <section class="card" aria-labelledby="loss-title">
+          <h2 id="loss-title">Training loss</h2>
+          <label class="scrubber muted" for="chroma-weight">
+            <span class="row"><span>Chroma weight</span><output id="chroma-weight-value" for="chroma-weight">4×</output></span>
+            <input id="chroma-weight" type="range" min="0" max="16" step="0.5" value="4"
+              aria-describedby="loss-help" disabled>
+          </label>
+          <label class="muted"><input id="preserve-chroma" type="checkbox" checked disabled> Preserve chroma magnitude</label>
+          <p id="loss-help" class="muted note">Adds a penalty when predicted and target color strengths differ. The plots show unweighted 5-step means on the same crops as the grayscale baseline.</p>
+          <figure class="loss-panel" id="luma-loss">
+            <figcaption class="row">
+              <strong>Luma MSE</strong>
+              <span class="loss-prediction">Prediction <output class="prediction-loss">—</output></span>
+              <span class="loss-baseline">Grayscale <output class="baseline-loss">—</output></span>
+            </figcaption>
+            <canvas class="loss-chart" width="680" height="150" role="img"
+              aria-label="Prediction and grayscale input luma error over training steps">Luma mean squared error by step</canvas>
+          </figure>
+          <figure class="loss-panel" id="chroma-loss">
+            <figcaption class="row">
+              <strong>Chroma MSE</strong>
+              <span class="loss-prediction">Prediction <output class="prediction-loss">—</output></span>
+              <span class="loss-baseline">Grayscale <output class="baseline-loss">—</output></span>
+            </figcaption>
+            <canvas class="loss-chart" width="680" height="150" role="img"
+              aria-label="Prediction and grayscale input chroma error over training steps">Chroma mean squared error by step</canvas>
+          </figure>
+        </section>
+      </div>
+
+      <aside aria-label="Training data and model">
+        <section class="card" aria-label="Training data">
+          <label class="dataset" for="dataset">
+            <span class="muted">Training data</span>
+            <select id="dataset" disabled>
+              <option value="video">Gameplay footage</option>
+              <option value="solid">Solid red demo</option>
+            </select>
+          </label>
+          <div class="video-sources" id="video-sources" hidden>
+            <label class="dataset muted" for="video-source">
+              Preview clip
+              <select id="video-source" disabled>
+                <option value="original">Original footage</option>
+                <option value="winter-city-driving">Winter city driving</option>
+                <option value="summer-biking">Summer biking</option>
+                <option value="summer-beach-walk">Summer beach walk</option>
+              </select>
+            </label>
+            <label class="scrubber muted" for="capture-share">
+              <span class="row"><span>New capture share</span><output id="capture-share-value">35%</output></span>
+              <input id="capture-share" type="range" min="0" max="100" value="35" aria-describedby="capture-share-help" disabled>
+            </label>
+            <p class="note muted" id="capture-share-help">Share of training batches drawn from the three newer clips.</p>
+          </div>
+          <div class="samples">
+            <figure>
+              <figcaption>Grayscale input</figcaption>
+              <canvas id="input-frame" class="swatch" width="512" height="288" aria-label="Grayscale input frame"></canvas>
+            </figure>
+            <figure>
+              <figcaption>Color target</figcaption>
+              <canvas id="target-frame" class="swatch" width="512" height="288" aria-label="Color target frame"></canvas>
+            </figure>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="model-title">
+          <h2 id="model-title">Model</h2>
+          <dl>
+            <div class="row"><dt>Training steps</dt><dd><output id="steps" aria-live="polite">0</output></dd></div>
+            <div class="row"><dt>Hidden layers</dt><dd>2 × ReLU</dd></div>
+            <div class="row"><dt>Shared weight grid</dt><dd id="weight-size"></dd></div>
+            <div class="row"><dt>Last crop origin (x, y)</dt><dd id="crop-origin">—</dd></div>
+            <div class="row"><dt>Training dropout</dt><dd id="dropout-rate"></dd></div>
+            <div class="row"><dt>Update cap (RMS)</dt><dd id="update-cap"></dd></div>
+            <div class="row"><dt>Readout taps</dt><dd>↑ ← ↓ →</dd></div>
+          </dl>
+          <p class="muted note">Blocks overlap by 32 pixels in both directions. A raised-cosine window fades each prediction toward its edges.</p>
+          <a class="architecture-link muted" href="#layer-diagram">View layer diagram</a>
+        </section>
+      </aside>
+    </div>
+
+    <section class="card architecture" id="layer-diagram" aria-labelledby="architecture-title">
+      <div class="row">
+        <h2 id="architecture-title">Layer diagram</h2>
+        <button id="export-layers" disabled>Export layers</button>
+      </div>
+      <p class="muted note">One 64 × 64 grid of weights per layer, shared across the frame.</p>
+      <figure>
+        <ol class="layer-flow" aria-label="Forward pass">
+          <li class="layer-node">
+            <strong>Grayscale input</strong>
+            <span class="muted">1 luma value per pixel</span>
+          </li>
+          <li class="layer-node trainable" id="hidden-1-node">
+            <strong>Hidden 1 · ReLU</strong>
+            <button class="layer-toggle" id="hidden-1-toggle" aria-label="Remove Hidden 1" title="Remove Hidden 1" disabled>×</button>
+            <span class="trainable-label muted" id="hidden-1-weight-count"></span>
+            <span class="muted">8 spatial taps × 8 features</span>
+            <div class="tap-controls">
+              <label class="tap-distance muted" for="hidden-1-distance">
+                <input id="hidden-1-distance" type="number" min="1" max="8" step="1" value="4" aria-label="Hidden 1 neighbor distance in pixels" disabled>
+                px
+              </label>
+            </div>
+          </li>
+          <li class="layer-node trainable" id="hidden-2-node">
+            <strong>Hidden 2 · ReLU + skip</strong>
+            <button class="layer-toggle" id="hidden-2-toggle" aria-label="Remove Hidden 2" title="Remove Hidden 2" disabled>×</button>
+            <span class="trainable-label muted" id="hidden-2-weight-count"></span>
+            <span class="muted">8 input × 8 output features</span>
+          </li>
+          <li class="layer-node trainable">
+            <strong>YCbCr readout · Linear</strong>
+            <span class="trainable-label muted">Trainable · 24 weights</span>
+            <span class="muted">8 features × 3 output channels</span>
+            <span class="muted">Predicts a luma correction and two chroma channels</span>
+          </li>
+        </ol>
+        <div class="layer-skips" aria-label="Fixed skip connections">
+          <p class="layer-skip hidden-skip muted" id="hidden-2-skip">Fixed skip · input luma → Hidden 2 feature 1</p>
+          <p class="layer-skip luminance-output-skip muted">Fixed skip · input luma → output Y</p>
+        </div>
+        <figcaption>Weight counts are per grid position. Hidden 1 samples eight neighbors. Hidden 2 and the readout mix features at each pixel.</figcaption>
+      </figure>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    const canvas = document.querySelector("#prediction");
+    const train = document.querySelector("#train");
+    const evaluate = document.querySelector("#evaluate");
+    const reset = document.querySelector("#reset");
+    const play = document.querySelector("#play");
+    const playVideo = document.querySelector("#play-video");
+    const dataset = document.querySelector("#dataset");
+    const videoSources = document.querySelector("#video-sources");
+    const videoSource = document.querySelector("#video-source");
+    const captureShare = document.querySelector("#capture-share");
+    const captureShareValue = document.querySelector("#capture-share-value");
+    const calibrateButton = document.querySelector("#calibrate-grid");
+    const gridCorrection = document.querySelector("#grid-correction");
+    const previewMode = document.querySelector("#preview-mode");
+    const comparisonLegend = document.querySelector("#comparison-legend");
+    const comparisonReference = document.querySelector("#comparison-reference");
+    const comparisonReferenceControl = document.querySelector("#comparison-reference-control");
+    const splitReference = document.querySelector("#split-reference");
+    const splitPosition = document.querySelector("#split-position");
+    const splitMarker = document.querySelector("#split-marker");
+    const layerImages = document.querySelector("#layer-images");
+    const weightImages = document.querySelector("#weight-images");
+    const frameControl = document.querySelector("#frame");
+    const rateControl = document.querySelector("#learning-rate");
+    const rateLabel = document.querySelector("#rate");
+    const chromaWeight = document.querySelector("#chroma-weight");
+    const chromaWeightLabel = document.querySelector("#chroma-weight-value");
+    const preserveChroma = document.querySelector("#preserve-chroma");
+    const scrubber = document.querySelector("#scrubber");
+    const frameLabel = document.querySelector("#frame-label");
+    const help = document.querySelector("#help");
+    const error = document.querySelector("#error");
+    const inputSample = document.querySelector("#input-frame").getContext("2d");
+    const targetSample = document.querySelector("#target-frame").getContext("2d", { willReadFrequently: true });
+    const width = canvas.width;
+    const height = canvas.height;
+    const weightSize = 64;
+    const originalClip = { id: "original", fps: 24, frameCount: 73 };
+    if (location.protocol === "file:") {
+      dataset.querySelector('option[value="video"]').disabled = true;
+      dataset.value = "solid";
+    }
+    const captureClips = ["winter-city-driving", "summer-biking", "summer-beach-walk"].map(id => ({
+      id, fps: 30, frameCount: 300
+    }));
+    const clipsById = new Map([originalClip, ...captureClips].map(clip => [clip.id, clip]));
+    const blockStride = weightSize / 2;
+    const calibrationLevels = 5;
+    const overlapOffsets = [[0, 0], [blockStride, 0], [0, blockStride], [blockStride, blockStride]];
+    const featureCount = 8;
+    const neighborDirections = [[0, 1], [-1, 0], [0, -1], [1, 0], [-1, 1], [-1, -1], [1, -1], [1, 1]];
+    const inputLuma = [0.2126, 0.7152, 0.0722];
+    const chromaScales = [1.8556, 1.5748];
+    const hiddenBiases = [0.1, 0.02];
+    const tapDistance = document.querySelector("#hidden-1-distance");
+    const hiddenLayers = [1, 2].map(index => ({
+      index, enabled: true,
+      node: document.querySelector(`#hidden-${index}-node`),
+      toggle: document.querySelector(`#hidden-${index}-toggle`),
+      weightCount: document.querySelector(`#hidden-${index}-weight-count`)
+    }));
+    let spatialOffsets;
+    const [hidden1, hidden2] = hiddenLayers;
+    const exportLayersButton = document.querySelector("#export-layers");
+    document.querySelector("#weight-size").textContent = `${weightSize} × ${weightSize}`;
+    document.querySelector("#size").textContent = `${width} × ${height} px`;
+    function readLearningRate() {
+      return Number((10 ** rateControl.valueAsNumber).toPrecision(3));
+    }
+
+    function showLearningRate() {
+      const rate = String(readLearningRate());
+      rateLabel.value = rate;
+      rateControl.setAttribute("aria-valuetext", rate);
+    }
+
+    const defaultLearningRate = 0.006;
+    const gradientRmsCap = 0.1;
+    const hiddenDropoutRate = 0.1;
+    document.querySelector("#dropout-rate").textContent = `${100 * hiddenDropoutRate}%`;
+    document.querySelector("#update-cap").textContent = `${gradientRmsCap} × LR`;
+    rateControl.valueAsNumber = Math.log10(defaultLearningRate);
+    showLearningRate();
+    rateControl.addEventListener("input", showLearningRate);
+    chromaWeight.addEventListener("input", () => {
+      chromaWeightLabel.value = `${chromaWeight.value}×`;
+    });
+
+    const shaderHeader = `#version 300 es
+      precision highp float;
+      precision highp int;
+      precision highp sampler2D;
+    `;
+
+    const vertexSource = `${shaderHeader}
+      void main() {
+        vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+        gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+      }
+    `;
+
+    const bounds = `
+      bool inside(ivec2 pixel, ivec2 size) {
+        return all(greaterThanEqual(pixel, ivec2(0))) && all(lessThan(pixel, size));
+      }
+    `;
+
+    const spatialInputs = `${bounds}
+      uniform ivec2 hiddenOffsets[${featureCount}];
+
+      float spatialInput(sampler2D image, ivec2 pixel, int index) {
+        ivec2 source = pixel + hiddenOffsets[index];
+        if (!inside(source, textureSize(image, 0))) return 0.0;
+        return texelFetch(image, source, 0).r;
+      }
+    `;
+
+    const sharedWeights = `
+      const ivec2 weightTileSize = ivec2(${weightSize});
+      uniform int tileBorder;
+      uniform ivec2 blockOffset;
+
+      ivec2 weightPixel(ivec2 pixel) {
+        return (pixel + weightTileSize - ivec2(tileBorder) + blockOffset) % weightTileSize;
+      }
+    `;
+
+    const halfWindow = Array.from({ length: blockStride }, (_, pixel) =>
+      (Math.sin((pixel + 0.5) * Math.PI / weightSize) ** 2).toPrecision(10)
+    );
+    const blockWindow = `
+      const ivec2 blockSize = ivec2(${weightSize});
+      const ivec2 halfBlock = ivec2(${blockStride});
+      const float windowSamples[${blockStride}] = float[${blockStride}](${halfWindow.join(", ")});
+
+      float axisWeight(int position) {
+        // Complementary samples make half-block shifts sum to one.
+        float weight = windowSamples[position % halfBlock.x];
+        return position < halfBlock.x ? weight : 1.0 - weight;
+      }
+
+      float blockWeight(ivec2 position) {
+        return axisWeight(position.x) * axisWeight(position.y);
+      }
+    `;
+
+    const featureLayout = `
+      const int featureCount = ${featureCount};
+
+      // Two RGBA texels per pixel, packed as two horizontal panels.
+      vec4 featureGroup(sampler2D image, ivec2 pixel, int group) {
+        int panelWidth = textureSize(image, 0).x / (featureCount / 4);
+        return texelFetch(image, pixel + ivec2(group * panelWidth, 0), 0);
+      }
+
+      float featureAt(sampler2D image, ivec2 pixel, int feature) {
+        return featureGroup(image, pixel, feature / 4)[feature % 4];
+      }
+    `;
+
+    const weightLayout = `${sharedWeights}
+      // Atlas rows group by input index. Hidden atlas columns group four output features per texel.
+      ivec2 weightAddress(ivec2 tile, int inputIndex, int outputGroup) {
+        return tile + weightTileSize * ivec2(outputGroup, inputIndex);
+      }
+    `;
+
+    const luminance = `
+      const vec3 lumaAxis = vec3(${inputLuma.join(", ")});
+
+      float inputLuminance(vec3 rgb) {
+        return dot(rgb, lumaAxis);
+      }
+    `;
+
+    const yCbCr = `${luminance}
+      const vec2 chromaScales = vec2(${chromaScales.join(", ")});
+
+      vec3 toYCbCr(vec3 rgb) {
+        float y = inputLuminance(rgb);
+        return vec3(y, (rgb.br - y) / chromaScales);
+      }
+
+      vec3 toRgb(vec3 color) {
+        vec2 offsets = color.yz * chromaScales;
+        float greenOffset = -(lumaAxis.r * offsets.y + lumaAxis.b * offsets.x) / lumaAxis.g;
+        return color.x + vec3(offsets.y, greenOffset, offsets.x);
+      }
+    `;
+
+    const hash = `
+      uint hashUint(uint value) {
+        value ^= value >> 16u;
+        value *= 0x7feb352du;
+        value ^= value >> 15u;
+        value *= 0x846ca68bu;
+        value ^= value >> 16u;
+        return value;
+      }
+    `;
+
+    const hiddenDropout = `${hash}
+      uniform float keepProbability;
+      uniform uint dropoutSeed;
+
+      float dropoutScale(ivec2 pixel) {
+        if (keepProbability >= 1.0) return 1.0;
+        uint key = uint(pixel.x) + uint(pixel.y) * 65537u;
+        float sampleValue = float(hashUint(key ^ dropoutSeed) >> 8u) * (1.0 / 16777216.0);
+        return sampleValue < keepProbability ? 1.0 / keepProbability : 0.0;
+      }
+    `;
+
+    const featureActivation = `${featureLayout}${weightLayout}${hiddenDropout}
+      layout(location = 0) out vec4 activation;
+      layout(location = 1) out vec4 derivative;
+
+      void applyActivation(vec4 sum, ivec2 pixel, int group) {
+        vec4 slopes;
+        for (int lane = 0; lane < 4; lane++) {
+          int feature = group * 4 + lane;
+          ivec2 key = ivec2(pixel.x * featureCount + feature, pixel.y);
+          slopes[lane] = sum[lane] > 0.0 ? dropoutScale(key) : 0.0;
+        }
+        derivative = slopes;
+        activation = max(sum, 0.0) * slopes;
+      }
+    `;
+
+    const overlapBlend = `${blockWindow}
+        uniform sampler2D prediction00;
+        uniform sampler2D prediction10;
+        uniform sampler2D prediction01;
+        uniform sampler2D prediction11;
+        vec3 blendAt(ivec2 pixel) {
+          // Half-block shifts of the window add to one along each axis.
+          return
+            blockWeight(pixel % blockSize) * texelFetch(prediction00, pixel, 0).rgb
+            + blockWeight((pixel + ivec2(halfBlock.x, 0)) % blockSize) * texelFetch(prediction10, pixel, 0).rgb
+            + blockWeight((pixel + ivec2(0, halfBlock.y)) % blockSize) * texelFetch(prediction01, pixel, 0).rgb
+            + blockWeight((pixel + halfBlock) % blockSize) * texelFetch(prediction11, pixel, 0).rgb;
+        }
+    `;
+
+    const fragments = {
+      initialize: `${hash}
+        uniform uint seed;
+        uniform float scale;
+        out vec4 weights;
+
+        float randomWeight(uint value) {
+          return float(hashUint(value) >> 8u) * (1.0 / 8388608.0) - 1.0;
+        }
+
+        void main() {
+          uvec2 pixel = uvec2(gl_FragCoord.xy);
+          uint value = (pixel.x + pixel.y * 65537u) * 4u + seed;
+          weights = scale * vec4(
+            randomWeight(value), randomWeight(value + 1u),
+            randomWeight(value + 2u), randomWeight(value + 3u)
+          );
+        }
+      `,
+
+      hidden: `${featureActivation}${spatialInputs}
+        uniform sampler2D inputImage;
+        uniform sampler2D layerWeights;
+        uniform bool layerEnabled;
+
+        void main() {
+          int width = textureSize(inputImage, 0).x;
+          ivec2 packedPixel = ivec2(gl_FragCoord.xy);
+          int group = packedPixel.x / width;
+          ivec2 pixel = ivec2(packedPixel.x % width, packedPixel.y);
+          if (!layerEnabled) {
+            activation = vec4(texelFetch(inputImage, pixel, 0).r);
+            derivative = vec4(0.0);
+            return;
+          }
+          ivec2 tile = weightPixel(pixel);
+          vec4 sum = vec4(${hiddenBiases[0]});
+          for (int tap = 0; tap < featureCount; tap++) {
+            sum += spatialInput(inputImage, pixel, tap) * texelFetch(layerWeights, weightAddress(tile, tap, group), 0);
+          }
+          applyActivation(sum, pixel, group);
+        }
+      `,
+
+      residual: `${featureActivation}
+        uniform sampler2D inputImage;
+        uniform sampler2D firstHiddenImage;
+        uniform sampler2D layerWeights;
+        uniform bool layerEnabled;
+
+        void main() {
+          int width = textureSize(inputImage, 0).x;
+          ivec2 packedPixel = ivec2(gl_FragCoord.xy);
+          int group = packedPixel.x / width;
+          ivec2 pixel = ivec2(packedPixel.x % width, packedPixel.y);
+          if (!layerEnabled) {
+            activation = featureGroup(firstHiddenImage, pixel, group);
+            derivative = vec4(1.0);
+            return;
+          }
+          ivec2 tile = weightPixel(pixel);
+          vec4 sum = vec4(${hiddenBiases[1]});
+          for (int feature = 0; feature < featureCount; feature++) {
+            sum += featureAt(firstHiddenImage, pixel, feature)
+              * texelFetch(layerWeights, weightAddress(tile, feature, group), 0);
+          }
+          applyActivation(sum, pixel, group);
+          if (group == 0) activation.x += texelFetch(inputImage, pixel, 0).r;
+        }
+      `,
+
+      predict: `${bounds}${featureLayout}${weightLayout}${blockWindow}${yCbCr}
+        uniform sampler2D inputImage;
+        uniform sampler2D hiddenImage;
+        uniform sampler2D targetImage;
+        uniform sampler2D layerWeights;
+        uniform float chromaWeight;
+        uniform bool preserveChroma;
+        layout(location = 0) out vec4 prediction;
+        layout(location = 1) out vec4 outputError;
+        layout(location = 2) out vec4 lossComponents;
+
+        vec2 squaredErrors(vec3 error) {
+          return vec2(error.x * error.x, 0.5 * dot(error.yz, error.yz));
+        }
+
+        void main() {
+          ivec2 pixel = ivec2(gl_FragCoord.xy);
+          ivec2 tile = weightPixel(pixel);
+          vec3 color = vec3(0.0);
+          for (int feature = 0; feature < featureCount; feature++) {
+            color += featureAt(hiddenImage, pixel, feature)
+              * texelFetch(layerWeights, weightAddress(tile, feature, 0), 0).rgb;
+          }
+          vec3 grayscale = vec3(texelFetch(inputImage, pixel, 0).r, 0.0, 0.0);
+          color += grayscale;
+          prediction = vec4(color, 1.0);
+          // A crop's border supplies context. Only its 64 × 64 core contributes loss.
+          ivec2 border = ivec2(tileBorder);
+          ivec2 corePixel = pixel - border;
+          bool inCore = inside(corePixel, textureSize(targetImage, 0) - 2 * border);
+          if (tileBorder > 0 && inCore) {
+            vec3 target = toYCbCr(texelFetch(targetImage, pixel, 0).rgb);
+            vec3 error = color - target;
+            vec2 chromaGradient = error.yz;
+            if (preserveChroma) {
+              // Smooth the magnitude at zero so its derivative stays finite.
+              float strength = sqrt(dot(color.yz, color.yz) + 1e-8);
+              float targetStrength = sqrt(dot(target.yz, target.yz) + 1e-8);
+              chromaGradient += 0.5 * (strength - targetStrength) * (color.yz / strength);
+            }
+            vec3 gradient = vec3(2.0 * error.x, chromaWeight * chromaGradient);
+            vec2 loss = squaredErrors(error);
+            vec2 baseline = squaredErrors(grayscale - target);
+            float weight = blockWeight(corePixel);
+            outputError = vec4(weight * gradient, 0.0);
+            lossComponents = weight * vec4(loss.x, baseline.x, loss.y, baseline.y);
+          } else {
+            outputError = vec4(0.0);
+            lossComponents = vec4(0.0);
+          }
+        }
+      `,
+
+      residualGradient: `${featureLayout}${weightLayout}
+        uniform sampler2D secondSlopes;
+        uniform sampler2D errorImage;
+        uniform sampler2D layerWeights;
+        out vec4 gradients;
+
+        void main() {
+          int width = textureSize(errorImage, 0).x;
+          ivec2 packedPixel = ivec2(gl_FragCoord.xy);
+          int group = packedPixel.x / width;
+          ivec2 pixel = ivec2(packedPixel.x % width, packedPixel.y);
+          ivec2 tile = weightPixel(pixel);
+          vec3 error = texelFetch(errorImage, pixel, 0).rgb;
+          vec4 upstream;
+          for (int lane = 0; lane < 4; lane++) {
+            int feature = group * 4 + lane;
+            upstream[lane] = dot(error, texelFetch(layerWeights, weightAddress(tile, feature, 0), 0).rgb);
+          }
+          gradients = upstream * texelFetch(secondSlopes, packedPixel, 0);
+        }
+      `,
+
+      firstGradient: `${featureLayout}${weightLayout}
+        uniform sampler2D firstSlopes;
+        uniform sampler2D secondGradients;
+        uniform sampler2D layerWeights;
+        uniform bool secondLayerEnabled;
+        out vec4 gradients;
+
+        void main() {
+          ivec2 packedPixel = ivec2(gl_FragCoord.xy);
+          vec4 slopes = texelFetch(firstSlopes, packedPixel, 0);
+          if (!secondLayerEnabled) {
+            gradients = slopes * texelFetch(secondGradients, packedPixel, 0);
+            return;
+          }
+          int width = textureSize(firstSlopes, 0).x / (featureCount / 4);
+          int group = packedPixel.x / width;
+          ivec2 pixel = ivec2(packedPixel.x % width, packedPixel.y);
+          ivec2 tile = weightPixel(pixel);
+          vec4 low = featureGroup(secondGradients, pixel, 0);
+          vec4 high = featureGroup(secondGradients, pixel, 1);
+          vec4 upstream;
+          for (int lane = 0; lane < 4; lane++) {
+            int feature = group * 4 + lane;
+            upstream[lane] = dot(low, texelFetch(layerWeights, weightAddress(tile, feature, 0), 0))
+              + dot(high, texelFetch(layerWeights, weightAddress(tile, feature, 1), 0));
+          }
+          gradients = upstream * slopes;
+        }
+      `,
+
+      updateHidden: `${featureLayout}${weightLayout}${spatialInputs}
+        uniform sampler2D inputImage;
+        uniform sampler2D layerGradients;
+        uniform sampler2D layerWeights;
+        uniform float learningRate;
+        uniform bool spatialLayer;
+        out vec4 nextWeights;
+
+        void main() {
+          ivec2 address = ivec2(gl_FragCoord.xy);
+          ivec2 tile = address % weightTileSize;
+          int inputIndex = address.y / weightTileSize.y;
+          int group = address.x / weightTileSize.x;
+          // Training uses phase zero and one full tile, so each weight sees one core pixel.
+          ivec2 pixel = tile + ivec2(tileBorder);
+          float value = spatialLayer ? spatialInput(inputImage, pixel, inputIndex) : featureAt(inputImage, pixel, inputIndex);
+          vec4 gradient = value * featureGroup(layerGradients, pixel, group);
+          nextWeights = texelFetch(layerWeights, address, 0) - learningRate * gradient;
+        }
+      `,
+
+      updateReadout: `${featureLayout}${weightLayout}
+        uniform sampler2D hiddenImage;
+        uniform sampler2D errorImage;
+        uniform sampler2D layerWeights;
+        uniform float learningRate;
+        out vec4 nextWeights;
+
+        void main() {
+          ivec2 address = ivec2(gl_FragCoord.xy);
+          ivec2 tile = address % weightTileSize;
+          int feature = address.y / weightTileSize.y;
+          ivec2 pixel = tile + ivec2(tileBorder);
+          vec3 gradient = texelFetch(errorImage, pixel, 0).rgb * featureAt(hiddenImage, pixel, feature);
+          nextWeights = texelFetch(layerWeights, address, 0) - learningRate * vec4(gradient, 0.0);
+        }
+      `,
+
+      squaredUpdates: `
+        uniform sampler2D previousWeights;
+        uniform sampler2D proposedWeights;
+        out vec4 sums;
+
+        void main() {
+          ivec2 address = ivec2(gl_FragCoord.xy);
+          vec4 delta = texelFetch(proposedWeights, address, 0) - texelFetch(previousWeights, address, 0);
+          sums = vec4(0.0, 0.0, 0.0, dot(delta, delta));
+        }
+      `,
+
+      limitUpdate: `
+        uniform sampler2D previousWeights;
+        uniform sampler2D proposedWeights;
+        uniform sampler2D updateSum;
+        uniform float weightCount;
+        uniform float maxUpdateRms;
+        out vec4 nextWeights;
+
+        void main() {
+          ivec2 address = ivec2(gl_FragCoord.xy);
+          vec4 previous = texelFetch(previousWeights, address, 0);
+          float rms = sqrt(texelFetch(updateSum, ivec2(0), 0).a / weightCount);
+          if (isnan(rms) || isinf(rms)) {
+            nextWeights = previous;
+            return;
+          }
+          float scale = rms > maxUpdateRms ? maxUpdateRms / rms : 1.0;
+          nextWeights = previous + scale * (texelFetch(proposedWeights, address, 0) - previous);
+        }
+      `,
+
+      sumPixels: `
+        uniform sampler2D sourceImage;
+        out vec4 result;
+
+        void main() {
+          ivec2 origin = ivec2(gl_FragCoord.xy) * 4;
+          ivec2 size = textureSize(sourceImage, 0);
+          vec4 sum = vec4(0.0);
+          for (int y = 0; y < 4; y++) {
+            for (int x = 0; x < 4; x++) {
+              ivec2 pixel = origin + ivec2(x, y);
+              if (all(lessThan(pixel, size))) sum += texelFetch(sourceImage, pixel, 0);
+            }
+          }
+          result = sum;
+        }
+      `,
+
+      measureFlatField: `${overlapBlend}
+        out vec4 measurement;
+
+        void main() {
+          // One repeat period in the interior, away from the image boundary.
+          measurement = vec4(blendAt(ivec2(gl_FragCoord.xy) + halfBlock), 1.0);
+        }
+      `,
+
+      layerImages: `
+        uniform sampler2D inputImage;
+        uniform sampler2D firstHiddenImage;
+        uniform sampler2D secondHiddenImage;
+        uniform sampler2D predictionImage;
+        uniform ivec2 thumbnailSize;
+        out vec4 frame;
+
+        void main() {
+          ivec2 pixel = ivec2(gl_FragCoord.xy);
+          int panel = pixel.x / thumbnailSize.x;
+          ivec2 local = ivec2(pixel.x % thumbnailSize.x, pixel.y);
+          ivec2 source = (local * textureSize(inputImage, 0)) / thumbnailSize;
+          vec3 color;
+          if (panel >= 2) {
+            float readout = texelFetch(predictionImage, source, 0)[panel - 2];
+            if (panel == 2) readout -= texelFetch(inputImage, source, 0).r;
+            color = vec3(0.5 + 0.5 * readout / (1.0 + abs(readout)));
+          } else {
+            float activation = panel == 0 ? texelFetch(firstHiddenImage, source, 0).r
+              : texelFetch(secondHiddenImage, source, 0).r;
+            color = vec3(1.0 - exp(-max(activation, 0.0)));
+          }
+          frame = vec4(color, 1.0);
+        }
+      `,
+
+      weightImages: `${weightLayout}
+        uniform sampler2D firstWeights;
+        uniform sampler2D secondWeights;
+        uniform sampler2D readoutWeights;
+        uniform int stripWidth;
+        out vec4 frame;
+
+        void main() {
+          ivec2 pixel = ivec2(gl_FragCoord.xy);
+          int panel = pixel.x / stripWidth;
+          int localX = pixel.x % stripWidth;
+          int inputIndex = localX / ${weightSize + 1};
+          ivec2 tile = ivec2(localX % ${weightSize + 1}, pixel.y);
+          if (tile.x == ${weightSize}) {
+            frame = vec4(0.09, 0.10, 0.14, 1.0);
+            return;
+          }
+          ivec2 address = weightAddress(tile, inputIndex, 0);
+          float weight;
+          if (panel == 0) weight = texelFetch(firstWeights, address, 0).r;
+          else if (panel == 1) weight = texelFetch(secondWeights, address, 0).r;
+          else weight = texelFetch(readoutWeights, address, 0)[panel - 2];
+          float gray = 0.5 + 0.5 * weight / (0.05 + abs(weight));
+          frame = vec4(vec3(gray), 1.0);
+        }
+      `,
+
+      present: `${overlapBlend}${yCbCr}
+        uniform sampler2D inputImage;
+        uniform sampler2D flatFieldBias;
+        uniform sampler2D referenceImage;
+        uniform bool correctGrid;
+        uniform int comparison;
+        uniform int splitColumn;
+        out vec4 frame;
+
+        vec3 biasAtProbe(ivec2 tile, int probe) {
+          return texelFetch(flatFieldBias, tile + ivec2(probe * halfBlock.x, 0), 0).rgb;
+        }
+
+        vec3 biasAtLuma(ivec2 tile, float luma) {
+          float cell = luma * float(${calibrationLevels - 1});
+          int low = int(floor(cell));
+          int high = min(low + 1, ${calibrationLevels - 1});
+          return mix(biasAtProbe(tile, low), biasAtProbe(tile, high), fract(cell));
+        }
+
+        void main() {
+          ivec2 pixel = ivec2(gl_FragCoord.xy);
+          vec3 color = blendAt(pixel);
+          if (correctGrid) color -= biasAtLuma(pixel % halfBlock, texelFetch(inputImage, pixel, 0).r);
+          vec3 rgb = clamp(toRgb(color), 0.0, 1.0);
+          if (comparison == 1 && pixel.x < splitColumn) rgb = texelFetch(referenceImage, pixel, 0).rgb;
+          if (comparison == 2) rgb = abs(rgb - texelFetch(referenceImage, pixel, 0).rgb);
+          frame = vec4(rgb, 1.0);
+        }
+      `
+    };
+
+    function start() {
+      const gl = canvas.getContext("webgl2", { alpha: false, antialias: false });
+      if (!gl || !gl.getExtension("EXT_color_buffer_float")) {
+        throw new Error("This prototype requires WebGL 2 with EXT_color_buffer_float.");
+      }
+
+      function compile(type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(shader));
+        }
+        return shader;
+      }
+
+      const vertex = compile(gl.VERTEX_SHADER, vertexSource);
+      const programs = Object.fromEntries(Object.entries(fragments).map(([name, source]) => {
+        const shader = compile(gl.FRAGMENT_SHADER, shaderHeader + source);
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex);
+        gl.attachShader(program, shader);
+        gl.linkProgram(program);
+        gl.deleteShader(shader);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(program));
+        }
+        const locations = {};
+        for (let i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) {
+          const { name } = gl.getActiveUniform(program, i);
+          locations[name] = gl.getUniformLocation(program, name);
+        }
+        return [name, { program, locations }];
+      }));
+      gl.deleteShader(vertex);
+
+      function framebuffer(formats, bufferWidth = width, bufferHeight = height) {
+        const buffer = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+        const attachments = formats.map((_, index) => gl.COLOR_ATTACHMENT0 + index);
+        const textures = formats.map((format, index) => {
+          const texture = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texStorage2D(gl.TEXTURE_2D, 1, format, bufferWidth, bufferHeight);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, attachments[index], gl.TEXTURE_2D, texture, 0);
+          return texture;
+        });
+        gl.drawBuffers(attachments);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error("Could not create a framebuffer.");
+        }
+        return { buffer, textures, width: bufferWidth, height: bufferHeight };
+      }
+
+      function draw(name, target, textures = {}, setUniforms = () => {}) {
+        const { program, locations } = programs[name];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target?.buffer ?? null);
+        gl.viewport(0, 0, target?.width ?? width, target?.height ?? height);
+        gl.useProgram(program);
+        Object.entries(textures).forEach(([uniform, texture], unit) => {
+          gl.activeTexture(gl.TEXTURE0 + unit);
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.uniform1i(locations[uniform], unit);
+        });
+        setUniforms(locations);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+
+      function frameBuffers(frameWidth, frameHeight, { inputFormat = gl.RGBA8, trackLoss = false } = {}) {
+        const predictionFormats = [gl.RGBA32F, gl.RGBA32F];
+        if (trackLoss) predictionFormats.push(gl.RGBA32F);
+        return {
+          input: framebuffer([inputFormat], frameWidth, frameHeight),
+          target: framebuffer([gl.RGBA8], frameWidth, frameHeight),
+          firstHidden: framebuffer([gl.RGBA32F, gl.RGBA32F], frameWidth * (featureCount / 4), frameHeight),
+          secondHidden: framebuffer([gl.RGBA32F, gl.RGBA32F], frameWidth * (featureCount / 4), frameHeight),
+          prediction: framebuffer(predictionFormats, frameWidth, frameHeight)
+        };
+      }
+      const fullFrame = frameBuffers(width, height);
+      const biasAtlas = framebuffer([gl.RGBA32F], blockStride * calibrationLevels, blockStride);
+      let biasReady = false;
+      const overlapPredictions = [fullFrame.prediction, ...[1, 2, 3].map(() => framebuffer([gl.RGBA32F]))];
+      let trainingBuffers;
+      const atlasHeight = weightSize * featureCount;
+      const hiddenAtlasWidth = weightSize * (featureCount / 4);
+
+      function weightBank() {
+        return {
+          hidden: framebuffer([gl.RGBA32F], hiddenAtlasWidth, atlasHeight),
+          residual: framebuffer([gl.RGBA32F], hiddenAtlasWidth, atlasHeight),
+          readout: framebuffer([gl.RGBA32F], weightSize, atlasHeight)
+        };
+      }
+
+      function reductionBuffers(bufferWidth, bufferHeight) {
+        const targets = [];
+        while (bufferWidth > 1 || bufferHeight > 1) {
+          bufferWidth = Math.ceil(bufferWidth / 4);
+          bufferHeight = Math.ceil(bufferHeight / 4);
+          targets.push(framebuffer([gl.RGBA32F], bufferWidth, bufferHeight));
+        }
+        return targets;
+      }
+
+      function getTrainingBuffers() {
+        const border = hidden1.enabled ? Math.max(...spatialOffsets.flat().map(Math.abs)) : 1;
+        if (trainingBuffers?.border === border) return trainingBuffers;
+        const extent = weightSize + 2 * border;
+        const frames = frameBuffers(extent, extent, { trackLoss: true });
+        const residualGradients = framebuffer([gl.RGBA32F], extent * (featureCount / 4), extent);
+        const firstGradients = framebuffer([gl.RGBA32F], extent * (featureCount / 4), extent);
+        const loss = reductionBuffers(extent, extent);
+        if (trainingBuffers) {
+          const obsolete = [
+            ...Object.values(trainingBuffers.frames), trainingBuffers.residualGradients,
+            trainingBuffers.firstGradients, ...trainingBuffers.loss
+          ];
+          for (const target of obsolete) {
+            gl.deleteFramebuffer(target.buffer);
+            for (const texture of target.textures) gl.deleteTexture(texture);
+          }
+        }
+        trainingBuffers = { border, extent, frames, residualGradients, firstGradients, loss };
+        return trainingBuffers;
+      }
+      function updateScratch(atlasWidth) {
+        return {
+          squares: framebuffer([gl.RGBA32F], atlasWidth, atlasHeight),
+          reduction: reductionBuffers(atlasWidth, atlasHeight)
+        };
+      }
+
+      const hiddenUpdateScratch = updateScratch(hiddenAtlasWidth);
+      const readoutUpdateScratch = updateScratch(weightSize);
+      const lossPixel = new Float32Array(4);
+      const lossHistory = [];
+      const recentLosses = [];
+      const lossWindow = 5;
+      const lossCharts = ["#luma-loss", "#chroma-loss"].map((selector, index) => {
+        const section = document.querySelector(selector);
+        return {
+          offset: index * 2,
+          plot: section.querySelector("canvas").getContext("2d"),
+          predictionOutput: section.querySelector(".prediction-loss"),
+          baselineOutput: section.querySelector(".baseline-loss"),
+          peak: 0
+        };
+      });
+      let layerAtlas;
+      let weightAtlas;
+      let previewPredictions;
+      const weights = weightBank();
+      const nextWeights = weightBank();
+      const proposedWeights = weightBank();
+      let steps = 0;
+      let frame = 0;
+      let activeClip = originalClip;
+      const originalFrames = [];
+      const captureFrames = [];
+      let trainingBatch = null;
+      const updatesPerFrame = 32;
+      const updatesPerSlice = 4;
+      const clipVideos = new Map();
+      let busy = false;
+      let playback = null;
+      let contextLost = false;
+
+      const stepsLabel = document.querySelector("#steps");
+      const cropLabel = document.querySelector("#crop-origin");
+      const cropRandom = new Uint32Array(3);
+      const shownLabel = document.querySelector("#shown");
+      const pixelLabel = document.querySelector("#pixel");
+      const centerPixel = new Uint8Array(4);
+      gl.disable(gl.DITHER);
+      gl.bindVertexArray(gl.createVertexArray());
+
+      function setHiddenTaps(locations) {
+        gl.uniform2iv(locations["hiddenOffsets[0]"], spatialOffsets.flat());
+      }
+
+      function showHiddenLayers() {
+        const distance = tapDistance.valueAsNumber;
+        const radius = Number.isFinite(distance)
+          ? Math.min(Number(tapDistance.max), Math.max(1, Math.round(distance))) : 4;
+        tapDistance.value = radius;
+        spatialOffsets = neighborDirections.map(([x, y]) => [x * radius, y * radius]);
+        for (const layer of hiddenLayers) {
+          layer.node.classList.toggle("is-bypassed", !layer.enabled);
+          const action = `${layer.enabled ? "Remove" : "Restore"} Hidden ${layer.index}`;
+          layer.toggle.textContent = layer.enabled ? "×" : "+";
+          layer.toggle.setAttribute("aria-label", action);
+          layer.toggle.title = action;
+          layer.weightCount.textContent = layer.enabled ? `Trainable · ${featureCount ** 2} weights` :
+            `Bypassed · ${layer.index === 1 ? "input luma" : "identity"}`;
+        }
+        document.querySelector("#hidden-2-skip").hidden = !hidden2.enabled;
+      }
+
+      function forward({ input, target, firstHidden, secondHidden, prediction }, border = 0, offset = overlapOffsets[0], dropoutSeed = null) {
+        const inputImage = input.textures[0];
+        const setTile = locations => {
+          gl.uniform1i(locations.tileBorder, border);
+          gl.uniform2i(locations.blockOffset, ...offset);
+        };
+        const setDropout = (locations, salt) => {
+          gl.uniform1f(locations.keepProbability, dropoutSeed === null ? 1 : 1 - hiddenDropoutRate);
+          gl.uniform1ui(locations.dropoutSeed, dropoutSeed === null ? 0 : (dropoutSeed ^ salt) >>> 0);
+        };
+        draw("hidden", firstHidden, { inputImage, layerWeights: weights.hidden.textures[0] }, locations => {
+          setTile(locations);
+          setHiddenTaps(locations);
+          gl.uniform1i(locations.layerEnabled, hidden1.enabled);
+          setDropout(locations, 0x9e3779b9);
+        });
+        draw("residual", secondHidden, {
+          inputImage, firstHiddenImage: firstHidden.textures[0], layerWeights: weights.residual.textures[0]
+        }, locations => {
+          setTile(locations);
+          gl.uniform1i(locations.layerEnabled, hidden2.enabled);
+          setDropout(locations, 0x85ebca6b);
+        });
+        draw("predict", prediction, {
+          inputImage, hiddenImage: secondHidden.textures[0],
+          targetImage: target.textures[0], layerWeights: weights.readout.textures[0]
+        }, locations => {
+          setTile(locations);
+          gl.uniform1f(locations.chromaWeight, chromaWeight.valueAsNumber);
+          gl.uniform1i(locations.preserveChroma, preserveChroma.checked);
+        });
+      }
+
+      function blendedInputs(frames, predictions) {
+        predictions.forEach((prediction, index) => {
+          forward({ ...frames, prediction }, 0, overlapOffsets[index]);
+        });
+        const [prediction00, prediction10, prediction01, prediction11] = predictions.map(target => target.textures[0]);
+        return { prediction00, prediction10, prediction01, prediction11 };
+      }
+
+      function invalidateGridBias() {
+        biasReady = false;
+        gridCorrection.checked = false;
+      }
+
+      async function calibrateGrid() {
+        const extent = 3 * blockStride;
+        const frames = frameBuffers(extent, extent, { inputFormat: gl.RGBA32F });
+        const extras = [1, 2, 3].map(() => framebuffer([gl.RGBA32F], extent, extent));
+        const predictions = [frames.prediction, ...extras];
+        const sample = framebuffer([gl.RGBA32F], blockStride, blockStride);
+        const tilePixels = blockStride * blockStride;
+        const tile = new Float32Array(tilePixels * 4);
+        const bias = new Float32Array(biasAtlas.width * biasAtlas.height * 4);
+        calibrateButton.textContent = "Calibrating…";
+
+        try {
+          for (let probe = 0; probe < calibrationLevels; probe++) {
+            const luma = probe / (calibrationLevels - 1);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, frames.input.buffer);
+            gl.clearBufferfv(gl.COLOR, 0, [luma, luma, luma, 1]);
+            draw("measureFlatField", sample, blendedInputs(frames, predictions));
+            gl.readPixels(0, 0, blockStride, blockStride, gl.RGBA, gl.FLOAT, tile);
+            for (let channel = 0; channel < 3; channel++) {
+              let sum = 0;
+              for (let i = channel; i < tile.length; i += 4) sum += tile[i];
+              const mean = sum / tilePixels;
+              if (!Number.isFinite(mean)) throw new Error("Cannot calibrate non-finite predictions.");
+              for (let i = channel; i < tile.length; i += 4) tile[i] -= mean;
+            }
+            const tileX = probe * blockStride;
+            for (let row = 0; row < blockStride; row++) {
+              bias.set(tile.subarray(row * blockStride * 4, (row + 1) * blockStride * 4),
+                (row * biasAtlas.width + tileX) * 4);
+            }
+            await new Promise(requestAnimationFrame);
+            if (contextLost) return;
+          }
+          gl.bindTexture(gl.TEXTURE_2D, biasAtlas.textures[0]);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, biasAtlas.width, biasAtlas.height, gl.RGBA, gl.FLOAT, bias);
+          biasReady = true;
+          gridCorrection.checked = true;
+        } finally {
+          calibrateButton.textContent = "Calibrate grid";
+          for (const target of [...Object.values(frames), ...extras, sample]) {
+            gl.deleteFramebuffer(target.buffer);
+            for (const texture of target.textures) gl.deleteTexture(texture);
+          }
+        }
+        evalStep();
+      }
+
+      function inspectorAtlas(canvases, width, height) {
+        const views = Array.from(canvases, canvas => {
+          canvas.width = width;
+          canvas.height = height;
+          return canvas.getContext("2d");
+        });
+        const target = framebuffer([gl.RGBA8], width * views.length, height);
+        const pixels = new Uint8Array(target.width * height * 4);
+        const images = views.map(view => view.createImageData(width, height));
+        return { views, target, pixels, images, width, height };
+      }
+
+      function readInspector({ views, target, pixels, images, width, height }) {
+        gl.readPixels(0, 0, target.width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        views.forEach((view, panel) => {
+          const image = images[panel];
+          for (let y = 0; y < height; y++) {
+            const start = ((height - 1 - y) * target.width + panel * width) * 4;
+            image.data.set(pixels.subarray(start, start + width * 4), y * width * 4);
+          }
+          view.putImageData(image, 0, 0);
+        });
+      }
+
+      function showLayerImages() {
+        if (!layerAtlas) {
+          const canvases = layerImages.querySelectorAll(".activation-image");
+          layerAtlas = inspectorAtlas(canvases, canvases[0].width, canvases[0].height);
+        }
+        const { target, width, height } = layerAtlas;
+        // The hidden textures hold the final overlap phase from blendedInputs.
+        draw("layerImages", target, {
+          inputImage: fullFrame.input.textures[0], firstHiddenImage: fullFrame.firstHidden.textures[0],
+          secondHiddenImage: fullFrame.secondHidden.textures[0], predictionImage: overlapPredictions.at(-1).textures[0]
+        }, locations => {
+          gl.uniform2i(locations.thumbnailSize, width, height);
+        });
+        readInspector(layerAtlas);
+      }
+
+      function showWeightImages() {
+        if (!weightImages.open || contextLost) return;
+        if (!weightAtlas) {
+          const stripWidth = featureCount * (weightSize + 1) - 1;
+          weightAtlas = inspectorAtlas(weightImages.querySelectorAll(".weight-image"), stripWidth, weightSize);
+        }
+        draw("weightImages", weightAtlas.target, {
+          firstWeights: weights.hidden.textures[0], secondWeights: weights.residual.textures[0],
+          readoutWeights: weights.readout.textures[0]
+        }, locations => {
+          gl.uniform1i(locations.stripWidth, weightAtlas.width);
+        });
+        readInspector(weightAtlas);
+      }
+
+      function evalStep() {
+        previewPredictions = blendedInputs(fullFrame, overlapPredictions);
+        if (layerImages.open) showLayerImages();
+        presentStep();
+        shownLabel.value = steps;
+      }
+
+      function presentStep() {
+        if (!previewPredictions || contextLost) return;
+        draw("present", null, {
+          ...previewPredictions, inputImage: fullFrame.input.textures[0],
+          referenceImage: fullFrame[comparisonReference.value].textures[0], flatFieldBias: biasAtlas.textures[0]
+        }, locations => {
+          gl.uniform1i(locations.correctGrid, biasReady && gridCorrection.checked);
+          gl.uniform1i(locations.comparison, previewMode.selectedIndex);
+          gl.uniform1i(locations.splitColumn, Math.round(width * Number(splitPosition.value) / 100));
+        });
+        gl.readPixels(width >> 1, height >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, centerPixel);
+        pixelLabel.value = Array.from(centerPixel.subarray(0, 3)).join(", ");
+      }
+
+      function sumPixels(sourceImage, targets) {
+        for (const target of targets) {
+          draw("sumPixels", target, { sourceImage });
+          sourceImage = target.textures[0];
+        }
+        return sourceImage;
+      }
+
+      function readLoss(lossImage, targets) {
+        sumPixels(lossImage, targets);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, lossPixel);
+        // The raised-cosine weights sum to half a block in each dimension.
+        return lossPixel.map(value => value / (blockStride * blockStride));
+      }
+
+      function copyCrop(source, destination, x, y, border) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, source.buffer);
+        gl.bindTexture(gl.TEXTURE_2D, destination.textures[0]);
+        // The displayed origin is measured from the top of the image.
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0,
+          x - border, height - y - weightSize - border, destination.width, destination.height);
+      }
+
+      function limitLayerUpdate(previous, proposed, target, { squares, reduction }, weightsPerTexel, maxUpdateRms) {
+        const textures = { previousWeights: previous.textures[0], proposedWeights: proposed.textures[0] };
+        draw("squaredUpdates", squares, textures);
+        const updateSum = sumPixels(squares.textures[0], reduction);
+        draw("limitUpdate", target, { ...textures, updateSum }, locations => {
+          gl.uniform1f(locations.weightCount, previous.width * previous.height * weightsPerTexel);
+          gl.uniform1f(locations.maxUpdateRms, maxUpdateRms);
+        });
+      }
+
+      function plotLoss() {
+        for (const chart of lossCharts) plotLossChart(chart);
+      }
+
+      function plotLossChart({ offset, plot, predictionOutput, baselineOutput, peak }) {
+        const chart = plot.canvas;
+        const left = 60;
+        const right = chart.width - 24;
+        const top = 14;
+        const bottom = chart.height - 29;
+        plot.clearRect(0, 0, chart.width, chart.height);
+        plot.font = "14px ui-monospace, monospace";
+        plot.fillStyle = "#a8adbf";
+
+        if (lossHistory.length === 0) {
+          predictionOutput.value = "—";
+          baselineOutput.value = "—";
+          plot.textAlign = "center";
+          plot.fillText("Train to start the plot", chart.width / 2, chart.height / 2);
+          return;
+        }
+
+        const latest = lossHistory[lossHistory.length - 1];
+        predictionOutput.value = latest[offset].toPrecision(4);
+        baselineOutput.value = latest[offset + 1].toPrecision(4);
+        peak = Math.max(0.000001, peak);
+        const increment = 10 ** Math.floor(Math.log10(peak)) / 2;
+        const ceiling = Math.ceil(peak / increment) * increment;
+
+        plot.strokeStyle = "#303342";
+        plot.lineWidth = 1;
+        plot.textAlign = "right";
+        for (let tick = 0; tick <= 4; tick++) {
+          const y = bottom - (bottom - top) * tick / 4;
+          plot.beginPath();
+          plot.moveTo(left, y);
+          plot.lineTo(right, y);
+          plot.stroke();
+          plot.fillText((ceiling * tick / 4).toPrecision(2), left - 8, y + 5);
+        }
+        plot.textAlign = "left";
+        plot.fillText("Step 1", left, chart.height - 9);
+        if (steps > 1) {
+          plot.textAlign = "right";
+          plot.fillText(`Step ${steps}`, right, chart.height - 9);
+        }
+
+        const xAt = index => left + index * (right - left) / Math.max(1, lossHistory.length - 1);
+        const yAt = loss => bottom - (bottom - top) * loss / ceiling;
+        plotLossSeries(plot, offset + 1, xAt, yAt, right - left, "#b9b7ca", [5, 4]);
+        plotLossSeries(plot, offset, xAt, yAt, right - left, "#c8ff83", []);
+      }
+
+      function plotLossSeries(plot, component, xAt, yAt, plotWidth, color, dash) {
+        const valueAt = index => lossHistory[index][component];
+        const last = lossHistory.length - 1;
+        plot.strokeStyle = color;
+        plot.lineWidth = 2;
+        plot.setLineDash(dash);
+        plot.beginPath();
+        plot.moveTo(xAt(0), yAt(valueAt(0)));
+        // Use the lowest and highest samples in each display bucket so a long
+        // run retains its spikes and dips without drawing every point.
+        const bucketSize = Math.max(1, Math.ceil(lossHistory.length / plotWidth));
+        for (let first = 0; first < lossHistory.length; first += bucketSize) {
+          let minimum = first;
+          let maximum = first;
+          const end = Math.min(first + bucketSize, lossHistory.length);
+          for (let index = first + 1; index < end; index++) {
+            if (valueAt(index) < valueAt(minimum)) minimum = index;
+            if (valueAt(index) > valueAt(maximum)) maximum = index;
+          }
+          for (const index of [Math.min(minimum, maximum), Math.max(minimum, maximum)]) {
+            plot.lineTo(xAt(index), yAt(valueAt(index)));
+          }
+        }
+        plot.lineTo(xAt(last), yAt(valueAt(last)));
+        plot.stroke();
+        plot.setLineDash([]);
+        plot.fillStyle = color;
+        plot.beginPath();
+        plot.arc(xAt(last), yAt(valueAt(last)), 3, 0, 2 * Math.PI);
+        plot.fill();
+      }
+
+      function trainStep() {
+        const { border, extent, frames: trainingCrop, residualGradients, firstGradients, loss: lossTargets } = getTrainingBuffers();
+        crypto.getRandomValues(cropRandom);
+        const x = border + cropRandom[0] % (width - extent + 1);
+        const y = border + cropRandom[1] % (height - extent + 1);
+        const { input, target, firstHidden, secondHidden, prediction } = trainingCrop;
+        copyCrop(fullFrame.input, input, x, y, border);
+        copyCrop(fullFrame.target, target, x, y, border);
+        forward(trainingCrop, border, overlapOffsets[0], cropRandom[2]);
+        const errorImage = prediction.textures[1];
+        const loss = readLoss(prediction.textures[2], lossTargets);
+        if (!loss.every(Number.isFinite)) {
+          throw new Error("Training loss is not finite. Reset the weights to start again.");
+        }
+
+        const learningRate = readLearningRate();
+        const setCropTile = locations => {
+          gl.uniform1i(locations.tileBorder, border);
+          gl.uniform2i(locations.blockOffset, 0, 0);
+        };
+        const setUpdateUniforms = locations => {
+          setCropTile(locations);
+          gl.uniform1f(locations.learningRate, learningRate);
+        };
+        if (hidden1.enabled || hidden2.enabled) {
+          draw("residualGradient", residualGradients, {
+            secondSlopes: secondHidden.textures[1], errorImage, layerWeights: weights.readout.textures[0]
+          }, setCropTile);
+        }
+        const maxUpdateRms = learningRate * gradientRmsCap;
+        const commitUpdate = (key, scratch, weightsPerTexel) => {
+          limitLayerUpdate(weights[key], proposedWeights[key], nextWeights[key], scratch, weightsPerTexel, maxUpdateRms);
+          [weights[key], nextWeights[key]] = [nextWeights[key], weights[key]];
+        };
+        if (hidden1.enabled) {
+          draw("firstGradient", firstGradients, {
+            firstSlopes: firstHidden.textures[1], layerWeights: weights.residual.textures[0],
+            secondGradients: residualGradients.textures[0]
+          }, locations => {
+            setCropTile(locations);
+            gl.uniform1i(locations.secondLayerEnabled, hidden2.enabled);
+          });
+          draw("updateHidden", proposedWeights.hidden, {
+            inputImage: input.textures[0], layerGradients: firstGradients.textures[0], layerWeights: weights.hidden.textures[0]
+          }, locations => {
+            setUpdateUniforms(locations);
+            setHiddenTaps(locations);
+            gl.uniform1i(locations.spatialLayer, true);
+          });
+          commitUpdate("hidden", hiddenUpdateScratch, 4);
+        }
+        if (hidden2.enabled) {
+          draw("updateHidden", proposedWeights.residual, {
+            inputImage: firstHidden.textures[0], layerGradients: residualGradients.textures[0],
+            layerWeights: weights.residual.textures[0]
+          }, locations => {
+            setUpdateUniforms(locations);
+            gl.uniform1i(locations.spatialLayer, false);
+          });
+          commitUpdate("residual", hiddenUpdateScratch, 4);
+        }
+        draw("updateReadout", proposedWeights.readout, {
+          hiddenImage: secondHidden.textures[0], errorImage, layerWeights: weights.readout.textures[0]
+        }, setUpdateUniforms);
+        commitUpdate("readout", readoutUpdateScratch, 3);
+
+        if (biasReady) invalidateGridBias();
+        steps++;
+        recentLosses.push(loss);
+        if (recentLosses.length > lossWindow) recentLosses.shift();
+        const smoothedLoss = loss.map((_, index) =>
+          recentLosses.reduce((total, sample) => total + sample[index], 0) / recentLosses.length
+        );
+        lossHistory.push(smoothedLoss);
+        for (const chart of lossCharts) {
+          chart.peak = Math.max(chart.peak, smoothedLoss[chart.offset], smoothedLoss[chart.offset + 1]);
+        }
+        return `${x}, ${y}`;
+      }
+
+      function showTrainingProgress(lastCrop) {
+        stepsLabel.value = steps;
+        cropLabel.textContent = lastCrop;
+        plotLoss();
+        showWeightImages();
+      }
+
+      function randomize() {
+        const seeds = crypto.getRandomValues(new Uint32Array(2));
+        function initialize(target, seed, scale) {
+          draw("initialize", target, {}, locations => {
+            gl.uniform1ui(locations.seed, seed);
+            gl.uniform1f(locations.scale, scale);
+          });
+        }
+        initialize(weights.hidden, seeds[0], 0.35);
+        initialize(weights.readout, 0, 0.0);
+        initialize(weights.residual, seeds[1], 0.35);
+        invalidateGridBias();
+        steps = 0;
+        originalFrames.length = 0;
+        captureFrames.length = 0;
+        trainingBatch = null;
+        stepsLabel.value = steps;
+        cropLabel.textContent = "—";
+        lossHistory.length = 0;
+        recentLosses.length = 0;
+        for (const chart of lossCharts) chart.peak = 0;
+        plotLoss();
+        showWeightImages();
+        evalStep();
+      }
+
+      function readWeightAtlas(bank, inputs, outputs) {
+        const priorFramebuffer = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+        const values = new Float32Array(bank.width * bank.height * 4);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, bank.buffer);
+        try {
+          gl.readPixels(0, 0, bank.width, bank.height, gl.RGBA, gl.FLOAT, values);
+        } finally {
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, priorFramebuffer);
+        }
+        const bytes = new Uint8Array(values.byteLength);
+        const littleEndian = new DataView(bytes.buffer);
+        values.forEach((value, i) => littleEndian.setFloat32(i * 4, value, true));
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 8192) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+        }
+        return { width: bank.width, height: bank.height, inputs, outputs, data: btoa(binary) };
+      }
+
+      function exportLayers() {
+        const model = {
+          format: "mtl-jobines-backpropagation",
+          version: 3,
+          trainingSteps: steps,
+          flatFieldCorrection: !biasReady || gridCorrection.checked,
+          canvas: { width, height },
+          tiling: {
+            size: [weightSize, weightSize],
+            stride: [blockStride, blockStride],
+            phaseOffsets: overlapOffsets,
+            window: "separable_half_sample_raised_cosine"
+          },
+          textureLayout: {
+            format: "rgba32f", rowOrder: "bottom_to_top",
+            atlasColumns: "output_groups_of_four", atlasRows: "input_index",
+            channels: "output_index_within_group", offsetAxes: { x: "right", y: "up" },
+            encoding: "base64_f32_le"
+          },
+          input: {
+            range: [0, 1], encoding: "srgb_code_values",
+            preprocessing: "grayscale", luminanceCoefficients: inputLuma
+          },
+          boundary: "zero_outside_frame",
+          output: {
+            colorSpace: "bt709_ycbcr_centered",
+            channels: ["y", "cb", "cr"],
+            addInputLuminance: true,
+            chromaScales,
+            clampAfterBlending: [0, 1]
+          },
+          layers: [
+            {
+              name: "hidden1", enabled: hidden1.enabled, bypass: "broadcast_input_luma",
+              activation: "relu", bias: hiddenBiases[0], offsets: spatialOffsets,
+              weights: hidden1.enabled ? readWeightAtlas(weights.hidden, featureCount, featureCount) : null
+            },
+            {
+              name: "hidden2", enabled: hidden2.enabled, bypass: "identity",
+              activation: "relu", bias: hiddenBiases[1], offsets: [[0, 0]],
+              addInputLumaToFeature: hidden2.enabled ? 0 : null,
+              weights: hidden2.enabled ? readWeightAtlas(weights.residual, featureCount, featureCount) : null
+            },
+            {
+              name: "readout", enabled: true, activation: "linear", bias: 0, offsets: [[0, 0]],
+              channels: ["luma_delta", "cb", "cr"],
+              weights: readWeightAtlas(weights.readout, featureCount, 3)
+            }
+          ]
+        };
+        const file = new Blob([JSON.stringify(model, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(file);
+        const download = document.createElement("a");
+        download.href = url;
+        download.download = "re-saturation-64-layers.json";
+        download.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function uploadFrames() {
+        const grayscale = targetSample.getImageData(0, 0, width, height);
+        const pixels = grayscale.data;
+        const [red, green, blue] = inputLuma;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const gray = Math.round(red * pixels[i] + green * pixels[i + 1] + blue * pixels[i + 2]);
+          pixels[i] = gray;
+          pixels[i + 1] = gray;
+          pixels[i + 2] = gray;
+        }
+        inputSample.putImageData(grayscale, 0, 0);
+
+        previewPredictions = null;
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.bindTexture(gl.TEXTURE_2D, fullFrame.input.textures[0]);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, inputSample.canvas);
+        gl.bindTexture(gl.TEXTURE_2D, fullFrame.target.textures[0]);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, targetSample.canvas);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      }
+
+      function loadClip(url) {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.preload = "auto";
+        video.playsInline = true;
+        return new Promise((resolve, reject) => {
+          const listeners = new AbortController();
+          video.addEventListener("loadeddata", () => {
+            listeners.abort();
+            resolve(video);
+          }, { signal: listeners.signal });
+          video.addEventListener("error", () => {
+            listeners.abort();
+            reject(new Error(`Could not load video: ${url}`));
+          }, { signal: listeners.signal });
+          video.src = url;
+        });
+      }
+
+      function seek(video, time) {
+        if (video.currentTime === time && video.readyState >= video.HAVE_CURRENT_DATA) {
+          return Promise.resolve();
+        }
+        return new Promise((resolve, reject) => {
+          const listeners = new AbortController();
+          video.addEventListener("seeked", () => {
+            listeners.abort();
+            resolve();
+          }, { signal: listeners.signal });
+          video.addEventListener("error", () => {
+            listeners.abort();
+            reject(new Error("Could not seek to the selected video frame."));
+          }, { signal: listeners.signal });
+          video.currentTime = time;
+        });
+      }
+
+      function drawVideo(context, video) {
+        const scale = Math.max(width / video.videoWidth, height / video.videoHeight);
+        const sourceWidth = width / scale;
+        const sourceHeight = height / scale;
+        context.drawImage(video, (video.videoWidth - sourceWidth) / 2,
+          (video.videoHeight - sourceHeight) / 2, sourceWidth, sourceHeight, 0, 0, width, height);
+      }
+
+      async function selectFrame(clip, index) {
+        let video = clipVideos.get(clip.id);
+        if (!video) {
+          video = await loadClip(`../../assets/video-pairs/${clip.id}/input.mp4`);
+          clipVideos.set(clip.id, video);
+        }
+        // Seek into the center of the frame's display interval.
+        const time = (index + 0.5) / clip.fps;
+        await seek(video, time);
+        drawVideo(targetSample, video);
+        uploadFrames();
+        activeClip = clip;
+        frame = index;
+        videoSource.value = clip.id;
+        frameControl.max = clip.frameCount;
+        frameControl.value = frame + 1;
+        frameLabel.value = `${frame + 1} / ${clip.frameCount}`;
+      }
+
+      async function selectDataset() {
+        const videoMode = dataset.value === "video";
+        videoSources.hidden = !videoMode;
+        scrubber.hidden = !videoMode;
+        play.hidden = !videoMode;
+        playVideo.hidden = !videoMode;
+        if (videoMode) {
+          await selectFrame(originalClip, 0);
+          help.textContent = `Training uses ${updatesPerFrame} random crops per shuffled frame. Play video uses fixed weights.`;
+        } else {
+          targetSample.fillStyle = "#ff0000";
+          targetSample.fillRect(0, 0, width, height);
+          uploadFrames();
+          frame = 0;
+          help.textContent = "Train updates the weights once. Eval draws their current prediction.";
+        }
+        randomize();
+      }
+
+      function refillTrainingFrames(frames, clips) {
+        for (const clip of clips) {
+          for (let frame = 0; frame < clip.frameCount; frame++) frames.push({ clip, frame });
+        }
+        for (let index = frames.length - 1; index > 0; index--) {
+          const other = Math.floor(Math.random() * (index + 1));
+          [frames[index], frames[other]] = [frames[other], frames[index]];
+        }
+      }
+
+      async function trainAndShow(stepLimit, shouldContinue = () => true) {
+        if (dataset.value === "solid") {
+          showTrainingProgress(trainStep());
+          if (layerImages.open) evalStep();
+          return;
+        }
+
+        const share = Number(captureShare.value);
+        if (!trainingBatch || trainingBatch.share !== share) {
+          const useCaptures = Math.random() < share / 100;
+          const frames = useCaptures ? captureFrames : originalFrames;
+          if (frames.length === 0) refillTrainingFrames(frames, useCaptures ? captureClips : [originalClip]);
+          trainingBatch = { ...frames.pop(), remaining: updatesPerFrame, share };
+        }
+        const changedFrame = trainingBatch.clip !== activeClip || trainingBatch.frame !== frame;
+        if (changedFrame) await selectFrame(trainingBatch.clip, trainingBatch.frame);
+
+        let remaining = Math.min(stepLimit, trainingBatch.remaining);
+        let lastCrop;
+        try {
+          while (remaining > 0 && !contextLost && shouldContinue()) {
+            const slice = Math.min(remaining, updatesPerSlice);
+            for (let i = 0; i < slice; i++) {
+              lastCrop = trainStep();
+              trainingBatch.remaining--;
+              remaining--;
+            }
+            if (remaining > 0) {
+              showTrainingProgress(lastCrop);
+              await new Promise(requestAnimationFrame);
+            }
+          }
+        } finally {
+          if (trainingBatch.remaining === 0) trainingBatch = null;
+          if (!contextLost) {
+            if (lastCrop) showTrainingProgress(lastCrop);
+            if (changedFrame || lastCrop) evalStep();
+          }
+        }
+      }
+
+      function refreshControls() {
+        for (const button of [train, evaluate, reset, dataset, frameControl, videoSource, exportLayersButton, calibrateButton]) {
+          button.disabled = busy || contextLost;
+        }
+        for (const layer of hiddenLayers) {
+          layer.toggle.disabled = busy || contextLost;
+        }
+        tapDistance.disabled = busy || contextLost || !hidden1.enabled;
+        previewMode.disabled = contextLost;
+        comparisonReference.disabled = contextLost;
+        splitPosition.disabled = contextLost;
+        captureShare.disabled = contextLost;
+        chromaWeight.disabled = contextLost;
+        preserveChroma.disabled = contextLost;
+        gridCorrection.disabled = busy || contextLost || !biasReady;
+        rateControl.disabled = contextLost;
+        play.disabled = contextLost || (busy && playback !== "training");
+        playVideo.disabled = contextLost || (busy && playback !== "evaluation");
+        play.textContent = playback === "training" ? "Pause training" : "Play training";
+        playVideo.textContent = playback === "evaluation" ? "Pause video" : "Play video";
+      }
+
+      async function run(action) {
+        if (busy || contextLost) return;
+        busy = true;
+        error.hidden = true;
+        refreshControls();
+        try {
+          await action();
+        } catch (problem) {
+          error.textContent = problem.message;
+          error.hidden = false;
+        } finally {
+          busy = false;
+          playback = null;
+          refreshControls();
+        }
+      }
+
+      showHiddenLayers();
+      const refreshModel = () => {
+        invalidateGridBias();
+        showHiddenLayers();
+        evalStep();
+      };
+      for (const layer of hiddenLayers) {
+        layer.toggle.addEventListener("click", () => run(() => {
+          layer.enabled = !layer.enabled;
+          refreshModel();
+        }));
+      }
+
+      tapDistance.addEventListener("change", () => run(refreshModel));
+
+      train.addEventListener("click", () => run(() => trainAndShow(1)));
+      evaluate.addEventListener("click", () => run(evalStep));
+      reset.addEventListener("click", () => run(randomize));
+      exportLayersButton.addEventListener("click", () => run(exportLayers));
+      calibrateButton.addEventListener("click", () => run(calibrateGrid));
+      gridCorrection.addEventListener("change", () => run(evalStep));
+      function updateComparison() {
+        const split = previewMode.value === "split";
+        const percent = Number(splitPosition.value);
+        const reference = comparisonReference.selectedOptions[0].textContent;
+        comparisonLegend.hidden = !split;
+        comparisonReferenceControl.hidden = previewMode.value === "prediction";
+        splitReference.textContent = reference;
+        splitMarker.hidden = !split || percent === 0 || percent === 100;
+        splitMarker.style.left = `${percent}%`;
+        splitPosition.setAttribute("aria-valuetext", `${percent}% ${reference}, ${100 - percent}% prediction`);
+        canvas.setAttribute("aria-label", split ? `${reference} on left, prediction on right`
+          : previewMode.value === "difference" ? `RGB difference between ${reference} and prediction` : "Evaluated RGB prediction");
+        presentStep();
+      }
+      previewMode.addEventListener("change", updateComparison);
+      comparisonReference.addEventListener("change", updateComparison);
+      splitPosition.addEventListener("input", updateComparison);
+      layerImages.addEventListener("toggle", () => {
+        if (layerImages.open) run(evalStep);
+      });
+      weightImages.addEventListener("toggle", showWeightImages);
+      dataset.addEventListener("change", () => run(selectDataset));
+      captureShare.addEventListener("input", () => {
+        captureShareValue.value = `${captureShare.value}%`;
+      });
+      videoSource.addEventListener("change", () => run(async () => {
+        const clip = clipsById.get(videoSource.value);
+        try {
+          await selectFrame(clip, 0);
+          evalStep();
+        } finally {
+          videoSource.value = activeClip.id;
+        }
+      }));
+      frameControl.addEventListener("change", () => run(async () => {
+        await selectFrame(activeClip, Number(frameControl.value) - 1);
+        evalStep();
+      }));
+      function togglePlayback(mode) {
+        if (playback === mode) {
+          playback = null;
+          refreshControls();
+          return;
+        }
+        if (busy || contextLost) return;
+        playback = mode;
+        run(async () => {
+          while (playback === mode) {
+            const started = performance.now();
+            if (mode === "training") {
+              await trainAndShow(updatesPerFrame, () => playback === "training");
+            } else {
+              await selectFrame(activeClip, (frame + 1) % activeClip.frameCount);
+              if (contextLost) return;
+              evalStep();
+            }
+            // Yield for paint and pace evaluation to the clip's frame rate when decode allows.
+            await new Promise(requestAnimationFrame);
+            if (mode === "evaluation") {
+              const remaining = 1000 / activeClip.fps - (performance.now() - started);
+              if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+            }
+          }
+        });
+      }
+
+      play.addEventListener("click", () => togglePlayback("training"));
+      playVideo.addEventListener("click", () => togglePlayback("evaluation"));
+      canvas.addEventListener("webglcontextlost", () => {
+        playback = null;
+        contextLost = true;
+        showError("The WebGL context was lost. Reload to reinitialize the weights.");
+        refreshControls();
+      });
+
+      run(async () => {
+        try {
+          await selectDataset();
+        } catch (problem) {
+          dataset.value = "solid";
+          await selectDataset();
+          throw problem;
+        }
+      });
+    }
+
+    function showError(message) {
+      for (const button of [train, evaluate, reset, play, playVideo, dataset, frameControl, rateControl, exportLayersButton,
+        calibrateButton, gridCorrection, previewMode, comparisonReference, splitPosition, videoSource, captureShare, chromaWeight,
+        preserveChroma,
+        tapDistance, ...hiddenLayers.map(layer => layer.toggle)]) button.disabled = true;
+      error.textContent = message;
+      error.hidden = false;
+    }
+
+    try {
+      start();
+    } catch (problem) {
+      showError(problem.message);
+    }
+  </script>
+</body>
+</html>
