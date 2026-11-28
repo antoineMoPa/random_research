@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hover van · 3D preview</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#17191c;color:#eee;font:14px system-ui,sans-serif}header{padding:18px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}h1{font-size:20px;margin:0}a{color:#a8d9eb}button{background:#303640;color:#eee;border:1px solid #4a5462;border-radius:6px;padding:8px 12px;cursor:pointer}#stage{width:100%;height:calc(100vh - 112px);min-height:420px}canvas{display:block;touch-action:none}#status{padding:12px 24px;color:#afb7c2}.tools{margin-left:auto;display:flex;gap:10px}button[aria-pressed=true]{border-color:#7adced}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script></head>
+<body><header><a href="../../assets.html">← Assets</a><h1>Hover van</h1><div class="tools"><button id="reset">Reset view</button><button id="wire" aria-pressed="false">Wireframe</button><a href="../hover-van.glb" download>Download GLB</a><a href="../hover-van.claydash" download>Download editable Claydash scene</a></div></header><div id="stage"></div><div id="status">Loading GLB…</div>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const stage=document.querySelector('#stage'),status=document.querySelector('#status');
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setClearColor(0x222830);
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;stage.append(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(38,1,.01,1000),controls=new OrbitControls(camera,renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd6ecff,0x655345,2));
+const light=new THREE.DirectionalLight(0xffefd8,3);light.position.set(4,6,-5);scene.add(light);
+const pmrem=new THREE.PMREMGenerator(renderer),room=new RoomEnvironment(),environment=pmrem.fromScene(room,.04);scene.environment=environment.texture;room.dispose();pmrem.dispose();
+let model,size=5,wire=false;
+function render(){renderer.render(scene,camera)}
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();render()}
+function reset(){camera.position.set(size*1.1,size*.62,-size*1.38);controls.target.set(0,0,0);camera.near=size/1000;camera.far=size*100;camera.updateProjectionMatrix();controls.update();render()}
+controls.addEventListener('change',render);window.addEventListener('resize',resize);resize();
+document.querySelector('#reset').onclick=reset;
+document.querySelector('#wire').onclick=()=>{wire=!wire;document.querySelector('#wire').setAttribute('aria-pressed',String(wire));model?.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])m.wireframe=wire});render()};
+new GLTFLoader().load('../hover-van.glb',gltf=>{
+ model=gltf.scene;model.quaternion.copy(new THREE.Quaternion(-0.07358083873987198,0.08095066249370575,-0.20533037185668945,0.9725596308708192).invert());model.updateMatrixWorld(true);
+ const box=new THREE.Box3().setFromObject(model),center=box.getCenter(new THREE.Vector3()),extent=box.getSize(new THREE.Vector3());model.position.sub(center);scene.add(model);size=Math.max(extent.x,extent.y,extent.z);
+ let triangles=0,meshes=0;model.traverse(o=>{if(o.isMesh){meshes++;triangles+=(o.geometry.index?o.geometry.index.count:o.geometry.attributes.position.count)/3}});
+ reset();status.textContent=meshes+' meshes · '+Math.round(triangles).toLocaleString()+' triangles · 3.4 s direct export · Drag to orbit; scroll to zoom';
+ window.hoverVanPreview={ready:true,meshes,triangles,renderer,scene,camera,model};document.body.dataset.loaded='true';
+},event=>{if(event.total)status.textContent='Loading GLB… '+Math.round(event.loaded/event.total*100)+'%'},error=>{status.textContent='Unable to load GLB: '+error.message;window.hoverVanPreview={ready:false,error:String(error)}});
+</script></body></html>
