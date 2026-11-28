@@ -1,0 +1,1410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shader LLM training — Level 3</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #101117;
+      color: #f0f1f7;
+      --surface: #181a23;
+      --line: #303342;
+      --muted: #a8adbf;
+      --accent: #c8ff83;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1100px; margin: auto; padding: clamp(20px, 5vw, 60px); }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.055em; }
+    h2, p, figure, dl, dd { margin: 0; }
+    h2 { font-size: 1rem; }
+    header p { color: var(--muted); margin-top: 8px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-top: 26px; align-items: start; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .muted, figcaption { color: var(--muted); font-size: .875rem; }
+    .mono, output, dd, code { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+    [hidden] { display: none !important; }
+    .prediction-stack, aside { display: grid; gap: 16px; min-width: 0; }
+    button, select, textarea { background: #252837; border: 1px solid var(--line); border-radius: 8px; color: inherit; font: inherit; }
+    button, select { padding: 7px 10px; }
+    button { cursor: pointer; font-size: .875rem; font-weight: 650; }
+    button.primary { background: var(--accent); color: #19210f; border-color: var(--accent); }
+    button:hover:enabled { filter: brightness(1.15); }
+    button:disabled, select:disabled, textarea:disabled { opacity: .5; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    textarea { display: block; width: 100%; padding: 9px; min-height: 66px; resize: vertical; }
+    select { font-size: .875rem; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+    canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; border-radius: 5px; background: #101117; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .field { display: grid; gap: 6px; }
+    .field + .field, .section-gap { margin-top: 12px; }
+    .small-label { font-weight: 650; color: inherit; }
+    .note { margin-top: 10px; line-height: 1.45; }
+    .eval-result { display: grid; align-content: center; gap: 2px; min-width: 0; }
+    .eval-result output { overflow-wrap: anywhere; }
+    #prediction-token { color: var(--accent); }
+    .probabilities { list-style: none; display: grid; gap: 5px; padding: 0; margin: 12px 0 0; max-height: 420px; overflow-y: auto; }
+    .probability { display: grid; grid-template-columns: 74px minmax(0, 1fr) 49px; align-items: center; gap: 6px; font-size: .76rem; }
+    .probability span:last-child { text-align: right; }
+    .probability-bar { display: block; border-radius: 3px; height: 7px; background: #252837; overflow: hidden; }
+    .probability-bar span { display: block; height: 100%; background: var(--muted); }
+    .probability.winner { color: var(--accent); font-weight: 700; }
+    .probability.winner .probability-bar span { background: var(--accent); }
+    .loss-chart, .rate-chart { aspect-ratio: 660 / 180; image-rendering: auto; margin-top: 12px; }
+    .completion-samples { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: 0 12px; margin-top: 10px; }
+    .completion-samples dt, .completion-samples dd { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+    .completion-samples dt { color: var(--muted); }
+    .completion-samples dd { margin: 0; }
+    .evaluation-cases { display: grid; gap: 8px; padding-inline-start: 24px; }
+    summary { cursor: pointer; font-weight: 650; }
+    .inspectors { display: grid; gap: 12px; margin-top: 10px; }
+    figcaption { margin-bottom: 6px; }
+    .activation-image { aspect-ratio: 28 / 1; min-height: 18px; }
+    .weight-image { height: clamp(62px, 11vw, 105px); }
+    .architecture {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 3.75rem;
+      row-gap: 24px;
+      width: min(100%, 21rem);
+      margin: 16px auto 0;
+      padding: 0;
+      list-style: none;
+      text-align: center;
+    }
+    .architecture li:not(.skip-path) { grid-column: 1; position: relative; padding: 8px; border: 1px solid var(--line); border-radius: 7px; font-size: .78rem; background: #101117; }
+    .architecture li:nth-child(1) { grid-row: 5; }
+    .architecture li:nth-child(2) { grid-row: 4; }
+    .architecture li:nth-child(3) { grid-row: 3; }
+    .architecture li:nth-child(4) { grid-row: 2; }
+    .architecture li:nth-child(5) { grid-row: 1; }
+    .architecture li:nth-child(-n+4)::before,
+    .architecture li:nth-child(-n+4)::after { content: ""; position: absolute; left: 50%; color: var(--muted); }
+    .architecture li:nth-child(-n+4)::before { bottom: 100%; height: 21px; border-left: 1px solid; }
+    .architecture li:nth-child(-n+4)::after {
+      bottom: calc(100% + 14px);
+      width: 8px;
+      height: 8px;
+      border-top: 1px solid;
+      border-left: 1px solid;
+      transform: translateX(-50%) rotate(45deg);
+    }
+    .architecture strong { display: block; margin-bottom: 4px; }
+    .architecture .trainable { border-color: var(--accent); }
+    .skip-path {
+      grid-area: 3 / 2 / 6;
+      position: relative;
+      margin: 24px 18px 24px 0;
+      border: 1px dashed var(--accent);
+      border-left: 0;
+      border-radius: 0 8px 8px 0;
+      color: var(--accent);
+      font-size: .75rem;
+    }
+    .skip-path::before {
+      content: "";
+      position: absolute;
+      top: -4px;
+      left: 2px;
+      width: 6px;
+      height: 6px;
+      border-left: 1px solid;
+      border-bottom: 1px solid;
+      transform: rotate(45deg);
+    }
+    .skip-path span { position: absolute; top: 50%; right: 0; transform: translate(50%, -50%); padding: 2px; background: var(--surface); }
+    #error { color: #ffaba6; margin-top: 14px; }
+    @media (max-width: 780px) {
+      .layout { grid-template-columns: 1fr; }
+      main { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Shader LLM training · Level 3</h1>
+      <p>Predict the next token from an image of the last <span id="context-size">32</span> tokens.</p>
+    </header>
+    <p id="error" role="alert" hidden></p>
+    <div class="layout">
+      <div class="prediction-stack">
+        <section class="card" aria-labelledby="training-title">
+          <div class="row"><h2 id="training-title">Training</h2><span class="muted">Step <output id="steps">0</output></span></div>
+          <div class="actions">
+            <button class="primary" id="train-step" disabled>Train step</button>
+            <button id="play-training" disabled>Play training</button>
+            <button id="reset-weights" disabled>Reset weights</button>
+            <button id="export-training" disabled>Export training</button>
+          </div>
+          <label class="field section-gap" for="learning-rate">
+            <span class="row muted"><span>Learning rate</span><output id="learning-rate-value">0.03</output></span>
+            <input id="learning-rate" type="range" min="-5" max="-0.5" step="0.01" value="-1.52" disabled>
+          </label>
+          <div class="row section-gap">
+            <label class="muted" for="steps-per-frame">Steps per update</label>
+            <select id="steps-per-frame" disabled><option>1</option><option selected>4</option><option>16</option><option>32</option></select>
+          </div>
+          <div class="actions">
+            <button id="use-training-context" disabled>Copy example to prompt</button>
+          </div>
+          <p class="muted note" id="training-target" hidden>Training target <output id="target-token">—</output></p>
+          <p class="muted note" id="corpus-summary"></p>
+        </section>
+        <section class="card" aria-labelledby="loss-title">
+          <div class="row"><h2 id="loss-title">Training loss</h2><span class="muted">20-step mean <output id="loss">—</output></span></div>
+          <canvas class="loss-chart" id="loss-chart" width="660" height="180" role="img" aria-label="Training cross-entropy, shown as a trailing 20-step mean since reset"></canvas>
+        </section>
+        <section class="card" aria-labelledby="rate-title">
+          <div class="row"><h2 id="rate-title">Learning rate</h2><span class="muted">Last used <output id="last-used-rate">—</output></span></div>
+          <canvas class="rate-chart" id="rate-chart" width="660" height="180" role="img" aria-label="Learning rate used at each training step since reset. Learning rate is shown on a logarithmic scale."></canvas>
+        </section>
+        <section class="card" id="completions" aria-labelledby="completions-title" hidden>
+          <div class="row">
+            <h2 id="completions-title">Sample completions</h2>
+            <span class="muted">Evaluated at step <output id="completion-step">—</output></span>
+          </div>
+          <dl class="completion-samples" id="completion-samples"></dl>
+        </section>
+        <section class="card" aria-labelledby="evaluation-title">
+          <div class="row"><h2 id="evaluation-title">Evaluation</h2><output id="qa-score" aria-live="polite">—</output></div>
+          <p class="muted note">Level 3 QA. A case passes if the expected answer appears within the first three generated words. Some cases also appear in training.</p>
+          <div class="actions"><button id="run-qa" disabled>Run QA eval</button></div>
+          <details class="section-gap" id="qa-details" hidden>
+            <summary>Case results</summary>
+            <ol class="evaluation-cases" id="qa-results"></ol>
+          </details>
+        </section>
+        <details class="card" id="activation-images">
+          <summary>Layer images</summary>
+          <div class="inspectors">
+            <figure><figcaption>Hidden ReLU activations</figcaption><canvas class="activation-image" id="hidden-image" role="img" aria-label="Hidden ReLU activations by unit"></canvas></figure>
+            <figure><figcaption>Linear logits</figcaption><canvas class="activation-image" id="logit-image" role="img" aria-label="Linear logits in dictionary order. Mid-gray is zero."></canvas></figure>
+            <figure><figcaption>Token probabilities</figcaption><canvas class="activation-image" id="probability-image" role="img" aria-label="Next-token probabilities in dictionary order"></canvas></figure>
+          </div>
+        </details>
+        <details class="card" id="weight-images">
+          <summary>Layer weights</summary>
+          <p class="muted note">Each GPU texel holds four weights. Large layers are sampled for display. The two dense layers include a bias in the last column. Black is negative, gray is zero, and white is positive.</p>
+          <div class="inspectors">
+            <figure><figcaption>Context pixels → hidden units</figcaption><canvas class="weight-image" id="hidden-weights" role="img" aria-label="Hidden-layer weight matrix"></canvas></figure>
+            <figure><figcaption>Hidden units → dictionary logits</figcaption><canvas class="weight-image" id="output-weights" role="img" aria-label="Output-layer weight matrix"></canvas></figure>
+            <figure><figcaption>Context skip → dictionary logits</figcaption><canvas class="weight-image" id="skip-weights" role="img" aria-label="Context skip weights with one row per context pixel and one column per dictionary logit"></canvas></figure>
+          </div>
+        </details>
+        <details class="card">
+          <summary>Model diagram</summary>
+          <ol class="architecture" role="list" aria-label="Forward pass from input to next token">
+            <li><strong>Context window</strong><span id="image-shape"></span></li>
+            <li class="trainable"><strong>Dense · ReLU</strong><span id="hidden-shape"></span></li>
+            <li class="trainable"><strong>Dense · Linear</strong><span id="dictionary-shape"></span></li>
+            <li><strong>Softmax</strong>Next-token probabilities</li>
+            <li><strong>Argmax</strong>Predicted next token</li>
+            <li class="skip-path" aria-label="Learned skip from the Context window directly to Dense Linear"><span>Skip</span></li>
+          </ol>
+        </details>
+      </div>
+      <aside>
+        <section class="card" aria-labelledby="prompt-title">
+          <h2 id="prompt-title">Prompt</h2>
+          <label for="prompt" class="field muted section-gap">Type a context
+            <textarea id="prompt" disabled spellcheck="false">The cat sat</textarea>
+          </label>
+          <div class="actions">
+            <button id="eval-step" disabled>Eval prompt</button>
+            <div class="eval-result">
+              <span class="muted" id="argmax-label">Argmax</span>
+              <span><output id="prediction-token" aria-labelledby="argmax-label">—</output> <output id="confidence" class="muted" aria-label="Probability">—</output></span>
+            </div>
+            <button id="generate-token" disabled>Append argmax</button>
+          </div>
+          <p id="unknown-tokens" class="muted note" hidden></p>
+        </section>
+        <section class="card" aria-labelledby="distribution-title">
+          <div class="row"><h2 id="distribution-title">Next-token probabilities</h2><span class="muted" id="dictionary-count"></span></div>
+          <ol id="probabilities" class="probabilities mono" aria-label="Dictionary probabilities" tabindex="0"></ol>
+        </section>
+      </aside>
+    </div>
+    <canvas id="gpu" width="1" height="1" hidden></canvas>
+  </main>
+  <script id="corpus" type="text/plain">The dog barked loudly, and the cat darted under the couch.<stop>
+The cat meowed loudly, and the dog darted under the couch.<stop>
+The dog barked loudly, and the cat went under the couch.<stop>
+After resting on the mat, the cat stretched and yawned lazily.<stop>
+After resting on the mat, the dog stretched and yawned lazily.<stop>
+After resting on the mat, the dog yawned lazily.<stop>
+Two birds were flying high above the sea while the sun was setting.<stop>
+Three birds were flying high above the sea while the sun was setting.<stop>
+The fish swam swiftly through the coral reef, dodging tiny bubbles.<stop>
+Although it was tired, the old dog still chased the bouncing ball.<stop>
+Although it was tired, the old cat still chased the bouncing ball.<stop>
+Although it was tired, the cat chased the mouse.<stop>
+A sailboat is drifting toward the shore as the wind begins to fade.<stop>
+The man sat quietly on the wooden bench under the shady tree.<stop>
+Because it was raining, the birds hid in the thick branches.<stop>
+Because it was raining, the birds hid in the branches.<stop>
+It was raining, so the birds hid in the branches.<stop>
+It was raining, so the birds hid in the trees.<stop>
+The cat saw the fish in the bowl, but it didn’t make a sound.<stop>
+The dog sat beside the boy, wagging its tail with excitement.<stop>
+A tired seagull landed on the sailboat, then quickly flew away.<stop>
+An old seagull landed on the sailboat, then flew away.<stop>
+Before the sun rose, the birds were already singing in the trees.<stop>
+Before the sun rose, the birds were already singing.<stop>
+The garden was silent, except for a bee buzzing near the carrots.<stop>
+The dog barked again and again until the mailman finally left.<stop>
+The cat meowed again and again until the mailman finally left.<stop>
+Although the cat looked peaceful, it was ready to pounce.<stop>
+A soft breeze moved through the tall grass where the dog was lying.<stop>
+The fish circled in its bowl, unaware of the curious kitten nearby.<stop>
+The man leaned back, closed his eyes, and listened to the wind.<stop>
+If the rain stops, the dog will go outside and play in the mud.<stop>
+The cat darted under the couch when the dog barked loudly.<stop>
+Loud barking from the dog sent the cat hiding beneath the couch.<stop>
+After yawning lazily, the cat stretched on the mat.<stop>
+The cat, tired from resting, gave a long stretch on the mat.<stop>
+While the sun set, two birds flew high above the sea.<stop>
+Two birds soared in the sky as the sun slowly sank into the sea.<stop>
+The fish weaved through coral, swimming quickly past bubbles.<stop>
+Swift and nimble, the fish darted through the bubbling reef.<stop>
+Though it was tired, the old dog chased the bouncing ball anyway.<stop>
+The old dog, tired but determined, ran after the ball.<stop>
+The wind began to fade as the sailboat drifted toward shore.<stop>
+Drifting quietly, the sailboat moved toward the shore while the wind weakened.<stop>
+Beneath the shady tree, the man sat quietly on the wooden bench.<stop>
+The man rested on the bench, enjoying the shade of the tree.<stop>
+Since it was raining, the birds stayed hidden in the thick branches.<stop>
+The birds, hiding in dense branches, waited for the rain to stop.<stop>
+The cat didn’t make a sound when it saw the fish in the bowl.<stop>
+Seeing the fish in the bowl, the cat stayed completely silent.<stop>
+As the carrot grew in the garden, a rabbit watched from a distance.<stop>
+The rabbit kept its eyes on the garden while the carrot sprouted.<stop>
+Wagging with excitement, the dog sat next to the boy.<stop>
+The boy sat quietly while the dog wagged its tail beside him.<stop>
+A seagull, tired and restless, landed briefly on the sailboat.<stop>
+The sailboat became a perch for the seagull before it took off again.<stop>
+The birds were already singing before the first light of dawn.<stop>
+Before sunrise, bird songs echoed through the trees.<stop>
+The only sound in the garden was a bee buzzing near the carrots.<stop>
+A gentle buzz from a bee was the garden’s only noise.<stop>
+The dog barked over and over until the mailman went away.<stop>
+Persistent barking from the dog finally drove the mailman off.<stop>
+Though the cat looked calm, it was ready to leap.<stop>
+The peaceful-looking cat had tension in its body, ready to strike.<stop>
+The tall grass swayed as a breeze brushed over the resting dog.<stop>
+A soft breeze ruffled the grass where the dog lay quietly.<stop>
+Unaware of the kitten, the fish circled peacefully in its bowl.<stop>
+The kitten watched silently as the fish swam round and round.<stop>
+Closing his eyes, the man leaned back and listened to the wind.<stop>
+The wind whispered as the man sat still, eyes closed.<stop>
+The dog will go play in the mud if the rain finally stops.<stop>
+If the weather clears, the dog’s heading straight for the mud.<stop>
+The cat sat on the mat. Q: What animal sat on the mat? A: the cat.<stop>
+The cat sat on the mat. Q: Where did the cat sit? A: on the mat.<stop>
+The dog barked loudly. Q: Who barked? A: the dog.<stop>
+The dog barked loudly. Q: How did the dog bark? A: loudly.<stop>
+A fish swam in the sea. Q: What swam in the sea? A: a fish.<stop>
+A shark swam in the sea. Q: What swam in the sea? A: a shark.<stop>
+A shark swam. Q: What swam? A: a shark.<stop>
+A fish swam. Q: What swam? A: a fish.<stop>
+A fish swam in the sea. Q: Where did the fish swim? A: in the sea.<stop>
+Two birds flew overhead. Q: How many birds flew overhead? A: two.<stop>
+Two birds flew overhead. Q: What flew overhead? A: birds.<stop>
+The wind whispered through the trees. Q: What whispered through the trees? A: the wind.<stop>
+The man closed his eyes. Q: Who closed his eyes? A: the man.<stop>
+The carrot grew in the garden. Q: Where did the carrot grow? A: in the garden.<stop>
+The carrot grew in the garden. Q: What grew in the garden? A: the carrot.<stop>
+The radish grew in the garden. Q: What grew in the garden? A: the radish.<stop>
+The carrot grew. Q: What grew? A: the carrot.<stop>
+The tomato grew in the garden. Q: What grew in the garden? A: the tomato.<stop>
+The sailboat drifted quietly. Q: What drifted quietly? A: the sailboat.<stop>
+The sailboat drifted quietly. Q: How did the sailboat drift? A: quietly.<stop>
+The dog chased the ball. Q: What did the dog chase? A: the ball.<stop>
+The dog chased the ball. Q: Who chased the ball? A: the dog.<stop>
+The cat chased the ball. Q: Who chased the ball? A: the cat.<stop>
+The cat watched the fish. Q: Who watched the fish? A: the cat.<stop>
+The cat watched the fish. Q: What did the cat watch? A: the fish.<stop>
+A bee buzzed near the flowers. Q: What buzzed near the flowers? A: a bee.<stop>
+A bee buzzed near the flowers. Q: Where did the bee buzz? A: near the flowers.<stop>
+The cat ran across the field. Q: What ran across the field? A: the cat.<stop>
+The dog ran across the field. Q: What ran across the field? A: the dog.<stop>
+The birds flew across the field. Q: What flew across the field? A: the birds.<stop>
+The child ran across the field. Q: Who ran across the field? A: the child.<stop>
+The child ran across the field. Q: Where did the child run? A: across the field.<stop>
+A tired man sat on a bench. Q: What was the man doing? A: sitting on a bench.<stop>
+A tired man sat on a bench. Q: Who was tired? A: the man.<stop>
+The fish circled in the bowl. Q: Where did the fish circle? A: in the bowl.<stop>
+The fish circled in the bowl. Q: What circled in the bowl? A: the fish.<stop>
+The sun set behind the hills. Q: What set behind the hills? A: the sun.<stop>
+The sun set behind the hills. Q: Where did the sun set? A: behind the hills.<stop>
+The dog slept near the fire. Q: Where did the dog sleep? A: near the fire.<stop>
+The dog slept near the fire. Q: What slept near the fire? A: the dog.<stop>
+The rabbit hopped into the garden. Q: What hopped into the garden? A: the rabbit.<stop>
+The rabbit hopped into the garden. Q: Where did the rabbit hop? A: into the garden.<stop>
+The boat rocked gently. Q: How did the boat rock? A: gently.<stop>
+The boat rocked gently. Q: What rocked gently? A: the boat.<stop>
+The girl laughed at the joke. Q: Who laughed at the joke? A: the girl.<stop>
+The girl laughed at the joke. Q: What did the girl laugh at? A: the joke.<stop>
+The leaves rustled in the breeze. Q: What rustled in the breeze? A: the leaves.<stop>
+The leaves rustled in the breeze. Q: Where did the leaves rustle? A: in the breeze.<stop>
+The man drank cold water. Q: What did the man drink? A: cold water.<stop>
+The man drank cold water. Q: Who drank cold water? A: the man.<stop>
+A bird landed on the branch. Q: What landed on the branch? A: a bird.<stop>
+A bird landed on the branch. Q: Where did the bird land? A: on the branch.<stop>
+The boy kicked the ball. Q: What did the boy kick? A: the ball.<stop>
+The boy kicked the ball. Q: Who kicked the ball? A: the boy.<stop>
+A cloud floated above the trees. Q: What floated above the trees? A: a cloud.<stop>
+A cloud floated above the trees. Q: Where did the cloud float? A: above the trees.<stop>
+The woman smiled at the child. Q: Who smiled at the child? A: the woman.<stop>
+The woman smiled at the child. Q: Who did the woman smile at? A: the child.<stop>
+The candle flickered in the dark. Q: What flickered in the dark? A: the candle.<stop>
+The candle flickered in the dark. Q: Where did the candle flicker? A: in the dark.<stop>
+The horse galloped across the field. Q: What galloped across the field? A: the horse.<stop>
+The horse galloped across the field. Q: Where did the horse gallop? A: across the field.<stop>
+The bell rang loudly. Q: What rang loudly? A: the bell.<stop>
+The bell rang loudly. Q: How did the bell ring? A: loudly.<stop>
+The girl painted a picture. Q: Who painted a picture? A: the girl.<stop>
+The girl painted a picture. Q: What did the girl paint? A: a picture.<stop>
+The leaves turned orange. Q: What turned orange? A: the leaves.<stop>
+The leaves turned orange. Q: What color did the leaves turn? A: orange.<stop>
+The baby cried softly. Q: Who cried softly? A: the baby.<stop>
+The baby cried softly. Q: How did the baby cry? A: softly.<stop>
+A squirrel climbed the tree. Q: What climbed the tree? A: a squirrel.<stop>
+A squirrel climbed the tree. Q: Where did the squirrel climb? A: the tree.<stop>
+The stars twinkled at night. Q: What twinkled at night? A: the stars.<stop>
+The stars twinkled at night. Q: When did the stars twinkle? A: at night.<stop>
+The boy read a book. Q: What did the boy read? A: a book.<stop>
+The boy read a book. Q: Who read a book? A: the boy.<stop>
+Rain fell on the roof. Q: What fell on the roof? A: rain.<stop>
+Rain fell on the roof. Q: Where did the rain fall? A: on the roof.<stop>
+The fire crackled in the fireplace. Q: What crackled in the fireplace? A: the fire.<stop>
+The fire crackled in the fireplace. Q: Where did the fire crackle? A: in the fireplace.<stop>
+The dog barked at the mailman. Q: Who barked at the mailman? A: the dog.<stop>
+The dog barked at the mailman. Q: Who did the dog bark at? A: the mailman.<stop>
+The wind howled through the trees. Q: What howled through the trees? A: the wind.<stop>
+The wind howled through the trees. Q: Where did the wind howl? A: through the trees.<stop>
+The cat slept on the windowsill. Q: Who slept on the windowsill? A: the cat.<stop>
+The cat slept on the windowsill. Q: Where did the cat sleep? A: on the windowsill.<stop>
+The teacher wrote on the notebook. Q: Who wrote on the board? A: the teacher.<stop>
+The teacher wrote on the board. Q: Who wrote on the board? A: the teacher.<stop>
+The teacher wrote on the board. Q: What did the teacher write on? A: the board.<stop>
+The teacher wrote on the notebook. Q: What did the teacher write on? A: the notebook.<stop>
+The snow fell quickly. Q: What fell quickly? A: the snow.<stop>
+The snow fell fast. Q: What fell fast? A: the snow.<stop>
+The snow fell quietly. Q: What fell quietly? A: the snow.<stop>
+The snow fell quietly. Q: How did the snow fall? A: quietly.<stop>
+The frog jumped into the pond. Q: What jumped into the pond? A: the frog.<stop>
+The frog jumped into the pond. Q: Where did the frog jump? A: into the pond.<stop>
+The phone rang suddenly. Q: What rang suddenly? A: the phone.<stop>
+The phone rang suddenly. Q: How did the phone ring? A: suddenly.<stop>
+The man closed the door. Q: Who closed the door? A: the man.<stop>
+The man closed the door. Q: What did the man close? A: the door.<stop>
+The birds flew over the hills. Q: What flew over the hills? A: birds.<stop>
+The sun rose over the hills. Q: What rose over the hills? A: the sun.<stop>
+The sun rose over the hills. Q: Where did the sun rise? A: over the hills.<stop>
+The child drew a house. Q: Who drew a house? A: the child.<stop>
+The child drew a house. Q: What did the child draw? A: a house.<stop>
+The bird sang in the morning. Q: What sang in the morning? A: the bird.<stop>
+The bird sang in the morning. Q: When did the bird sing? A: in the morning.<stop>
+The boy kicked the ball. Q: Who kicked the ball? A: the boy.<stop>
+The boy kicked the ball. Q: What did the boy kick? A: the ball.<stop>
+Spring arrived late. Q: What arrived late? A: spring.<stop>
+The dog arrived late. Q: What arrived late? A: the dog.<stop>
+The mailman arrived late. Q: What arrived late? A: the mailman.<stop>
+The train arrived late. Q: What arrived late? A: the train.<stop>
+The train arrived late. Q: When did the train arrive? A: late.<stop>
+The children laughed together. Q: Who laughed together? A: the children.<stop>
+The children laughed together. Q: How did the children laugh? A: together.<stop>
+The dog barked at night. Q: What barked at night? A: the dog.<stop>
+The owl hooted at night. Q: What hooted at night? A: the owl.<stop>
+The owl hooted at night. Q: When did the owl hoot? A: at night.<stop>
+The mailman opened the window. Q: Who opened the window? A: the mailman.<stop>
+The man opened the window. Q: Who opened the window? A: the man.<stop>
+The man opened the window. Q: What did the man open? A: the window.<stop>
+The lightning flashed across the sky. Q: What flashed across the sky? A: the lightning.<stop>
+The lightning flashed across the sky. Q: Where did the lightning flash? A: across the sky.<stop>
+The rabbit hid under the bush. Q: What hid under the bush? A: the rabbit.<stop>
+The rabbit hid under the bush. Q: Where did the rabbit hide? A: under the bush.<stop>
+The girl danced gracefully. Q: Who danced gracefully? A: the girl.<stop>
+The girl danced gracefully. Q: How did the girl dance? A: gracefully.<stop>
+The baby drank milk. Q: Who drank milk? A: the baby.<stop>
+The baby drank milk. Q: What did the baby drink? A: milk.<stop>
+The fox ran through the forest. Q: What ran through the forest? A: the fox.<stop>
+The fox ran through the forest. Q: Where did the fox run? A: through the forest.<stop>
+The boat floated on the lake. Q: What floated on the lake? A: the boat.<stop>
+The boat floated on the lake. Q: Where did the boat float? A: on the lake.<stop>
+The flowers bloomed in spring. Q: What bloomed in spring? A: the flowers.<stop>
+The flowers bloomed in spring. Q: When did the flowers bloom? A: in spring.<stop>
+The chef cooked dinner. Q: Who cooked dinner? A: the chef.<stop>
+Dad cooked dinner. Q: Who cooked dinner? A: dad.<stop>
+Mom cooked dinner. Q: Who cooked dinner? A: mom.<stop>
+The chef cooked dinner. Q: What did the chef cook? A: dinner.<stop>
+The chef cooked a chicken. Q: What did the chef cook? A: a chicken.<stop>
+The chef baked cookies. Q: What did the chef bake? A: cookies.<stop>
+The chef baked bread. Q: What did the chef bake? A: bread.<stop>
+The clouds covered the sky. Q: What covered the sky? A: the clouds.<stop>
+The clouds covered the sky. Q: What did the clouds cover? A: the sky.<stop>
+The lion roared loudly. Q: What roared loudly? A: the lion.<stop>
+The lion roared loudly. Q: How did the lion roar? A: loudly.<stop>
+The bee landed on the flower. Q: What landed on the flower? A: the bee.<stop>
+The bee landed on the flower. Q: Where did the bee land? A: on the flower.<stop>
+The bee landed on the leaf. Q: Where did the bee land? A: on the leaf.<stop>
+The bee landed on the flower. Q: On what did the bee land? A: on the flower.<stop>
+The bee landed on the flower. Q: On what did the bee land? A: the flower.<stop>
+The sun warmed the earth. Q: What warmed the earth? A: the sun.<stop>
+The sun warmed the earth. Q: What did the sun warm? A: the earth.<stop>
+The kids built a sandcastle. Q: Who built a sandcastle? A: the kids.<stop>
+The kids built a sandcastle. Q: What did the kids build? A: a sandcastle.<stop>
+The door creaked open. Q: What creaked open? A: the door.<stop>
+The door creaked open. Q: How did the door open? A: creaked.<stop>
+The door creaked open. Q: How did the door open? A: it creaked.<stop>
+The door creaked open. Q: What opened? A: the door.<stop>
+</script>
+  <script id="qa-corpus" type="text/plain">The squirrels twinkled at night. Q: What twinkled at night? A: The squirrels.
+The stars twinkled at night. Q: What twinkled at night? A: The stars.
+The squirrels climbed the tree Q: What climbed the tree? A: The squirrels.
+The birds climbed the tree Q: What climbed the tree? A: The birds.
+The boy kicked the ball. Q: Who kicked the ball? A: The boy.
+The dog kicked the ball. Q: Who kicked the ball? A: The dog.
+The cat kicked the ball. Q: Who kicked the ball? A: The cat.
+The squirrel kicked the ball. Q: Who kicked the ball? A: The squirrel.
+The car was red. Q: What was red? A: The car.
+The dog was red. Q: What was red? A: The dog.
+The cat was red. Q: What was red? A: The cat.
+The door creaked open. Q: What opened? A: the door.
+The door creaked open. Q: How did the door open? A: it creaked.
+The chef baked cookies. Q: What did the chef bake? A: cookies.
+The lion roared loudly. Q: What roared loudly? A: the lion.
+The baby drank milk. Q: Who drank milk? A: the baby.
+The rabbit hid under the bush. Q: What hid under the bush? A: the rabbit.
+The man opened the window. Q: What did the man open? A: the window.
+The man opened the window. Q: Who opened the window? A: the man.
+</script>
+  <script>
+    (() => {
+      const get = id => document.getElementById(id);
+      const contextSize = 32;
+      const hiddenSize = 128;
+      const startToken = "⟨start⟩";
+      const stopToken = "<stop>";
+      const completionSeeds = [
+        "The cat sat", "The dog barked", "After resting on", "Two birds were", "The fish swam",
+        "A sailboat is", "The man sat", "Because it was", "The cat saw", "Before the sun"
+      ];
+      const completionInterval = 250;
+      const completionWordLimit = 10;
+      const lossWindow = 20;
+
+      function tokenize(text) {
+        return text.toLowerCase().match(/<stop>|[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|[^\s]/gu) || [];
+      }
+
+      const corpus = get("corpus").textContent;
+      const sentences = corpus.split(/\r?\n/).map(tokenize).filter(tokens => tokens.length > 0);
+      const dictionary = [...new Set(sentences.flat())].sort();
+      const tokenRows = new Map(dictionary.map((token, index) => [token, index]));
+      const imageRows = [startToken, ...dictionary];
+      const imageHeight = imageRows.length;
+      const inputSize = contextSize * imageHeight;
+      const vocabularySize = dictionary.length;
+      const examples = sentences.flatMap(tokens =>
+        tokens.map((token, index) => ({ context: tokens.slice(0, index), target: tokenRows.get(token) })));
+      const qaCases = get("qa-corpus").textContent.trim().split(/\r?\n/).filter(line => line.trim()).map(line => {
+        const boundary = line.indexOf("A:");
+        return { prompt: line.slice(0, boundary + 2).trim(), expected: line.slice(boundary + 2).trim() };
+      });
+
+      const trainButton = get("train-step");
+      const playButton = get("play-training");
+      const resetButton = get("reset-weights");
+      const exportButton = get("export-training");
+      const qaButton = get("run-qa");
+      const evalButton = get("eval-step");
+      const generateButton = get("generate-token");
+      const copyButton = get("use-training-context");
+      const prompt = get("prompt");
+      const learningRate = get("learning-rate");
+      const stepsPerFrame = get("steps-per-frame");
+      const activationImages = get("activation-images");
+      const weightImages = get("weight-images");
+      const error = get("error");
+      const controls = [trainButton, playButton, resetButton, exportButton, qaButton, evalButton, generateButton, copyButton,
+        prompt, learningRate, stepsPerFrame];
+
+      function reportError(problem) {
+        for (const control of controls) control.disabled = true;
+        error.textContent = problem.message;
+        error.hidden = false;
+      }
+
+      function createModel() {
+        const canvas = get("gpu");
+        const gl = canvas.getContext("webgl2", { antialias: false, depth: false, stencil: false });
+        if (!gl || !gl.getExtension("EXT_color_buffer_float")) {
+          throw new Error("WebGL 2 with EXT_color_buffer_float is required to train this model.");
+        }
+        gl.bindVertexArray(gl.createVertexArray());
+        const weightLanes = 4;
+        const skipRowTexels = Math.ceil(vocabularySize / weightLanes);
+        const skipTileCount = Math.ceil(inputSize / 1024);
+        const skipRowsPerTile = Math.ceil(inputSize / skipTileCount);
+
+        const vertexSource = `#version 300 es
+          void main() {
+            vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+            gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+          }`;
+        const fragmentHeader = "#version 300 es\nprecision highp float;\nprecision highp int;\n" +
+          "const int contextSize = " + contextSize + ";\n" +
+          "const int inputSize = " + inputSize + ";\n" +
+          "const int hiddenSize = " + hiddenSize + ";\n" +
+          "const int vocabularySize = " + vocabularySize + ";\n" +
+          "const int weightLanes = " + weightLanes + ";\n" +
+          "const int skipRowTexels = " + skipRowTexels + ";\n" +
+          "const int skipRowsPerTile = " + skipRowsPerTile + ";\n" +
+          `out vec4 pixelValue;
+          float at(sampler2D image, int x, int y) {
+            return texelFetch(image, ivec2(x, y), 0).r;
+          }
+          float weightAt(sampler2D weights, int column, int row) {
+            vec4 group = texelFetch(weights, ivec2(column / weightLanes, row), 0);
+            return group[column % weightLanes];
+          }
+          ivec2 skipTexel(int texel, int inputColumn) {
+            return ivec2((inputColumn / skipRowsPerTile) * skipRowTexels + texel,
+              inputColumn % skipRowsPerTile);
+          }
+          void writeValue(float value) {
+            pixelValue = vec4(value, 0.0, 0.0, 1.0);
+          }
+          `;
+        const shaders = {
+          hidden: `
+            uniform sampler2D weights;
+            uniform int contextColumns[contextSize];
+            void main() {
+              int unit = int(gl_FragCoord.x);
+              float sum = weightAt(weights, inputSize, unit);
+              // Only the nonzero pixels of the one-hot image contribute.
+              for (int position = 0; position < contextSize; position++) {
+                int column = contextColumns[position];
+                if (column >= 0) sum += weightAt(weights, column, unit);
+              }
+              writeValue(max(sum, 0.0));
+            }
+          `,
+          output: `
+            uniform sampler2D hidden;
+            uniform sampler2D weights;
+            uniform sampler2D skip;
+            uniform int contextColumns[contextSize];
+            void main() {
+              int token = int(gl_FragCoord.x);
+              float sum = weightAt(weights, hiddenSize, token);
+              for (int unit = 0; unit < hiddenSize; unit++) {
+                sum += weightAt(weights, unit, token) * at(hidden, unit, 0);
+              }
+              for (int position = 0; position < contextSize; position++) {
+                int column = contextColumns[position];
+                if (column >= 0) {
+                  vec4 group = texelFetch(skip, skipTexel(token / weightLanes, column), 0);
+                  sum += group[token % weightLanes];
+                }
+              }
+              writeValue(sum);
+            }
+          `,
+          hiddenGradient: `
+            uniform sampler2D hidden;
+            uniform sampler2D weights;
+            uniform sampler2D tokenGradient;
+            void main() {
+              int unit = int(gl_FragCoord.x);
+              float sum = 0.0;
+              if (at(hidden, unit, 0) > 0.0) {
+                for (int token = 0; token < vocabularySize; token++) {
+                  sum += weightAt(weights, unit, token) * at(tokenGradient, token, 0);
+                }
+              }
+              writeValue(sum);
+            }
+          `,
+          updateHidden: `
+            uniform sampler2D weights;
+            uniform sampler2D contextImage;
+            uniform sampler2D gradient;
+            uniform float rate;
+            void main() {
+              ivec2 texel = ivec2(gl_FragCoord.xy);
+              vec4 inputs = vec4(0.0);
+              for (int lane = 0; lane < weightLanes; lane++) {
+                int column = texel.x * weightLanes + lane;
+                if (column < inputSize) {
+                  inputs[lane] = at(contextImage, column % contextSize, column / contextSize);
+                } else if (column == inputSize) {
+                  inputs[lane] = 1.0;
+                }
+              }
+              pixelValue = texelFetch(weights, texel, 0) - rate * inputs * at(gradient, texel.y, 0);
+            }
+          `,
+          updateOutput: `
+            uniform sampler2D weights;
+            uniform sampler2D hidden;
+            uniform sampler2D gradient;
+            uniform float rate;
+            void main() {
+              ivec2 texel = ivec2(gl_FragCoord.xy);
+              vec4 inputs = vec4(0.0);
+              for (int lane = 0; lane < weightLanes; lane++) {
+                int column = texel.x * weightLanes + lane;
+                if (column < hiddenSize) {
+                  inputs[lane] = at(hidden, column, 0);
+                } else if (column == hiddenSize) {
+                  inputs[lane] = 1.0;
+                }
+              }
+              pixelValue = texelFetch(weights, texel, 0) - rate * inputs * at(gradient, texel.y, 0);
+            }
+          `,
+          updateSkip: `
+            uniform sampler2D weights;
+            uniform sampler2D gradient;
+            uniform int contextColumns[contextSize];
+            uniform float rate;
+            void main() {
+              ivec2 texel = ivec2(gl_FragCoord.xy);
+              int column = contextColumns[texel.y];
+              if (column < 0) {
+                pixelValue = vec4(0.0);
+                return;
+              }
+              vec4 tokenGradients = vec4(0.0);
+              for (int lane = 0; lane < weightLanes; lane++) {
+                int token = texel.x * weightLanes + lane;
+                if (token < vocabularySize) tokenGradients[lane] = at(gradient, token, 0);
+              }
+              pixelValue = texelFetch(weights, skipTexel(texel.x, column), 0) - rate * tokenGradients;
+            }
+          `
+        };
+
+        function compile(type, source) {
+          const shader = gl.createShader(type);
+          gl.shaderSource(shader, source);
+          gl.compileShader(shader);
+          if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+            throw new Error("Shader compilation failed. " + gl.getShaderInfoLog(shader));
+          }
+          return shader;
+        }
+
+        const vertex = compile(gl.VERTEX_SHADER, vertexSource);
+        const programs = Object.fromEntries(Object.entries(shaders).map(([name, source]) => {
+          const fragment = compile(gl.FRAGMENT_SHADER, fragmentHeader + source);
+          const program = gl.createProgram();
+          gl.attachShader(program, vertex);
+          gl.attachShader(program, fragment);
+          gl.linkProgram(program);
+          gl.deleteShader(fragment);
+          if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            throw new Error("Shader linking failed. " + gl.getProgramInfoLog(program));
+          }
+          const uniforms = {};
+          for (let index = 0; index < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); index++) {
+            const { name } = gl.getActiveUniform(program, index);
+            uniforms[name] = gl.getUniformLocation(program, name);
+          }
+          return [name, { program, uniforms }];
+        }));
+        gl.deleteShader(vertex);
+
+        function texture(width, height) {
+          const texture = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, width, height);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          const framebuffer = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+            throw new Error("Could not create a floating-point framebuffer.");
+          }
+          return { texture, framebuffer, width, height, transfer: new Float32Array(width * height * 4) };
+        }
+
+        function scalarTexture(width, height) {
+          return { ...texture(width, height), values: new Float32Array(width * height) };
+        }
+
+        function weightTexture(columns, rows) {
+          return { ...texture(Math.ceil(columns / weightLanes), rows), columns,
+            values: new Float32Array(columns * rows) };
+        }
+
+        function upload(surface, values) {
+          for (let index = 0; index < values.length; index++) surface.transfer[index * 4] = values[index];
+          uploadTexture(surface);
+        }
+
+        function uploadTexture(surface) {
+          gl.bindTexture(gl.TEXTURE_2D, surface.texture);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, surface.width, surface.height, gl.RGBA, gl.FLOAT, surface.transfer);
+        }
+
+        function readTexture(surface) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, surface.framebuffer);
+          gl.readPixels(0, 0, surface.width, surface.height, gl.RGBA, gl.FLOAT, surface.transfer);
+        }
+
+        function read(surface) {
+          readTexture(surface);
+          for (let index = 0; index < surface.values.length; index++) {
+            surface.values[index] = surface.transfer[index * 4];
+          }
+          return surface.values;
+        }
+
+        function readWeights(surface) {
+          readTexture(surface);
+          for (let row = 0; row < surface.height; row++) {
+            const start = row * surface.width * weightLanes;
+            surface.values.set(surface.transfer.subarray(start, start + surface.columns), row * surface.columns);
+          }
+          return { width: surface.columns, height: surface.height, values: surface.values };
+        }
+
+        function readSkipWeights() {
+          readTexture(skipWeights);
+          skipWeightValues ??= new Float32Array(inputSize * vocabularySize);
+          for (let column = 0; column < inputSize; column++) {
+            const [x, y] = skipOrigin(column);
+            const start = (y * skipWeights.width + x) * weightLanes;
+            skipWeightValues.set(skipWeights.transfer.subarray(start, start + vocabularySize), column * vocabularySize);
+          }
+          return { width: vocabularySize, height: inputSize, values: skipWeightValues };
+        }
+
+        function skipOrigin(column) {
+          return [Math.floor(column / skipRowsPerTile) * skipRowTexels, column % skipRowsPerTile];
+        }
+
+        function draw(name, target, inputs, { rate, columns } = {}) {
+          const { program, uniforms } = programs[name];
+          gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+          gl.viewport(0, 0, target.width, target.height);
+          gl.useProgram(program);
+          Object.entries(inputs).forEach(([uniform, input], unit) => {
+            gl.activeTexture(gl.TEXTURE0 + unit);
+            gl.bindTexture(gl.TEXTURE_2D, input.texture);
+            gl.uniform1i(uniforms[uniform], unit);
+          });
+          if (rate !== undefined) gl.uniform1f(uniforms.rate, rate);
+          if (columns) gl.uniform1iv(uniforms["contextColumns[0]"], columns);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+
+        const contextImage = scalarTexture(contextSize, imageHeight);
+        const contextPixels = new Float32Array(inputSize);
+        const hidden = scalarTexture(hiddenSize, 1);
+        const logits = scalarTexture(vocabularySize, 1);
+        const tokenGradient = scalarTexture(vocabularySize, 1);
+        const gradient = scalarTexture(hiddenSize, 1);
+        let hiddenWeights = weightTexture(inputSize + 1, hiddenSize);
+        let nextHiddenWeights = weightTexture(inputSize + 1, hiddenSize);
+        let outputWeights = weightTexture(hiddenSize + 1, vocabularySize);
+        let nextOutputWeights = weightTexture(hiddenSize + 1, vocabularySize);
+        const skipWeights = texture(skipRowTexels * skipTileCount, skipRowsPerTile);
+        const skipUpdate = texture(skipRowTexels, contextSize);
+        let skipWeightValues;
+
+        function reset() {
+          // The one-hot image has at most one active pixel per position.
+          for (const [surface, fanIn] of [[hiddenWeights, contextSize], [outputWeights, hiddenSize]]) {
+            const range = Math.sqrt(3 / fanIn);
+            // The final logical column is the bias. Extra lanes at the end of a row stay zero.
+            surface.transfer.fill(0);
+            for (let row = 0; row < surface.height; row++) {
+              const start = row * surface.width * weightLanes;
+              for (let column = 0; column < surface.columns - 1; column++) {
+                surface.transfer[start + column] = (Math.random() * 2 - 1) * range;
+              }
+            }
+            uploadTexture(surface);
+          }
+          gl.bindFramebuffer(gl.FRAMEBUFFER, skipWeights.framebuffer);
+          gl.clearBufferfv(gl.COLOR, 0, new Float32Array(weightLanes));
+        }
+
+        function forward(columns) {
+          draw("hidden", hidden, { weights: hiddenWeights }, { columns });
+          draw("output", logits, { hidden, weights: outputWeights, skip: skipWeights }, { columns });
+
+          const values = read(logits);
+          const maxLogit = Math.max(...values);
+          const probabilities = Float64Array.from(values, value => Math.exp(value - maxLogit));
+          const total = probabilities.reduce((sum, value) => sum + value, 0);
+          if (!(total > 0) || !Number.isFinite(total)) {
+            throw new Error("The model produced an invalid probability distribution. Reload to reset the weights.");
+          }
+          let winner = 0;
+          for (let index = 0; index < probabilities.length; index++) {
+            probabilities[index] /= total;
+            if (probabilities[index] > probabilities[winner]) winner = index;
+          }
+          return { logits: values, probabilities, winner, logSumExp: maxLogit + Math.log(total) };
+        }
+
+        function updateSkip(columns, rate) {
+          draw("updateSkip", skipUpdate, { weights: skipWeights, gradient: tokenGradient }, { columns, rate });
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, skipUpdate.framebuffer);
+          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, skipWeights.framebuffer);
+          // Each active one-hot pixel has its own row. Copy back only the rows used by this context.
+          for (const [position, column] of columns.entries()) {
+            if (column < 0) continue;
+            const [x, y] = skipOrigin(column);
+            gl.blitFramebuffer(0, position, skipRowTexels, position + 1,
+              x, y, x + skipRowTexels, y + 1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+          }
+        }
+
+        function train(columns, target, rate) {
+          const { probabilities, logSumExp, logits } = forward(columns);
+          const loss = logSumExp - logits[target];
+          probabilities[target] -= 1;
+          upload(tokenGradient, probabilities);
+          contextPixels.fill(0);
+          for (const column of columns) {
+            if (column >= 0) contextPixels[column] = 1;
+          }
+          upload(contextImage, contextPixels);
+          draw("hiddenGradient", gradient, { hidden, weights: outputWeights, tokenGradient });
+          draw("updateHidden", nextHiddenWeights, { weights: hiddenWeights, contextImage, gradient }, { rate });
+          draw("updateOutput", nextOutputWeights, { weights: outputWeights, hidden, gradient: tokenGradient }, { rate });
+          updateSkip(columns, rate);
+          [hiddenWeights, nextHiddenWeights] = [nextHiddenWeights, hiddenWeights];
+          [outputWeights, nextOutputWeights] = [nextOutputWeights, outputWeights];
+          return loss;
+        }
+
+        return {
+          reset, forward, train,
+          hiddenActivations: () => read(hidden),
+          readLayers: () => [
+            { ...readWeights(hiddenWeights), name: "hidden", activation: "relu",
+              rowAxis: "hidden-unit", columnAxis: "context-pixel", biasColumn: inputSize },
+            { ...readWeights(outputWeights), name: "output", activation: "linear",
+              rowAxis: "dictionary-token", columnAxis: "hidden-unit", biasColumn: hiddenSize },
+            { ...readSkipWeights(), name: "context-skip", activation: "linear",
+              rowAxis: "context-pixel", columnAxis: "dictionary-token", biasColumn: null }
+          ]
+        };
+      }
+
+      function encodeContext(tokens) {
+        const tail = [startToken, ...tokens].slice(-contextSize);
+        const columns = new Int32Array(contextSize).fill(-1);
+        const firstPosition = contextSize - tail.length;
+        tail.forEach((token, index) => {
+          const row = token === startToken ? 0 : tokenRows.get(token) + 1;
+          if (Number.isNaN(row)) return;
+          const position = firstPosition + index;
+          columns[position] = row * contextSize + position;
+        });
+        return columns;
+      }
+
+      function paint(canvas, width, height, values, colors) {
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        const context = canvas.getContext("2d");
+        const image = context.createImageData(width, height);
+        values.forEach((value, index) => {
+          const [red, green, blue] = colors(value);
+          const offset = index * 4;
+          image.data[offset] = red;
+          image.data[offset + 1] = green;
+          image.data[offset + 2] = blue;
+          image.data[offset + 3] = 255;
+        });
+        context.putImageData(image, 0, 0);
+      }
+
+      function paintWeightPreview(canvas, width, height, values) {
+        const previewWidth = Math.min(width, 1024);
+        const previewHeight = Math.min(height, 512);
+        const pixels = new Float32Array(previewWidth * previewHeight);
+        for (let y = 0; y < previewHeight; y++) {
+          const row = Math.round(y * (height - 1) / Math.max(1, previewHeight - 1));
+          for (let x = 0; x < previewWidth; x++) {
+            const column = Math.round(x * (width - 1) / Math.max(1, previewWidth - 1));
+            pixels[y * previewWidth + x] = values[row * width + column];
+          }
+        }
+        paint(canvas, previewWidth, previewHeight, pixels, value => signedGray(value, 0.2));
+      }
+
+      const grayscale = gray => [gray, gray, gray];
+      const signedGray = (value, scale) => grayscale(128 + 127 * value / (scale + Math.abs(value)));
+      const percent = value => (value * 100).toFixed(1) + "%";
+
+      function encodeFloat32(values) {
+        const bytes = new Uint8Array(values.length * Float32Array.BYTES_PER_ELEMENT);
+        const view = new DataView(bytes.buffer);
+        values.forEach((value, index) => view.setFloat32(index * Float32Array.BYTES_PER_ELEMENT, value, true));
+        const chunks = [];
+        const chunkSize = 0x4000;
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize)));
+        }
+        return btoa(chunks.join(""));
+      }
+
+      function spellTokens(tokens) {
+        return tokens.join(" ").replace(/\s+([.,!?;:])/g, "$1");
+      }
+
+      function start(model) {
+        let steps = 0;
+        let currentExample;
+        let playing = false;
+        let animation = 0;
+        let order = [];
+        let displayed;
+        let displayedContext;
+        let evaluation = null;
+        const rolling = [];
+        const history = [];
+        const rateHistory = [];
+        let highestLoss = 0;
+        const chart = get("loss-chart");
+        const plot = chart.getContext("2d");
+        const rateChart = get("rate-chart");
+        const ratePlot = rateChart.getContext("2d");
+        const probabilityList = get("probabilities");
+        const probabilityRows = dictionary.map(token => {
+          const item = document.createElement("li");
+          item.className = "probability";
+          item.dataset.token = token;
+          const label = document.createElement("span");
+          const bar = document.createElement("span");
+          const fill = document.createElement("span");
+          const value = document.createElement("span");
+          label.textContent = token;
+          bar.className = "probability-bar";
+          bar.setAttribute("aria-hidden", "true");
+          bar.append(fill);
+          item.append(label, bar, value);
+          return { item, fill, value };
+        });
+
+        get("corpus-summary").textContent = sentences.length + " corpus lines · " + examples.length +
+          " next-token examples. Training shuffles the examples each pass.";
+        get("context-size").textContent = contextSize;
+        get("dictionary-count").textContent = vocabularySize + " tokens";
+        get("dictionary-shape").textContent = vocabularySize + " dictionary logits";
+        get("image-shape").textContent = contextSize + " columns × " + imageHeight + " token rows";
+        get("hidden-shape").textContent = hiddenSize + " hidden units";
+
+        function refreshControls() {
+          for (const control of controls) control.disabled = false;
+          trainButton.disabled = playing;
+          evalButton.disabled = playing;
+          qaButton.disabled = playing;
+          generateButton.disabled = playing || prompt.value.trimEnd().toLowerCase().endsWith(stopToken);
+          copyButton.disabled = !currentExample || playing;
+          playButton.textContent = playing ? "Pause training" : "Play training";
+          playButton.setAttribute("aria-pressed", String(playing));
+        }
+
+        function drawLoss() {
+          const left = 39;
+          const bottom = chart.height - 26;
+          const top = 10;
+          const right = chart.width - 14;
+          const maximum = Math.max(Math.log(vocabularySize), highestLoss) * 1.1;
+          const x = index => left + index * (right - left) / Math.max(1, history.length - 1);
+          const y = loss => bottom - loss * (bottom - top) / maximum;
+          plot.clearRect(0, 0, chart.width, chart.height);
+          plot.strokeStyle = "#303342";
+          plot.fillStyle = "#a8adbf";
+          plot.font = "10px ui-monospace, monospace";
+          for (const loss of [0, maximum / 2, maximum]) {
+            const height = y(loss);
+            plot.beginPath();
+            plot.moveTo(left, height);
+            plot.lineTo(right, height);
+            plot.stroke();
+            plot.fillText(loss.toFixed(1), 8, height + 4);
+          }
+          if (steps > 0) plot.fillText("1", left, bottom + 15);
+          plot.textAlign = "right";
+          plot.fillText(steps + " steps", right, bottom + 15);
+          plot.textAlign = "left";
+          if (history.length === 0) return;
+
+          plot.strokeStyle = "#c8ff83";
+          plot.fillStyle = "#c8ff83";
+          plot.lineWidth = 1.5;
+          plot.beginPath();
+          plot.moveTo(left, y(history[0]));
+          for (let index = 1; index < history.length; index++) plot.lineTo(x(index), y(history[index]));
+          plot.stroke();
+          plot.fillRect(x(history.length - 1) - 1, y(history.at(-1)) - 1, 3, 3);
+          plot.lineWidth = 1;
+        }
+
+        function drawLearningRate() {
+          const left = 44;
+          const right = rateChart.width - 14;
+          const top = 10;
+          const bottom = rateChart.height - 26;
+          const low = Number(learningRate.min);
+          const high = Number(learningRate.max);
+          const x = step => left + (step - 1) * (right - left) / Math.max(1, steps);
+          const y = rate => bottom - (Math.log10(rate) - low) * (bottom - top) / (high - low);
+          ratePlot.clearRect(0, 0, rateChart.width, rateChart.height);
+          ratePlot.strokeStyle = "#303342";
+          ratePlot.fillStyle = "#a8adbf";
+          ratePlot.font = "10px ui-monospace, monospace";
+          for (let exponent = Math.ceil(low); exponent <= Math.floor(high); exponent++) {
+            const height = y(10 ** exponent);
+            ratePlot.beginPath();
+            ratePlot.moveTo(left, height);
+            ratePlot.lineTo(right, height);
+            ratePlot.stroke();
+            ratePlot.fillText("1e" + exponent, 8, height + 4);
+          }
+          if (steps > 0) ratePlot.fillText("1", left, bottom + 15);
+          ratePlot.textAlign = "right";
+          ratePlot.fillText(steps + " steps", right, bottom + 15);
+          ratePlot.textAlign = "left";
+          const latest = rateHistory.at(-1);
+          get("last-used-rate").value = latest ? Number(latest.rate.toPrecision(4)).toString() : "—";
+          if (!latest) return;
+
+          ratePlot.strokeStyle = "#c8ff83";
+          ratePlot.lineWidth = 1.5;
+          ratePlot.beginPath();
+          ratePlot.moveTo(left, y(rateHistory[0].rate));
+          for (const [index, run] of rateHistory.entries()) {
+            if (index > 0) ratePlot.lineTo(x(run.firstStep), y(run.rate));
+            const nextStep = rateHistory[index + 1]?.firstStep ?? (steps + 1);
+            ratePlot.lineTo(x(nextStep), y(run.rate));
+          }
+          ratePlot.stroke();
+          ratePlot.lineWidth = 1;
+        }
+
+        function exportTraining() {
+          const artifact = {
+            format: "shader-llm-training",
+            version: 1,
+            corpus: "level_3/corpus.txt",
+            trainingSteps: steps,
+            dictionary,
+            context: {
+              positions: contextSize,
+              rows: imageRows,
+              layout: "row-major, token rows by position",
+              alignment: "right",
+              startToken,
+              stopToken
+            },
+            output: { logits: "output(hidden) + context-skip(context)", distribution: "softmax" },
+            training: {
+              optimizer: "sgd",
+              selectedLearningRate: Math.fround(readRate()),
+              learningRateSchedule: rateHistory.map((run, index) => ({
+                ...run, lastStep: (rateHistory[index + 1]?.firstStep ?? (steps + 1)) - 1
+              })),
+              loss: { metric: "cross-entropy", rollingMeanWindow: lossWindow, values: history }
+            },
+            evaluation,
+            weights: {
+              encoding: "base64-float32-le",
+              order: "row-major",
+              layers: model.readLayers().map(({ width, height, values, ...layer }) => ({
+                ...layer, rows: height, columns: width, data: encodeFloat32(values)
+              }))
+            }
+          };
+          const file = new Blob([JSON.stringify(artifact, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(file);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "shader-llm-level-3-step-" + steps + ".json";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function inspectActivations() {
+          if (!activationImages.open || !displayed) return;
+          paint(get("hidden-image"), hiddenSize, 1, model.hiddenActivations(),
+            value => grayscale(255 * value / (1 + value)));
+          paint(get("logit-image"), vocabularySize, 1, displayed.logits, value => signedGray(value, 2));
+          paint(get("probability-image"), vocabularySize, 1, displayed.probabilities, value => grayscale(value * 255));
+        }
+
+        function inspectWeights() {
+          if (!weightImages.open) return;
+          const names = ["hidden-weights", "output-weights", "skip-weights"];
+          model.readLayers().forEach(({ width, height, values }, index) => {
+            paintWeightPreview(get(names[index]), width, height, values);
+          });
+        }
+
+        function present(tokens, example) {
+          displayedContext = encodeContext(tokens);
+          displayed = model.forward(displayedContext);
+          const { probabilities, winner } = displayed;
+          get("training-target").hidden = !example;
+          get("target-token").value = example ? dictionary[example.target] : "—";
+          get("argmax-label").textContent = example ? "Corpus argmax" : "Argmax";
+          get("prediction-token").value = dictionary[winner];
+          get("confidence").value = percent(probabilities[winner]);
+          const ranked = Array.from(probabilities.keys()).sort((a, b) => probabilities[b] - probabilities[a]);
+          const fragment = document.createDocumentFragment();
+          for (const index of ranked) {
+            const { item, fill, value } = probabilityRows[index];
+            item.dataset.probability = String(probabilities[index]);
+            item.classList.toggle("winner", index === winner);
+            fill.style.width = probabilities[index] * 100 + "%";
+            value.textContent = percent(probabilities[index]);
+            fragment.append(item);
+          }
+          probabilityList.replaceChildren(fragment);
+          inspectActivations();
+          return dictionary[winner];
+        }
+
+        function readRate() {
+          return 10 ** Number(learningRate.value);
+        }
+
+        function updateRate() {
+          get("learning-rate-value").value = Number(readRate().toPrecision(3)).toString();
+        }
+
+        function evaluatePrompt() {
+          const tokens = tokenize(prompt.value);
+          if (tokens.at(-1) === stopToken) tokens.pop();
+          const context = tokens.slice(tokens.lastIndexOf(stopToken) + 1);
+          const unknown = new Set(context.slice(-contextSize).filter(token => !tokenRows.has(token)));
+          const unknownTokens = get("unknown-tokens");
+          unknownTokens.hidden = unknown.size === 0;
+          unknownTokens.textContent = "Outside the dictionary · " + [...unknown].join(", ");
+          return present(context);
+        }
+
+        function completeSeed(seed) {
+          const tokens = tokenize(seed);
+          const generated = [];
+          let words = 0;
+          for (let index = 0; index < 2 * completionWordLimit; index++) {
+            const { winner } = model.forward(encodeContext(tokens));
+            const next = dictionary[winner];
+            if (next === stopToken) break;
+            words += Number(/[\p{L}\p{N}]/u.test(next));
+            if (words > completionWordLimit) break;
+            generated.push(next);
+            if (/^[.!?]$/.test(next)) break;
+            tokens.push(next);
+          }
+          return spellTokens(generated);
+        }
+
+        function evaluateCompletions() {
+          const fragment = document.createDocumentFragment();
+          for (const seed of completionSeeds) {
+            const label = document.createElement("dt");
+            label.textContent = seed;
+            const result = document.createElement("dd");
+            result.textContent = completeSeed(seed) || "—";
+            fragment.append(label, result);
+          }
+          get("completion-samples").replaceChildren(fragment);
+          get("completion-step").value = String(steps);
+          get("completions").hidden = false;
+        }
+
+        function answerQuestion(prompt) {
+          const tokens = tokenize(prompt);
+          const answer = [];
+          for (let index = 0; index <= 50; index++) {
+            const { winner } = model.forward(encodeContext(tokens));
+            const next = dictionary[winner];
+            if (next === stopToken) break;
+            tokens.push(next);
+            answer.push(next);
+            if (next === "." || spellTokens(answer).length > 50) break;
+          }
+          return spellTokens(answer);
+        }
+
+        function runEvaluation() {
+          // Match the Rust QA test's case-insensitive, period-free prefix check.
+          const withoutPeriods = value => value.trim().toLowerCase().replaceAll(".", "");
+          const results = qaCases.map(({ prompt, expected }) => {
+            const answer = answerQuestion(prompt);
+            const prefix = withoutPeriods(answer).split(/\s+/).slice(0, 3).join(" ");
+            return { prompt, expected, answer, passed: prefix.includes(withoutPeriods(expected)) };
+          });
+          const matches = results.filter(result => result.passed).length;
+          evaluation = { corpus: "level_3/qa.txt", step: steps, matches, total: results.length, results };
+          get("qa-score").value = matches + " / " + results.length + " at step " + steps;
+          get("qa-results").replaceChildren(...results.map(({ prompt, expected, answer, passed }) => {
+            const item = document.createElement("li");
+            const question = document.createElement("span");
+            question.textContent = prompt;
+            const result = document.createElement("div");
+            result.className = "muted";
+            result.textContent = (passed ? "Pass" : "Miss") + " · " + (answer || "—") + " · Expected " + expected;
+            item.append(question, result);
+            return item;
+          }));
+          get("qa-details").hidden = false;
+          displayed = model.forward(displayedContext);
+        }
+
+        function nextExample() {
+          if (order.length === 0) {
+            order = examples.slice();
+            for (let index = order.length - 1; index > 0; index--) {
+              const other = Math.floor(Math.random() * (index + 1));
+              [order[index], order[other]] = [order[other], order[index]];
+            }
+          }
+          return order.pop();
+        }
+
+        function train(count) {
+          const rate = Math.fround(readRate());
+          for (let sample = 0; sample < count; sample++) {
+            currentExample = nextExample();
+            const { context, target } = currentExample;
+            const loss = model.train(encodeContext(context), target, rate);
+            rolling.push(loss);
+            if (rolling.length > lossWindow) rolling.shift();
+            const mean = rolling.reduce((sum, value) => sum + value, 0) / rolling.length;
+            history.push(mean);
+            highestLoss = Math.max(highestLoss, mean);
+            steps++;
+            if (rateHistory.at(-1)?.rate !== rate) rateHistory.push({ firstStep: steps, rate });
+            if (steps === 1 || steps % completionInterval === 0) evaluateCompletions();
+          }
+          get("steps").value = String(steps);
+          get("loss").value = history.at(-1).toFixed(3);
+          present(currentExample.context, currentExample);
+          inspectWeights();
+          drawLoss();
+          drawLearningRate();
+          refreshControls();
+        }
+
+        function pause() {
+          playing = false;
+          cancelAnimationFrame(animation);
+          refreshControls();
+        }
+
+        function reset() {
+          pause();
+          model.reset();
+          steps = 0;
+          currentExample = undefined;
+          evaluation = null;
+          order = [];
+          rolling.length = history.length = 0;
+          rateHistory.length = 0;
+          highestLoss = 0;
+          get("steps").value = "0";
+          get("loss").value = "—";
+          get("completions").hidden = true;
+          get("completion-samples").replaceChildren();
+          get("completion-step").value = "—";
+          get("qa-score").value = "—";
+          get("qa-details").hidden = true;
+          get("qa-results").replaceChildren();
+          evaluatePrompt();
+          inspectWeights();
+          drawLoss();
+          drawLearningRate();
+          refreshControls();
+        }
+
+        function safely(action) {
+          return () => {
+            try {
+              action();
+            } catch (problem) {
+              pause();
+              reportError(problem);
+            }
+          };
+        }
+
+        const frame = safely(() => {
+          if (!playing) return;
+          train(Number(stepsPerFrame.value));
+          animation = requestAnimationFrame(frame);
+        });
+
+        trainButton.addEventListener("click", safely(() => train(1)));
+        playButton.addEventListener("click", safely(() => {
+          if (playing) {
+            pause();
+            return;
+          }
+          playing = true;
+          refreshControls();
+          animation = requestAnimationFrame(frame);
+        }));
+        resetButton.addEventListener("click", safely(reset));
+        exportButton.addEventListener("click", safely(exportTraining));
+        qaButton.addEventListener("click", safely(runEvaluation));
+        evalButton.addEventListener("click", safely(evaluatePrompt));
+        prompt.addEventListener("input", refreshControls);
+        generateButton.addEventListener("click", safely(() => {
+          const next = evaluatePrompt();
+          const written = prompt.value.trimEnd();
+          const joinsPrevious = next === stopToken || /^[.,!?;:]/.test(next);
+          prompt.value = written + (written && !joinsPrevious ? " " : "") + next;
+          if (next !== stopToken) evaluatePrompt();
+          refreshControls();
+        }));
+        copyButton.addEventListener("click", safely(() => {
+          prompt.value = spellTokens(currentExample.context);
+          evaluatePrompt();
+          refreshControls();
+        }));
+        learningRate.addEventListener("input", updateRate);
+        activationImages.addEventListener("toggle", safely(inspectActivations));
+        weightImages.addEventListener("toggle", safely(inspectWeights));
+        get("gpu").addEventListener("webglcontextlost", event => {
+          event.preventDefault();
+          pause();
+          reportError(new Error("The WebGL context was lost. Reload the page to reset the weights."));
+        });
+
+        updateRate();
+        reset();
+      }
+
+      try {
+        start(createModel());
+      } catch (problem) {
+        reportError(problem);
+      }
+    })();
+  </script>
+</body>
+</html>
