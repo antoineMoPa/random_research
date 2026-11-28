@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A procedural building study: stone sections, glazed edges, shader rooms and working rooftops.">
+<title>Glass / Stone — building study</title>
+<style>
+  :root{color-scheme:dark;--bg:#161a1c;--panel:#1e2325;--line:#353c3e;--ink:#eeeae1;--muted:#9aa5a4;--accent:#e5ad74}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 system-ui,sans-serif}button,input,select{font:inherit}button,select{color:inherit;background:transparent;border:1px solid var(--line);border-radius:5px}button{cursor:pointer;padding:8px 12px}button:hover{border-color:var(--accent);color:var(--accent)}button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:4px}button[aria-pressed=true]{background:#e5ad741c;border-color:#e5ad7480;color:var(--accent)}
+  header{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 30px;border-bottom:1px solid var(--line);gap:14px}.wordmark{font-size:19px;letter-spacing:-.7px;display:flex;align-items:center;gap:14px}.mark{display:grid;grid-template-columns:repeat(3,5px);gap:3px;transform:skewY(-12deg)}.mark i{height:22px;background:var(--accent)}.mark i:nth-child(2){background:#739da4;height:30px}.wordmark span{font-weight:300;color:var(--muted)}.eyebrow{text-transform:uppercase;font-size:10px;letter-spacing:2px;color:var(--muted)}.header-right{display:flex;align-items:center;gap:18px}.status{font-size:11px;color:var(--muted)}.status:before{content:'';display:inline-block;width:5px;height:5px;margin-right:8px;border-radius:50%;background:#9ac7aa}
+  main{display:grid;grid-template-columns:310px minmax(0,1fr);height:calc(100dvh - 72px);min-height:620px}aside{overflow-y:auto;border-right:1px solid var(--line);scrollbar-width:thin;scrollbar-color:#4a5354 transparent}.intro{padding:24px 24px 18px}.intro h1{font-weight:450;font-size:23px;letter-spacing:-.7px;margin:6px 0}.intro p{font-size:12px;color:var(--muted);margin:6px 0}.group{padding:18px 24px;border-top:1px solid var(--line)}.group h2{font-size:11px;font-weight:500;letter-spacing:.6px;margin:0 0 15px;display:flex;gap:12px;align-items:center}.group h2 b{font-size:10px;font-weight:400;color:var(--accent);font-family:monospace}.group p{font-size:11px;color:var(--muted);margin:10px 0 0}.segments{display:flex;gap:5px}.segments button{flex:1;padding:8px 4px;font-size:11px}.preset-sketch{height:31px;width:28px;margin:0 auto 6px;background:repeating-linear-gradient(90deg,#d2c1a6 0 3px,#78939a 3px 9px);border:2px solid #d2c1a6}.preset-sketch.bands{background:repeating-linear-gradient(0deg,#d2c1a6 0 3px,#78939a 3px 9px)}.preset-sketch.frame{background:repeating-linear-gradient(0deg,transparent 0 7px,#d2c1a6 7px 9px),repeating-linear-gradient(90deg,#78939a 0 7px,#d2c1a6 7px 9px)}
+  .control{display:block;margin-top:15px}.control>span{display:flex;justify-content:space-between;align-items:center;font-size:11px}.control output{font:11px monospace;color:var(--accent)}input[type=range]{width:100%;height:4px;accent-color:var(--accent);margin:13px 0 4px;cursor:pointer}select{width:100%;padding:8px;margin-top:7px;background:var(--panel);font-size:12px}.switch{display:flex;align-items:center;justify-content:space-between;font-size:11px;margin-top:14px;cursor:pointer}.switch input{accent-color:var(--accent);width:15px;height:15px}.seed-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.seed{font:12px monospace;color:var(--muted)}.seed-row button{font-size:11px}.download{width:100%;margin-top:12px;font-size:11px}
+  .stage{position:relative;overflow:hidden;background:#c8cdc7;isolation:isolate}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}.stage-top{position:absolute;left:25px;right:25px;top:22px;display:flex;justify-content:space-between;gap:12px;pointer-events:none}.view-tabs{display:flex;background:#202729ee;border:1px solid #ffffff20;padding:4px;border-radius:7px;pointer-events:auto;box-shadow:0 3px 15px #17202616}.view-tabs button{border:0;font-size:11px;padding:7px 13px}.view-tabs button[aria-pressed=true]{background:#384143;color:#f4e4cd}.camera-tools{display:flex;gap:6px;pointer-events:auto}.camera-tools button{background:#202729ee;font-size:11px;border-color:#ffffff20}.stage-label{position:absolute;left:28px;top:88px;color:#3d4d4b;pointer-events:none}.stage-label h2{font:400 28px/1.2 Georgia,serif;letter-spacing:-.7px;margin:5px 0 8px}.stage-label p{font:10px monospace;letter-spacing:.5px;margin:0;opacity:.7}.stage-label .eyebrow{color:inherit}.bottom-bar{position:absolute;left:24px;bottom:22px;right:24px;display:flex;justify-content:space-between;align-items:end;gap:20px;pointer-events:none}.legend{display:flex;gap:15px;color:#405350;font-size:10px}.legend i{display:inline-block;width:6px;height:6px;margin-right:5px;background:#bc9c77}.legend span:nth-child(2) i{background:#62929b}.legend span:nth-child(3) i{background:#d7895c}.legend span:nth-child(4) i{background:#6d806d}.gesture{font-size:10px;color:#405350;text-align:right}.metrics{position:absolute;right:27px;top:91px;text-align:right;color:#405350;font:10px/1.8 monospace;pointer-events:none}.note{position:absolute;bottom:65px;left:26px;max-width:285px;color:#405350;font-size:11px;pointer-events:none}.note strong{font-weight:600;display:block;margin-bottom:3px}.note p{margin:0;opacity:.8}.error{position:absolute;inset:100px 25px auto;padding:22px;background:#202729;color:var(--ink);border-radius:8px;max-width:500px}.error[hidden]{display:none}.dusk .stage-label,.dusk .metrics,.dusk .legend,.dusk .gesture,.dusk .note{color:#c8d2cf}
+  @media(min-width:1500px){main{grid-template-columns:330px 1fr}.group{padding:20px 28px}.intro{padding:26px 28px}}
+  @media(max-width:800px){header{height:60px;padding:0 16px}.header-right .eyebrow,.status{display:none}.wordmark{font-size:17px}main{height:auto;min-height:0;display:flex;flex-direction:column}.stage{height:72dvh;min-height:480px;order:-1}aside{display:grid;grid-template-columns:1fr 1fr;overflow:visible;border-right:0}.intro{grid-column:1/-1;padding:20px}.group{padding:18px 20px;border-right:1px solid var(--line)}.stage-top{left:14px;right:14px;top:14px}.stage-label{left:18px;top:78px}.stage-label h2{font-size:24px}.metrics{right:18px;top:80px}.bottom-bar{left:18px;right:18px;bottom:15px}.legend{gap:9px;flex-wrap:wrap;max-width:220px}.gesture{max-width:100px}.note{left:18px;bottom:59px;max-width:220px}.camera-tools button{padding:7px}.view-tabs button{padding:7px 10px}}
+  [hidden]{display:none!important}button:disabled,input:disabled,select:disabled{opacity:.4;cursor:default}.distribution{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin-top:13px;font:10px monospace;color:var(--muted)}.distribution span{display:flex;justify-content:space-between}.distribution b{font-weight:400;color:var(--accent)}#performance-label{margin-top:6px;max-width:400px;line-height:1.7}#benchmark-result{font-variant-numeric:tabular-nums}.stage-label h2{max-width:480px}.stage.city .stage-label{max-width:400px;background:#c8cdc7d9;padding:10px 13px;border-radius:4px}.stage.city.dusk .stage-label{background:#202729de}.metrics{padding:5px;background:#c8cdc7b0;border-radius:3px}.dusk .metrics{background:#202729b0}@media(max-width:800px){.stage-top{flex-wrap:wrap;gap:6px}.camera-tools{margin-left:auto}.stage-label{top:124px}.metrics{top:125px}.view-tabs button{padding:7px 9px}.stage-label h2{font-size:22px;max-width:255px}.stage.city .stage-label{max-width:260px}.metrics{font-size:9px}.intro{grid-column:1/-1}.catalog{grid-column:1/-1}.stage-label #performance-label{max-width:240px;font-size:9px}.note{max-width:200px}}
+  @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+<header>
+  <div class="wordmark"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>Glass <span>/</span> Stone <span style="font-size:12px;margin-left:5px;letter-spacing:0">a building study</span></div>
+  <div class="header-right"><span class="eyebrow">Procedural architecture · 02</span><span class="status" id="status" role="status">Starting renderer</span></div>
+</header>
+<main>
+<aside aria-label="Building parameters">
+  <div class="intro"><div class="eyebrow">A catalog, not a single model</div><h1>Six families.<br>Ten thousand variations.</h1><p>Different silhouettes, construction eras,<br>materials and ways of meeting the street.</p></div>
+
+  <section class="group catalog"><h2>SCENE</h2><div class="segments"><button data-scene="single" aria-pressed="true">One building</button><button data-scene="city" aria-pressed="false">100 × 100 grid</button></div>
+    <label class="control"><span>Building family</span><select id="family"><option value="all">All six · seeded mix</option><option value="curtain" selected>Blue curtain wall</option><option value="mixed">Glass + stone wings</option><option value="podium">Podium + slim tower</option><option value="heritage">Old stone · town block</option><option value="civic">Old stone · carved civic</option><option value="concrete">Concrete frame</option></select></label>
+    <p id="family-description">Continuous blue glazing, fine metal mullions and opaque spandrels.</p>
+    <div id="stress-controls" hidden><label class="control"><span>Downtown reach <output id="downtown-radius-out">2,000 m</output></span><input id="downtown-radius" type="range" min="600" max="4000" step="100" value="2000"></label><label class="control"><span>District noise <output id="downtown-noise-out">18%</output></span><input id="downtown-noise" type="range" min="0" max="50" value="18"></label><button class="download" id="center-here">Place city center at current view</button><p id="center-label">City center: 0, 0 m</p><div class="distribution" id="distribution"></div><button class="download" id="benchmark">Run 60-frame stress test</button><p id="benchmark-result" role="status">10,000 seeded buildings. Zoom in for full façade detail. Shift-drag to move across the grid; double-click a lot to inspect it.</p></div>
+  </section>
+  <section class="group"><h2>MATERIALS + AGE</h2>
+    <label class="control"><span>Stone / structure</span><select id="palette"><option value="varied" selected>Seeded material palette</option><option value="limestone">Warm limestone</option><option value="sandstone">Rose sandstone</option><option value="granite">Grey granite</option><option value="basalt">Dark basalt</option><option value="chalk">Pale chalk stone</option><option value="buff">Buff sandstone</option><option value="brownstone">Brown stone</option><option value="concrete">Cast concrete</option><option value="brick">Terracotta masonry</option></select></label>
+    <label class="control"><span>Glazing</span><select id="tint"><option value="varied">Seeded glass tints</option><option value="blue" selected>Reflective blue</option><option value="teal">Blue-green</option><option value="silver">Silver-grey</option><option value="smoke">Smoked charcoal</option></select></label>
+    <label class="control"><span>Weathering <output id="age-out">25%</output></span><input id="age" type="range" min="0" max="100" value="25"></label>
+  </section>
+  <section class="group"><h2><b>01</b> SECTION</h2>
+    <div class="segments" aria-label="Façade pattern"><button data-pattern="piers" aria-pressed="true"><div class="preset-sketch" aria-hidden="true"></div>Piers</button><button data-pattern="bands" aria-pressed="false"><div class="preset-sketch bands" aria-hidden="true"></div>Bands</button><button data-pattern="frame" aria-pressed="false"><div class="preset-sketch frame" aria-hidden="true"></div>Frame</button></div>
+    <label class="control"><span><span id="height-label">Upper floors</span> <output id="floors-out">22</output></span><input id="floors" type="range" min="3" max="40" value="22"></label>
+    <label class="control"><span>Façade bays <output id="bays-out">7</output></span><input id="bays" type="range" min="3" max="11" value="7"></label>
+    <label class="control"><span>Stone rhythm <output id="rhythm-out">Every 3 bays</output></span><input id="rhythm" type="range" min="2" max="5" value="3"></label>
+    <p id="pattern-rule">S · G · G / repeat across each floor</p>
+  </section>
+  <section class="group"><h2><b>02</b> EDGES</h2>
+    <label class="control"><span>Corner rule</span><select id="corner"><option value="stone">Solid stone bookends</option><option value="glass" selected>Glazed wraparound</option></select></label>
+    <label class="control"><span>Podium floors</span><select id="podium-floors"><option value="1">1 floor · full footprint</option><option value="2" selected>2 floors · full footprint</option></select></label><label class="control"><span>Tower footprint <output id="tower-out">48% width</output></span><input id="tower" type="range" min="35" max="70" value="48"></label>
+    <label class="switch">Set back upper section <input id="setback" type="checkbox" checked></label>
+    <p>Podiums fill the lot. Their towers occupy a smaller footprint; setbacks create another roof edge.</p>
+  </section>
+  <section class="group"><h2><b>03</b> GROUND FLOOR</h2>
+    <label class="control"><span>Street interface</span><select id="ground"><option value="lobby">Tall glazed lobby</option><option value="retail">Shops + entrance</option><option value="arcade">Recessed arcade</option></select></label>
+    <p>A taller module, deeper reveals, a sheltered entrance and its own glazing rhythm.</p>
+  </section>
+  <section class="group"><h2><b>04</b> ROOF</h2>
+    <label class="control"><span>Service equipment <output id="equipment-out">4 units</output></span><input id="equipment" type="range" min="0" max="8" value="4"></label>
+    <label class="switch">Parapets + coping <input id="parapet" type="checkbox" checked></label>
+    <p>Ventilation boxes, fan grilles, ducts and an access core. Kept back from the edge.</p>
+  </section>
+  <section class="group"><h2>ATMOSPHERE</h2>
+    <label class="control"><span>Daylight <output id="day-out">Day</output></span><input id="day" type="range" min="0" max="100" value="85"></label>
+    <label class="control"><span>Occupied rooms <output id="occupancy-out">58%</output></span><input id="occupancy" type="range" min="0" max="100" value="58"></label>
+    <label class="control"><span>Room depth <output id="depth-out">1.8 × window</output></span><input id="depth" type="range" min="6" max="35" value="18"></label>
+  </section>
+  <section class="group"><div class="seed-row"><span class="seed" id="seed-label">SEED 0042</span><button id="regenerate">New variation ↗</button></div><button class="download" id="export">↓ Export scene recipe</button></section>
+</aside>
+<section class="stage" id="stage" aria-label="Interactive building preview">
+  <canvas id="scene" tabindex="0" aria-label="3D procedural building. Drag to orbit, scroll or pinch to zoom. Arrow keys orbit; plus and minus zoom."></canvas>
+  <div class="stage-top"><div class="view-tabs" aria-label="Render view"><button data-view="0" aria-pressed="true">Materials</button><button data-view="1" aria-pressed="false">Axioms</button><button data-view="2" aria-pressed="false">Interiors</button><button data-view="3" aria-pressed="false">Downtown</button></div><div class="camera-tools"><button id="neighborhood" hidden>Neighborhood</button><button id="roof-view">Roof ↗</button><button id="reset">Reset view</button></div></div>
+  <div class="stage-label"><div class="eyebrow" id="view-label">Specimen 0042 / live model</div><h2 id="specimen-title">Stone piers, quiet glass.</h2><p id="size-label"></p><p id="performance-label"></p></div>
+  <div class="metrics" id="metrics"></div>
+  <div class="note" id="view-note"><strong>The depth is an illusion.</strong><p>Orbit around a window. The room stays behind the glass; only the façade is geometry.</p></div>
+  <div class="bottom-bar"><div class="legend"><span><i></i>Section</span><span><i></i>Edge</span><span><i></i>Street</span><span><i></i>Roof</span></div><div class="gesture">Drag to orbit · scroll to zoom<br>Shift-drag to pan · double-click a lot</div></div>
+  <div class="error" id="error" role="alert" hidden></div>
+</section>
+</main>
+<script id="vertex" type="x-shader/x-vertex">#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPosition;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec3 aTangent;
+layout(location=3) in vec2 aUv;
+layout(location=6) in vec4 iPosition;
+layout(location=7) in vec4 iSize;
+layout(location=8) in vec4 iColor;
+layout(location=9) in vec4 iStyle;
+layout(location=10) in vec4 iGrid;
+layout(location=11) in vec4 iExtra;
+layout(location=12) in vec4 iUrban;
+uniform mat4 uViewProjection,uLightMatrix;
+out vec3 vWorld;
+flat out vec3 vNormal,vTangent,vColor;
+out vec2 vUv;
+flat out vec2 vScale;
+flat out vec4 vInfo,vStyle,vGrid;
+flat out float vPattern,vDowntown;
+out vec4 vShadow;
+vec3 turn(vec3 v){return vec3(v.x*iExtra.y+v.z*iExtra.x,v.y,-v.x*iExtra.x+v.z*iExtra.y);}
+void main(){
+  vWorld=turn(aPosition*iSize.xyz)+iPosition.xyz;
+  vNormal=turn(aNormal);vTangent=turn(aTangent);vUv=aUv;vColor=iColor.rgb;
+  float faceWidth=abs(aNormal.x)>.5?iSize.z:iSize.x;
+  vScale=vec2(faceWidth,iSize.y);
+  vInfo=vec4(iSize.w,iColor.w,faceWidth/iSize.y,iPosition.w);
+  vStyle=iStyle;
+  vGrid=vec4(abs(aNormal.x)>.5?iGrid.y:iGrid.x,iGrid.z,iGrid.w,iExtra.w);
+  vPattern=iExtra.z;vDowntown=iUrban.x;
+  vShadow=uLightMatrix*vec4(vWorld,1.);gl_Position=uViewProjection*vec4(vWorld,1.);
+}
+</script>
+<script id="fragment" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+in vec3 vWorld;
+flat in vec3 vNormal,vTangent,vColor;
+in vec2 vUv;
+flat in vec2 vScale;
+flat in vec4 vInfo,vStyle,vGrid;
+flat in float vPattern,vDowntown;
+in vec4 vShadow;
+uniform vec3 uEye,uSun;
+uniform float uDay,uOccupancy,uRoomDepth,uView,uGridMode,uUseShadow;
+uniform sampler2D uShadow;
+out vec4 frag;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+vec3 sky(vec3 ray){
+ float h=clamp(ray.y*.75+.35,0.,1.);
+ vec3 c=mix(mix(vec3(.13,.16,.24),vec3(.69,.79,.83),uDay),mix(vec3(.018,.04,.10),vec3(.20,.40,.67),uDay),pow(h,.6));
+ c+=vec3(.9,.65,.38)*pow(max(dot(ray,uSun),0.),140.)*.7;
+ float a=atan(ray.x,ray.z)*10.,top=.02+hash(vec2(floor(a),3.))*.25;
+ float silhouette=1.-smoothstep(top-.015,top+.015,ray.y);
+ return mix(c,mix(vec3(.025,.045,.075),vec3(.20,.32,.42),uDay),silhouette*.72);
+}
+float shadow(){
+ if(uUseShadow<.5)return 1.;
+ vec3 p=vShadow.xyz/vShadow.w*.5+.5;
+ if(p.x<=0.||p.x>=1.||p.y<=0.||p.y>=1.||p.z>=1.||p.z<=0.)return 1.;
+ float bias=max(.0003,.0009*(1.-dot(vNormal,uSun))),s=0.;
+ for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)s+=p.z-bias<=texture(uShadow,p.xy+vec2(x,y)/2048.).r?1.:0.;
+ return s/9.;
+}
+// Open-front room box. View rays need no unit length, matching the game shader.
+vec3 room(vec2 uv,float aspect,float seed,vec3 eye){
+  float variation=hash(vec2(seed,19.));
+  float depth=uRoomDepth*mix(.75,1.25,variation);
+  vec3 size=vec3(aspect,1.,depth);
+  vec3 origin=vec3(clamp(uv,.0001,.9999)*size.xy,0.);
+  vec3 ray=vec3(-dot(eye,vTangent),-eye.y,max(dot(eye,vNormal),.00001));
+  vec3 exitPlane=mix(vec3(0.),size,step(vec3(0.),ray));
+  vec3 travel=vec3(1e10);
+  if(abs(ray.x)>.000001)travel.x=(exitPlane.x-origin.x)/ray.x;
+  if(abs(ray.y)>.000001)travel.y=(exitPlane.y-origin.y)/ray.y;
+  travel.z=depth/ray.z;
+  float t=min(travel.x,min(travel.y,travel.z));
+  vec3 hit=clamp(origin+ray*t,vec3(0.),size);
+  vec3 inward=vec3(0.,0.,-1.);
+  vec2 edges=min(hit.xy,size.xy-hit.xy);
+  vec3 albedo=mix(vec3(.54,.43,.30),vec3(.35,.47,.45),hash(vec2(seed,3.)));
+  if(travel.x<=travel.y&&travel.x<=travel.z){inward=vec3(ray.x>0.?-1.:1.,0.,0.);edges=vec2(min(hit.y,1.-hit.y),min(hit.z,depth-hit.z));}
+  else if(travel.y<=travel.z){inward=vec3(0.,ray.y>0.?-1.:1.,0.);edges=vec2(min(hit.x,aspect-hit.x),min(hit.z,depth-hit.z));albedo=ray.y>0.?vec3(.76,.73,.65):vec3(.26,.18,.12);}
+  float occupied=step(hash(vec2(seed,23.)),uOccupancy);
+  float ao=(.4+.6*smoothstep(0.,.16,edges.x))*(.4+.6*smoothstep(0.,.16,edges.y));
+  vec3 lamp=vec3(aspect*mix(.3,.7,variation),.88,depth*.45)-hit;
+  float lampDistance=max(length(lamp),.001);
+  float lambert=max(dot(inward,lamp)/lampDistance,0.);
+  vec3 warmth=mix(vec3(1.,.65,.33),vec3(.78,.87,1.),hash(vec2(seed,7.))*.6);
+  float power=occupied*mix(1.8,3.2,hash(vec2(seed,11.)))*mix(1.,.10,uDay);
+  float windowFill=uDay*(.10+.45/(1.+hit.z*hit.z*2.));
+  vec3 c=albedo*ao*(vec3(.035,.045,.07)+vec3(.65,.78,1.)*windowFill+warmth*power*(.16+lambert/(.35+lampDistance*lampDistance)));
+  // A back-wall panel, low cabinet, and ceiling light are shader marks, not meshes.
+  if(inward.z<-.5){vec2 q=hit.xy/size.xy;float picture=step(.2,q.x)*step(q.x,.65)*step(.43,q.y)*step(q.y,.75);c=mix(c,albedo*.22+vec3(.10,.12,.09)*power,picture*.8);float cabinet=step(q.y,.26)*step(.12,q.x)*step(q.x,.85);c*=1.-cabinet*.5;}
+  if(inward.y<-.5){vec2 q=vec2(hit.x/aspect,hit.z/depth);float fixture=step(.25,q.x)*step(q.x,.75)*step(.38,q.y)*step(q.y,.48);c+=fixture*warmth*power*.65;}
+  return c;
+}
+vec3 glassColor(vec2 uv,float aspect,float seed,vec3 eye,vec3 view,float family){
+ vec3 tint=vec3(.24,.58,.94);
+ if(vStyle.z>.5)tint=vec3(.30,.75,.74);
+ if(vStyle.z>1.5)tint=vec3(.72,.79,.84);
+ if(vStyle.z>2.5)tint=vec3(.29,.38,.43);
+ vec3 interior=room(uv,aspect,seed,eye)*mix(vec3(.45,.63,.66),vec3(.28,.48,.66),1.-step(.5,family));
+ vec3 ray=reflect(-view,vNormal);
+ float grazing=pow(1.-clamp(dot(vNormal,view),0.,1.),5.);
+ float reflective=(family<.5||abs(family-2.)<.2)?1.:.45;
+ float reflection=mix(.09,.48,uDay)*reflective+grazing*.42;
+ vec3 reflected=sky(ray)*tint*(.91+hash(vec2(seed,17.))*.17);
+ vec3 c=mix(interior,reflected,clamp(reflection,0.,.94));
+ if(uView>1.5)c=room(uv,aspect,seed,eye)*1.55;
+ return c;
+}
+void main(){
+ vec3 eye=uEye-vWorld,view=eye*inversesqrt(max(dot(eye,eye),.00001));
+ float material=vInfo.x,seed=vInfo.y,family=vStyle.x,age=vStyle.w;
+ if(uView>2.5&&material!=3.){vec3 c=mix(vec3(.12,.34,.61),vec3(.76,.66,.23),smoothstep(.05,.58,vDowntown));c=mix(c,vec3(.89,.23,.11),smoothstep(.58,1.,vDowntown));c*=.65+.35*max(dot(vNormal,uSun),0.);frag=vec4(pow(c,vec3(1./2.2)),1.);return;}
+ vec3 base=vColor;
+ float sunlight=max(dot(vNormal,uSun),0.),visibility=shadow();
+ vec3 ambient=mix(vec3(.09,.14,.23),vec3(.43,.51,.59),uDay)*(vNormal.y*.14+.78);
+ vec3 direct=mix(vec3(.62,.37,.26),vec3(1.,.86,.66),uDay)*mix(.22,.94,uDay)*sunlight*visibility;
+ vec2 worldPlane=abs(vNormal.y)>.5?vWorld.xz:vec2(dot(vWorld,vTangent),vWorld.y);
+ float grain=hash(floor(worldPlane*75.));
+ if(material<.5||material>5.5){
+   bool concrete=vStyle.y>6.5&&vStyle.y<7.5;
+   bool brick=vStyle.y>7.5;
+   vec2 course=concrete?vec2(2.8,1.5):brick?vec2(.48,.23):vec2(1.1,.45);
+   if(family>3.5&&family<4.5)course*=1.5;
+   float row=floor(worldPlane.y/course.y);
+   vec2 tile=worldPlane/course+vec2(concrete?0.:mod(row,2.)*.5,0.);
+   vec2 f=fract(tile),fw=max(fwidth(tile),vec2(.001));
+   float joints=max(1.-smoothstep(.007,.007+fw.x,min(f.x,1.-f.x)),1.-smoothstep(.01,.01+fw.y,min(f.y,1.-f.y)));
+   base*=mix(.91,1.07,hash(floor(tile)))+grain*.04;
+   base=mix(base,base*.58,joints*.52);
+   float streak=pow(hash(vec2(floor(worldPlane.x*2.7),floor(worldPlane.y/3.25))),3.);
+   base*=1.-age*(.12+streak*.35+grain*.05);
+   if(concrete)base*=1.-step(.977,grain)*.35;
+ }
+ if(material>3.5&&material<4.5)base*=.87+grain*.22;
+ if(material>4.5&&material<5.5){float r=length(vUv-.5);base*=abs(vNormal.y)>.5?mix(.18,.8,step(.16,fract(r*30.)))*mix(.5,1.,step(.5,sin(atan(vUv.y-.5,vUv.x-.5)*7.+r*9.))):mix(.25,.7,step(.25,fract(vUv.y*8.)));}
+ vec3 color=base*(ambient+direct);
+ if(material>2.5&&material<3.5){
+   if(uGridMode>.5){vec2 line=abs(fract(vWorld.xz/56.+.5)-.5)*56.;float edge=min(line.x,line.y),aa=max(fwidth(edge),.05);float road=1.-smoothstep(3.5-aa,3.5+aa,edge);base=mix(base,vec3(.14,.18,.19),road);float sidewalk=(1.-smoothstep(5.4-aa,5.4+aa,edge))*(1.-road);base=mix(base,vec3(.42,.45,.43),sidewalk);color=base*(ambient+direct);}
+   else {vec2 grid=abs(fract(vWorld.xz/2.+.5)-.5),fw=fwidth(vWorld.xz/2.);float lines=1.-min(smoothstep(.004,.004+fw.x,grid.x),smoothstep(.004,.004+fw.y,grid.y));color*=1.-lines*.10;}
+ }
+ if(material>5.5&&abs(vNormal.y)<.5){
+   vec2 tile=vUv*vGrid.xy,cell=floor(tile),uv=fract(tile),aa=max(fwidth(tile),vec2(.0005));
+   float x0=.18,x1=.82,y0=.16,y1=.88;
+   bool old=family>2.5&&family<4.5;
+   if(family<.5||abs(family-2.)<.2){x0=.015;x1=.985;y0=.15;y1=.985;}
+   if(family>2.5&&family<3.5){x0=.25;x1=.75;y0=.16;y1=.84;}
+   if(family>3.5&&family<4.5){x0=.23;x1=.77;y0=.13;y1=.88;}
+   if(family>4.5){x0=.12;x1=.88;y0=.23;y1=.82;}
+   if(family>.5&&family<1.5){float pattern=floor(vPattern),rhythm=floor(fract(vPattern)*8.+.5);if(pattern<.5){x0=mod(cell.x,max(rhythm,2.))<.5?.30:.12;x1=.91;}else if(pattern<1.5){x0=.07;x1=.93;y0=mod(cell.y,max(rhythm,2.))<.5?.35:.13;}else{x0=.19;x1=.81;y0=.20;}}
+   if(vGrid.z>.5){x0=old?.18:.05;x1=1.-x0;y0=.08;y1=.90;}
+   // Corner axiom can thicken the first and last masonry edge without changing the repeated section.
+   if(vGrid.w>.5&&family>.5){if(cell.x<.5)x0=max(x0,.20);if(cell.x>vGrid.x-1.5)x1=min(x1,.80);}
+   float top=y1;
+   bool arch=(family>3.5&&family<4.5)||(family>2.5&&family<3.5&&(vGrid.z>.5||cell.y>vGrid.y-1.5));
+   if(arch){float q=(uv.x-.5)/((x1-x0)*.5);top=y1-.22+.22*sqrt(max(0.,1.-q*q));}
+   vec2 edgeDistance=min(uv-vec2(x0,y0),vec2(x1,top)-uv);
+   float windowMask=smoothstep(-aa.x*.4,aa.x*.6,edgeDistance.x)*smoothstep(-aa.y*.4,aa.y*.6,edgeDistance.y);
+   if(family<.5){vec3 spandrel=vec3(.055,.14,.24);if(vStyle.z>.5)spandrel=vec3(.055,.16,.17);if(vStyle.z>1.5)spandrel=vec3(.20,.24,.26);if(vStyle.z>2.5)spandrel=vec3(.08,.10,.12);color=spandrel*(ambient+direct);}
+   if(old){
+     float surround=(1.-smoothstep(.012,.012+aa.x*2.,abs(edgeDistance.x)))*step(y0-.035,uv.y)*step(uv.y,y1+.035);
+     float sill=(1.-smoothstep(.025,.025+aa.y,abs(uv.y-y0+.035)))*step(x0-.06,uv.x)*step(uv.x,x1+.06);
+     float keystone=arch?step(abs(uv.x-.5),.07)*step(y1-.025,uv.y)*step(uv.y,y1+.075):0.;
+     color*=1.+surround*.16+sill*.25+keystone*.23;
+     // Dark bevels sell the thick wall around a punched opening.
+     float reveal=(1.-smoothstep(.005,.06,min(edgeDistance.x,edgeDistance.y)))*windowMask;
+     color*=1.-reveal*.45;
+   }
+   float cellSeed=seed+cell.x*31.+cell.y*19.+dot(vNormal,vec3(97.,0.,317.));
+   vec2 roomUv=clamp((uv-vec2(x0,y0))/vec2(x1-x0,y1-y0),0.,1.);
+   float aspect=(vScale.x/vGrid.x)/(vScale.y/vGrid.y)*(x1-x0)/(y1-y0);
+   vec3 pane;
+   if(max(aa.x,aa.y)<.8){pane=glassColor(roomUv,aspect,cellSeed,eye,view,family);}else{float lit=step(hash(vec2(cellSeed,23.)),uOccupancy);pane=mix(vec3(.055,.13,.20),vec3(.27,.28,.16),lit*(1.-uDay));}
+   float mullion=1.-smoothstep(.006,.006+aa.x,abs(uv.x-.5));
+   if(old)mullion=max(mullion,1.-smoothstep(.009,.009+aa.y,abs(uv.y-(y0+y1)*.5)));
+   pane=mix(pane,old?base*.22:vec3(.12,.19,.24),mullion*.75);
+   color=mix(color,pane,windowMask);
+   if(uView>.5&&uView<1.5){float axiom=vInfo.w;if(cell.x<.5||cell.x>vGrid.x-1.5)axiom=1.;if(vGrid.z>.5)axiom=2.;vec3 a=axiom<.5?vec3(.69,.43,.23):axiom<1.5?vec3(.22,.54,.63):vec3(.87,.38,.19);color=a*(ambient+direct)*mix(1.,.64,windowMask);}
+ }
+ if(material> .5&&material<1.5)color=glassColor(vUv,vInfo.z,seed,eye,view,family);
+ if(uView>.5&&uView<1.5&&material<2.5){vec3 a=vInfo.w<.5?vec3(.69,.43,.23):vInfo.w<1.5?vec3(.22,.54,.63):vInfo.w<2.5?vec3(.87,.38,.19):vec3(.36,.49,.32);color=a*(ambient+direct);}
+ vec3 fog=mix(vec3(.045,.075,.13),vec3(.64,.72,.76),uDay);
+ color=mix(color,fog,1.-exp(-length(eye)*mix(.00085,.000018,uGridMode)));
+ frag=vec4(pow(max(color,vec3(0.)),vec3(1./2.2)),1.);
+}
+</script>
+<script>
+'use strict';
+(() => {
+ const $=id=>document.getElementById(id);
+ const Family=Object.freeze({curtain:0,mixed:1,podium:2,heritage:3,civic:4,concrete:5});
+ const Material=Object.freeze({STONE:0,GLASS:1,METAL:2,GROUND:3,GRAVEL:4,FAN:5,FACADE:6});
+ const Axiom=Object.freeze({SECTION:0,EDGE:1,STREET:2,ROOF:3});
+ const Palette=Object.freeze({limestone:0,sandstone:1,granite:2,basalt:3,chalk:4,buff:5,brownstone:6,concrete:7,brick:8});
+ const DowntownBand=Object.freeze({OUTER:0,TRANSITION:1,CENTRAL:2,CORE:3});
+ const Tint=Object.freeze({blue:0,teal:1,silver:2,smoke:3});
+ const paletteColors=[[.63,.55,.41],[.57,.34,.27],[.40,.44,.45],[.16,.20,.22],[.76,.74,.65],[.67,.49,.29],[.34,.23,.17],[.48,.50,.48],[.45,.21,.13]];
+ const familyNames=['Blue curtain wall','Glass + stone wings','Podium + slim tower','Old stone · town block','Old stone · carved civic','Concrete frame'];
+ const familyKeys=Object.keys(Family);
+ const familyWeightEndpoints=Object.freeze({outer:[2,9,5,42,14,28],core:[36,20,30,3,3,8]});
+ const descriptions=[
+  'Continuous blue glazing, fine metal mullions and opaque spandrels.',
+  'A lower stone wing meets a taller glazed volume. Two materials, two silhouettes.',
+  'One or two floors fill the lot. A much smaller residential tower rises above.',
+  'Thick masonry, punched sash windows, upper arches, belt courses and a projecting cornice.',
+  'Arched openings, corner quoins, pilasters, a central pavilion and a stepped stone crown.',
+  'Deep horizontal slabs, broad structural piers, recessed glazing and an open ground floor.'
+ ];
+ const presets={
+  curtain:{floors:22,bays:7,corner:'glass',pattern:'bands',palette:'concrete',tint:'blue',age:8,setback:true,ground:'lobby'},
+  mixed:{floors:13,bays:8,corner:'stone',pattern:'piers',palette:'varied',tint:'teal',age:22,setback:true,ground:'retail'},
+  podium:{floors:26,bays:11,corner:'glass',pattern:'bands',palette:'chalk',tint:'teal',age:12,setback:true,ground:'retail'},
+  heritage:{floors:5,bays:6,corner:'stone',pattern:'piers',palette:'brownstone',tint:'smoke',age:70,setback:false,ground:'retail'},
+  civic:{floors:6,bays:10,corner:'stone',pattern:'frame',palette:'limestone',tint:'silver',age:50,setback:false,ground:'lobby'},
+  concrete:{floors:12,bays:8,corner:'stone',pattern:'frame',palette:'concrete',tint:'teal',age:40,setback:true,ground:'arcade'}
+ };
+ const state={downtownRadius:2000,downtownNoise:18,centerX:0,centerZ:0,scene:'single',family:'curtain',...presets.curtain,rhythm:3,podiumFloors:2,tower:48,equipment:4,parapet:true,day:85,occupancy:58,depth:18,seed:42,view:0};
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ function random(seed,channel){let n=(seed^Math.imul(channel+1,0x9e3779b9))>>>0;n=Math.imul(n^(n>>>16),0x21f0aaad);n=Math.imul(n^(n>>>15),0x735a2d97);return ((n^(n>>>15))>>>0)/4294967296;}
+ function choice(values,seed,channel){return values[Math.floor(random(seed,channel)*values.length)];}
+ const neutral={metal:[.17,.22,.25],coping:[.37,.40,.40],roof:[.22,.25,.24],equipment:[.43,.48,.47],paving:[.47,.51,.49]};
+ let gl,program,shadowProgram,vao,cubeBuffer,instanceBuffer,shadowTexture,shadowFramebuffer,locations={};
+ let ready=false,dirty=true,instancesDirty=true,shadowDirty=true,scheduled=0,renderedFrames=0,benchmarkToken=0,benchmarkRunning=false;
+ let sourceLot=null;
+ let recipes=[],familyCounts=Array(6).fill(0),singleRecipe=null,buildMs=0,generationMs=0,instanceCount=0,visibleCount=0,lodCounts=[0,0,0],instanceBytes=0;
+ let data=new Float32Array(28*2048),cursor=0;
+ let yaw=.64,pitch=.33,distance=180,target=[0,35,0],buildingHeight=80,width=22,depth=17,lightMatrix,sun=[0,.7,.7];
+ let cpuSubmitMs=0,lastRenderMs=0;
+ function fail(error){ready=false;cancelBenchmark();$('error').hidden=false;$('error').textContent=error.message||String(error);$('status').textContent='Renderer unavailable';document.querySelectorAll('button,input,select').forEach(c=>c.disabled=true);}
+ function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+ function link(v,f){const p=gl.createProgram(),vs=shader(gl.VERTEX_SHADER,v),fs=shader(gl.FRAGMENT_SHADER,f);gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}
+ function multiply(a,b){const out=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)out[c*4+r]+=a[k*4+r]*b[c*4+k];return out;}
+ function cameraMatrix(azimuth,elevation,radius,lookAt){
+  const ca=Math.cos(azimuth),sa=Math.sin(azimuth),ce=Math.cos(elevation),se=Math.sin(elevation);
+  const z=[sa*ce,se,ca*ce],x=[ca,0,-sa],y=[-sa*se,ce,-ca*se],eye=lookAt.map((v,i)=>v+z[i]*radius);
+  return {eye,x,y,z,matrix:new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-eye.reduce((s,v,i)=>s+v*x[i],0),-eye.reduce((s,v,i)=>s+v*y[i],0),-eye.reduce((s,v,i)=>s+v*z[i],0),1])};
+ }
+ function perspective(aspect){const f=1/Math.tan(.56/2),near=state.scene==='city'?1.:.25,far=state.scene==='city'?40000:2000;return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)/(near-far),-1,0,0,2*far*near/(near-far),0]);}
+ function cube(){
+  const v=[];function face(center,tangent,up,normal){const p=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]];for(const index of [0,1,2,0,2,3]){const [u,w]=p[index];v.push(...center.map((c,i)=>c+tangent[i]*u+up[i]*w),...normal,...tangent,u+.5,w+.5);}}
+  face([0,0,.5],[1,0,0],[0,1,0],[0,0,1]);face([0,0,-.5],[-1,0,0],[0,1,0],[0,0,-1]);face([.5,0,0],[0,0,-1],[0,1,0],[1,0,0]);face([-.5,0,0],[0,0,1],[0,1,0],[-1,0,0]);face([0,.5,0],[1,0,0],[0,0,-1],[0,1,0]);face([0,-.5,0],[1,0,0],[0,0,1],[0,-1,0]);return new Float32Array(v);
+ }
+ function paletteFor(family,seed){const options=[[2,4,7],[0,1,2,4,5],[0,2,4,7],[0,1,5,6,8],[0,2,4,5],[2,3,7]];return state.palette==='varied'?choice(options[family],seed,18):Palette[state.palette];}
+ function districtNoise(x,z,seed){
+  function layer(spacing,channel){
+   const px=x/spacing,pz=z/spacing,ix=Math.floor(px),iz=Math.floor(pz),fx=px-ix,fz=pz-iz,sx=fx*fx*(3-2*fx),sz=fz*fz*(3-2*fz);
+   const at=(a,b)=>random(seed^Math.imul(a,73856093)^Math.imul(b,19349663),channel)*2-1;
+   const a=at(ix,iz)*(1-sx)+at(ix+1,iz)*sx,b=at(ix,iz+1)*(1-sx)+at(ix+1,iz+1)*sx;return a*(1-sz)+b*sz;
+  }
+  return layer(620,90)*.78+layer(250,91)*.22;
+ }
+ function urbanAt(x,z,seed){
+  const cityDistance=Math.hypot(x-state.centerX,z-state.centerZ);
+  // A single quarter cosine avoids repeating rings beyond the city boundary.
+  const radial=Math.cos(Math.min(cityDistance/state.downtownRadius,1)*Math.PI*.5);
+  const downtownIndex=clamp(radial+districtNoise(x,z,seed)*state.downtownNoise/100,0,1);
+  const zone=downtownIndex<.18?DowntownBand.OUTER:downtownIndex<.45?DowntownBand.TRANSITION:downtownIndex<.72?DowntownBand.CENTRAL:DowntownBand.CORE;
+  return {downtownIndex,cityDistance,zone};
+ }
+ function familyForIndex(index,seed){
+  const {outer,core}=familyWeightEndpoints;
+  const weights=outer.map((weight,i)=>weight*(1-index)+core[i]*index);
+  let draw=random(seed,3)*weights.reduce((sum,weight)=>sum+weight,0);
+  for(let family=0;family<weights.length;family++){draw-=weights[family];if(draw<0)return family;}
+  return Family.concrete;
+ }
+ function floorsForIndex(family,index,seed){
+  const ceiling=Math.min(state.floors,[40,24,40,8,9,24][family]),variation=random(seed,4);
+  if(family===Family.heritage)return Math.min(ceiling,3+Math.floor(variation*4+index*1.8));
+  if(family===Family.civic)return Math.min(ceiling,3+Math.floor(variation*4+index*2.5));
+  return Math.max(3,Math.round(3+(ceiling-3)*Math.pow(index,.85)*(.55+variation*.45)));
+ }
+ function recipe(seed,id=0,city=false,urban={downtownIndex:0,cityDistance:0,zone:DowntownBand.OUTER}){
+  const family=state.family==='all'?(city?familyForIndex(urban.downtownIndex,seed):Math.floor(random(seed,3)*6)):Family[state.family];
+  const floors=city?floorsForIndex(family,urban.downtownIndex,seed):state.floors;
+  const bays=city?clamp(Math.round(state.bays*(.43+random(seed,5)*.42+urban.downtownIndex*.28)),3,12):state.bays;
+  const w=bays*3.1,d=Math.max(3.5,Math.round(bays*(.56+random(seed,6)*.40)))*3.1;
+  const p={id,seed,...urban,family,floors,bays,width:w,depth:d,palette:paletteFor(family,seed),tint:state.tint==='varied'?(family===3?3:choice([0,0,1,2,3],seed,19)):Tint[state.tint],age:clamp((city?.4+random(seed,20)*.8:1)*state.age*(family===3||family===4?1.35:1),0,100)/100,pattern:city?Math.floor(random(seed,21)*3):{piers:0,bands:1,frame:2}[state.pattern],rhythm:city?2+Math.floor(random(seed,22)*4):state.rhythm,corner:city?random(seed,23)>.5:state.corner==='stone',setback:city?random(seed,24)>.4:state.setback,ground:city?choice(['lobby','retail','arcade'],seed,25):state.ground,podiumFloors:city?(random(seed,26)>.5?1:2):state.podiumFloors,tower:city?.36+random(seed,27)*.28:state.tower/100,equipment:city?Math.floor(random(seed,28)*(state.equipment+1)):state.equipment,parapet:state.parapet,x:0,z:0,rotation:city?Math.floor(random(seed,29)*4):0};
+  p.height=4.8+floors*3.25+(family===2?(p.podiumFloors-1)*3.25:0);
+  return p;
+ }
+ function makeRecipes(){
+  const start=performance.now();familyCounts=Array(6).fill(0);
+  if(state.scene==='city'){
+   recipes=Array.from({length:10000},(_,id)=>{const seed=(Math.imul(state.seed+1,1597)+Math.imul(id+1,7919))>>>0,x=(id%100-49.5)*56+(random(seed,30)-.5)*3,z=(Math.floor(id/100)-49.5)*56+(random(seed,31)-.5)*3,p=recipe(seed,id,true,urbanAt(x,z,state.seed));p.x=x;p.z=z;familyCounts[p.family]++;return p;});
+  }else {singleRecipe=sourceLot?recipe(state.seed,sourceLot.id,false,{downtownIndex:sourceLot.downtownIndex,cityDistance:sourceLot.cityDistance,zone:sourceLot.zone}):recipe(state.seed);if(sourceLot)singleRecipe.sourceLot={id:sourceLot.id,x:sourceLot.x,z:sourceLot.z,rotation:sourceLot.rotation};recipes=[singleRecipe];familyCounts[singleRecipe.family]=1;buildingHeight=singleRecipe.height;width=singleRecipe.width;depth=singleRecipe.depth;}
+  generationMs=performance.now()-start;instancesDirty=true;shadowDirty=true;updateLabels();
+ }
+ function emit(p,x,y,z,w,h,d,material=Material.STONE,axiom=Axiom.SECTION,color=null,family=p.family,gx=1,gz=1,rows=1,street=0){
+  if(cursor+28>data.length){const grown=new Float32Array(Math.max(data.length*2,cursor+28));grown.set(data);data=grown;}
+  const sn=[0,1,0,-1][p.rotation],cs=[1,0,-1,0][p.rotation],c=color||paletteColors[p.palette];
+  data.set([p.x+x*cs+z*sn,y,p.z-x*sn+z*cs,axiom,w,h,d,material,c[0],c[1],c[2],p.seed%65521,family,p.palette,p.tint,p.age,gx,gz,rows,street,sn,cs,p.pattern+p.rhythm/8,p.corner?1:0,p.downtownIndex||0,p.cityDistance||0,p.zone||0,0],cursor);cursor+=28;
+ }
+ function mass(p,x,z,w,d,base,height,family,rows,street=0){emit(p,x,base+height/2,z,w,height,d,Material.FACADE,street?Axiom.STREET:Axiom.SECTION,null,family,Math.max(1,Math.round(w/3.1)),Math.max(1,Math.round(d/3.1)),rows,street);}
+ function trim(p,x,z,w,d,y,h=.16,material=Material.STONE,color=null,axiom=Axiom.ROOF){emit(p,x,y,z,w,h,d,material,axiom,color);}
+ function roof(p,x,z,w,d,y,detail,equipment=p.equipment){
+  trim(p,x,z,w,d,y+.10,.18,Material.GRAVEL,neutral.roof);
+  if(p.parapet&&detail>0){
+   const m=p.family===0?Material.METAL:Material.STONE,c=m===Material.METAL?neutral.coping:null;
+   emit(p,x,y+.48,z+d/2-.10,w,.72,.20,m,Axiom.ROOF,c);emit(p,x,y+.48,z-d/2+.10,w,.72,.20,m,Axiom.ROOF,c);
+   emit(p,x-w/2+.10,y+.48,z,.20,.72,d,m,Axiom.ROOF,c);emit(p,x+w/2-.10,y+.48,z,.20,.72,d,m,Axiom.ROOF,c);
+   if(detail>1){for(const zz of [-1,1])trim(p,x,z+zz*(d/2-.10),w+.06,.30,y+.88,.09,Material.METAL,neutral.coping);for(const xx of [-1,1])trim(p,x+xx*(w/2-.1),z,.30,d+.06,y+.88,.09,Material.METAL,neutral.coping);}
+  }else if(p.parapet)trim(p,x,z,w+.08,d+.08,y+.29,.27,Material.METAL,neutral.coping);
+  if(equipment===0)return;
+  if(detail===0){emit(p,x-w*.18,y+.85,z-d*.1,w*.20,1.5,d*.20,Material.METAL,Axiom.ROOF,neutral.equipment);return;}
+  const units=detail===1?Math.min(equipment,3):equipment,scale=Math.min(1,(w-1.4)/7.6,(d-1.4)/7.6),cols=Math.max(2,Math.min(units+1,Math.floor((w-1.4)/(2.4*scale)))),rows=Math.ceil((units+1)/cols),cw=(w-1.5)/cols,cd=(d-1.5)/rows;
+  const coreX=x-w/2+.75+cw/2,coreZ=z-d/2+.75+cd/2;
+  emit(p,coreX,y+1.1,coreZ,1.9*scale,2.0,2.1*scale,Material.STONE,Axiom.ROOF);
+  trim(p,coreX,coreZ,2.05*scale,2.25*scale,y+2.14,.13,Material.METAL,neutral.coping);
+  for(let i=0;i<units;i++){
+   const col=(i+1)%cols,row=Math.floor((i+1)/cols),ux=x-w/2+.75+cw*(col+.5),uz=z-d/2+.75+cd*(row+.5),uw=(1.1+random(p.seed,i+42)*.3)*scale,uh=.65+random(p.seed,i+60)*.5;
+   emit(p,ux,y+.28+uh/2,uz,uw,uh,1.3*scale,Material.METAL,Axiom.ROOF,neutral.equipment);
+   trim(p,ux,uz,uw*.80,uw*.80,y+.30+uh,.04,Material.FAN,neutral.metal);
+   if(detail>1){for(let l=0;l<5;l++)emit(p,ux,y+.38+l*.12,uz+.66*scale,uw*.8,.035,.025,Material.METAL,Axiom.ROOF,neutral.metal);emit(p,ux,y+.30,uz-.94*scale,.35*scale,.3,.7*scale,Material.METAL,Axiom.ROOF,neutral.coping);}
+  }
+ }
+ function street(p,w,d,height=4.8,detail=2,family=p.family){
+  const arcade=p.ground==='arcade',inset=arcade?.90:1;
+  mass(p,0,0,w*inset,d*inset,0,height,family,1,1);
+  trim(p,0,0,w+.25,d+.25,height,.24,Material.STONE,null,Axiom.STREET);
+  if(detail>0){
+   const portalWidth=Math.min(4.3,w*.25),portalZ=d/2+.6;
+   emit(p,0,height*.77,portalZ,portalWidth,.15,1.8,Material.METAL,Axiom.STREET,neutral.metal);
+   for(const sx of [-1,1])emit(p,sx*portalWidth*.43,height*.36,d/2+.015,.07,height*.65,.09,Material.METAL,Axiom.STREET,neutral.coping);
+   if(arcade){const count=Math.round(w/3.1);for(let i=0;i<=count;i++)emit(p,-w/2+i*w/count,height/2,d/2,.36,height,.45,Material.STONE,Axiom.STREET);}
+   if(p.ground==='retail'&&family!==0)for(let i=0;i<Math.round(w/4);i++)emit(p,-w/2+(i+.5)*w/Math.round(w/4),height*.76,d/2+.035,w/Math.round(w/4)-.30,.32,.10,Material.METAL,Axiom.STREET,neutral.metal);
+  }
+ }
+ function building(p,detail){
+  const {width:w,depth:d,floors:f,family}=p,H=3.25,base=4.8;
+  if(detail>0)trim(p,0,0,w+1.4,d+1.4,.06,.12,Material.GROUND,neutral.paving,Axiom.STREET);
+  if(family===0){
+   street(p,w,d,base,detail,0);
+   const lower=p.setback?Math.max(2,f-Math.max(2,Math.floor(f*.18))):f;
+   mass(p,0,0,w,d,base,lower*H,0,lower);
+   if(lower<f){roof(p,0,0,w,d,base+lower*H,detail,0);const tw=w*.86,td=d*.85,tx=w*.04;mass(p,tx,0,tw,td,base+lower*H,(f-lower)*H,0,f-lower);roof(p,tx,0,tw,td,p.height,detail);}else roof(p,0,0,w,d,p.height,detail);
+  }else if(family===1){
+   street(p,w,d,base,detail,1);
+   const share=.32+random(p.seed,80)*.22,sw=w*share,gw=w-sw,stoneFloors=Math.max(2,Math.floor(f*(.55+random(p.seed,81)*.25))),sx=-w/2+sw/2,gx=sw/2;
+   mass(p,sx,0,sw,d,base,stoneFloors*H,1,stoneFloors);roof(p,sx,0,sw,d,base+stoneFloors*H,detail,detail>1?1:0);
+   mass(p,gx,d*.06,gw,d*.86,base,f*H,0,f);roof(p,gx,d*.06,gw,d*.86,p.height,detail);
+   if(detail>0)emit(p,-w/2+.20,base+stoneFloors*H/2,d/2+.12,.40,stoneFloors*H,.35,Material.STONE,Axiom.EDGE);
+  }else if(family===2){
+   const podiumHeight=base+(p.podiumFloors-1)*H,tw=w*p.tower,td=d*clamp(p.tower+.10,.4,.78),tx=(random(p.seed,82)-.5)*w*.20,tz=-d*.09;
+   street(p,w,d,base,detail,1);if(p.podiumFloors===2)mass(p,0,0,w,d,base,H,1,1);
+   roof(p,0,0,w,d,podiumHeight,detail,0);
+   mass(p,tx,tz,tw,td,podiumHeight,f*H,2,f);
+   if(detail>0){const every=detail===2?1:3;for(let floor=1;floor<f;floor+=every){trim(p,tx,tz,tw+.9,td+.9,podiumHeight+floor*H,.16,Material.STONE,paletteColors[p.palette],Axiom.SECTION);if(detail===2){emit(p,tx,podiumHeight+floor*H+.58,tz+td/2+.40,tw+.9,.8,.05,Material.GLASS,Axiom.EDGE,neutral.metal,2);}}}
+   roof(p,tx,tz,tw,td,p.height,detail);
+  }else if(family===3){
+   street(p,w,d,base,detail,3);mass(p,0,0,w,d,base,f*H,3,f);
+   trim(p,0,0,w+.35,d+.35,p.height-.1,.28);
+   trim(p,0,0,w+.80,d+.80,p.height+.35,.36);
+   trim(p,0,0,w+.56,d+.56,p.height+.69,.22);
+   if(detail>0){for(let floor=1;floor<f;floor+=2)trim(p,0,0,w+.16,d+.16,base+floor*H,.15,Material.STONE,null,Axiom.SECTION);for(const sx of [-1,1])emit(p,sx*(w/2-.22),p.height/2,d/2+.13,.44,p.height,.28,Material.STONE,Axiom.EDGE);}
+   roof(p,0,0,w,d,p.height+.85,detail);
+   if(random(p.seed,83)>.45)emit(p,0,p.height+1.5,-d*.15,w*.27,1.5,d*.30,Material.STONE,Axiom.ROOF);
+  }else if(family===4){
+   street(p,w,d,base,detail,4);mass(p,0,0,w,d,base,f*H,4,f);
+   const front=d/2+.38,central=w*.30;
+   if(detail>0){mass(p,0,front-.12,central,.8,base,f*H,4,f);const columns=Math.max(2,Math.floor(w/5));for(let i=0;i<=columns;i++)emit(p,-w/2+i*w/columns,base+(f*H)/2,d/2+.25,.33,f*H,.52,Material.STONE,Axiom.SECTION);for(const sx of [-1,1]){emit(p,sx*(w/2-.24),p.height/2,d/2+.23,.50,p.height,.48,Material.STONE,Axiom.EDGE);for(let y=1;y<p.height;y+=.85)emit(p,sx*(w/2-.24),y,d/2+.48,.61,.39,.09,Material.STONE,Axiom.EDGE);}}
+   trim(p,0,0,w+.8,d+.8,p.height+.25,.5);
+   emit(p,0,p.height+1.0,front,central+1,1.0,1.2,Material.STONE,Axiom.ROOF);
+   emit(p,0,p.height+1.70,front,central*.68,.50,1.2,Material.STONE,Axiom.ROOF);
+   trim(p,0,front,central*.68+.2,1.4,p.height+2.01,.12,Material.STONE);
+   roof(p,0,0,w,d,p.height+.52,detail);
+  }else {
+   street(p,w,d,base,detail,5);mass(p,0,0,w,d,base,f*H,5,f);
+   const interval=detail===2?1:detail===1?2:Math.max(3,Math.floor(f/3));
+   for(let floor=1;floor<=f;floor+=interval)trim(p,0,0,w+.95,d+.95,base+floor*H,.32,Material.STONE,null,Axiom.SECTION);
+   roof(p,0,0,w,d,p.height+.20,detail);
+   if(p.setback)emit(p,w*.17,p.height+1.1,-d*.1,w*.42,1.8,d*.48,Material.STONE,Axiom.ROOF);
+  }
+ }
+ function clipPlanes(matrix){return [[3,0,1],[3,0,-1],[3,1,1],[3,1,-1],[3,2,1],[3,2,-1]].map(([a,b,sign])=>[matrix[a]+sign*matrix[b],matrix[a+4]+sign*matrix[b+4],matrix[a+8]+sign*matrix[b+8],matrix[a+12]+sign*matrix[b+12]]);}
+ function visible(p,planes){const r=Math.hypot(p.width*.60,p.depth*.60,p.height*.55);return planes.every(a=>a[0]*p.x+a[1]*p.height*.5+a[2]*p.z+a[3]>=-r*Math.hypot(a[0],a[1],a[2]));}
+ function uploadInstances(camera,vp){
+  const start=performance.now();cursor=0;visibleCount=0;lodCounts=[0,0,0];
+  if(state.scene==='city'&&data.length<28*100000)data=new Float32Array(28*100000);
+  const ground={x:0,z:0,rotation:0,family:0,palette:7,tint:0,age:0,pattern:0,rhythm:3,corner:false,seed:0};
+  emit(ground,0,-.20,0,state.scene==='city'?16000:1000,.20,state.scene==='city'?16000:1000,Material.GROUND,Axiom.STREET,neutral.paving);
+  const planes=clipPlanes(vp);
+  for(const p of recipes){
+   if(state.scene==='city'&&!visible(p,planes))continue;
+   const range=Math.hypot(camera.eye[0]-p.x,camera.eye[1]-p.height*.5,camera.eye[2]-p.z),pixels=p.height/Math.max(range,1)*$('scene').clientHeight/1.15;
+   const detail=state.scene==='single'?2:pixels>90?2:pixels>22?1:0;
+   visibleCount++;lodCounts[detail]++;building(p,detail);
+  }
+  instanceCount=cursor/28;instanceBytes=cursor*4;
+  gl.bindBuffer(gl.ARRAY_BUFFER,instanceBuffer);gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,cursor),gl.DYNAMIC_DRAW);
+  buildMs=performance.now()-start;instancesDirty=false;shadowDirty=true;
+ }
+ function updateLight(){
+  const elevation=.35+state.day/100*.52,azimuth=-.78;
+  sun=[Math.sin(azimuth)*Math.cos(elevation),Math.sin(elevation),Math.cos(azimuth)*Math.cos(elevation)];
+  const light=cameraMatrix(azimuth,elevation,500,[0,buildingHeight*.4,0]),size=Math.max(42,buildingHeight*.84,width*1.35);
+  const ortho=new Float32Array([1/size,0,0,0,0,1/size,0,0,0,0,-2/1000,0,0,0,-1,1]);
+  lightMatrix=multiply(ortho,light.matrix);shadowDirty=true;
+ }
+ function fit(){
+  const aspect=$('scene').clientWidth/$('scene').clientHeight;
+  if(state.scene==='city'){target=[0,20,0];distance=5600*2.45/Math.min(1,Math.max(.5,aspect));pitch=.83;yaw=.38;}
+  else {target=[0,buildingHeight*.43,0];distance=Math.max(buildingHeight+8,width*1.4,depth*1.4)*2.15/Math.min(1,Math.max(.55,aspect));}
+  instancesDirty=true;dirty=true;
+ }
+ function render(force=false){
+  if(!ready||(!dirty&&!force)||gl.isContextLost())return;
+  const start=performance.now(),canvas=$('scene'),ratio=state.scene==='city'?Math.min(devicePixelRatio||1,1.25):Math.min(devicePixelRatio||1,2);
+  const w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;instancesDirty=true;}
+  const camera=cameraMatrix(yaw,pitch,distance,target),vp=multiply(perspective(w/h),camera.matrix);
+  gl.bindVertexArray(vao);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+  if(instancesDirty)uploadInstances(camera,vp);
+  if(state.scene==='single'&&shadowDirty){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFramebuffer);gl.viewport(0,0,2048,2048);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(shadowProgram);gl.uniformMatrix4fv(gl.getUniformLocation(shadowProgram,'uMatrix'),false,lightMatrix);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,2);gl.drawArraysInstanced(gl.TRIANGLES,0,36,instanceCount);gl.disable(gl.POLYGON_OFFSET_FILL);shadowDirty=false;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+  const daylight=state.day/100;gl.clearColor(.10+daylight*.54,.14+daylight*.57,.22+daylight*.53,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
+  gl.uniformMatrix4fv(locations.uViewProjection,false,vp);gl.uniformMatrix4fv(locations.uLightMatrix,false,lightMatrix);gl.uniform3fv(locations.uEye,camera.eye);gl.uniform3fv(locations.uSun,sun);
+  for(const [name,value] of Object.entries({uDay:daylight,uOccupancy:state.occupancy/100,uRoomDepth:state.depth/10,uView:state.view,uGridMode:state.scene==='city'?1:0,uUseShadow:state.scene==='single'?1:0}))gl.uniform1f(locations[name],value);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,shadowTexture);gl.uniform1i(locations.uShadow,0);gl.drawArraysInstanced(gl.TRIANGLES,0,36,instanceCount);
+  cpuSubmitMs=performance.now()-start;renderedFrames++;dirty=false;lastRenderMs=cpuSubmitMs;
+  $('status').textContent=state.scene==='city'?`${recipes.length.toLocaleString()} buildings · ${visibleCount.toLocaleString()} visible`:`Live · ${familyNames[singleRecipe.family]}`;
+  $('metrics').innerHTML=state.scene==='city'?`10,000 GENERATED<br>${visibleCount.toLocaleString()} VISIBLE<br>${(instanceCount*12).toLocaleString()} TRIANGLES<br>${(instanceBytes/1048576).toFixed(1)} MiB INSTANCES`:`${state.floors+(singleRecipe.family===2?state.podiumFloors:1)} FLOORS<br>${(instanceCount*12).toLocaleString()} TRIANGLES<br>${familyNames[singleRecipe.family].toUpperCase()}`;
+  if(!benchmarkRunning)$('performance-label').textContent=state.scene==='city'?`LOD: ${lodCounts[2]} close / ${lodCounts[1]} medium / ${lodCounts[0]} far · 1 instanced draw\nGeneration ${generationMs.toFixed(0)} ms · mesh upload ${buildMs.toFixed(0)} ms`:'';
+ }
+ function requestDraw(rebuild=false){dirty=true;if(rebuild)instancesDirty=true;if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;render();});}
+ function cancelBenchmark(){benchmarkToken++;if(benchmarkRunning){benchmarkRunning=false;$('benchmark').textContent='Run 60-frame stress test';$('benchmark-result').textContent='Test stopped. Run again to measure the current view.';}}
+ async function runBenchmark(frames=60){
+  if(benchmarkRunning){cancelBenchmark();return;}
+  const token=++benchmarkToken,samples=[],intervals=[],pixel=new Uint8Array(4);benchmarkRunning=true;$('benchmark').textContent='Stop stress test';let previous=0;
+  for(let i=0;i<frames;i++){
+   await new Promise(resolve=>requestAnimationFrame(resolve));if(token!==benchmarkToken||!ready)return;
+   const now=performance.now();if(previous)intervals.push(now-previous);previous=now;
+   const start=performance.now();render(true);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);samples.push(performance.now()-start);
+   $('benchmark-result').textContent=`Frame ${i+1} / ${frames} · ${visibleCount.toLocaleString()} visible · ${instanceCount.toLocaleString()} instances`;
+  }
+  samples.sort((a,b)=>a-b);const average=samples.reduce((a,b)=>a+b,0)/samples.length,interval=intervals.reduce((a,b)=>a+b,0)/Math.max(1,intervals.length);
+  const result={frames,scene:state.scene,seed:state.seed,view:state.view,camera:{yaw,pitch,distance,target:[...target]},generated:recipes.length,visible:visibleCount,instances:instanceCount,triangles:instanceCount*12,instanceMiB:instanceBytes/1048576,averageRenderMs:average,p50RenderMs:samples[Math.floor(samples.length*.5)],p95RenderMs:samples[Math.min(samples.length-1,Math.floor(samples.length*.95))],observedFps:1000/interval,resolution:[$('scene').width,$('scene').height],webglError:gl.getError(),renderer:gl.getParameter(gl.RENDERER),shadowMap:state.scene==='single',lod:[...lodCounts]};
+  window.buildingStudy.lastBenchmark=result;benchmarkRunning=false;$('benchmark').textContent='Run 60-frame stress test';$('benchmark-result').textContent=`Last test: ${result.visible.toLocaleString()} visible · ${result.observedFps.toFixed(1)} FPS observed · render p50 ${result.p50RenderMs.toFixed(1)} ms / p95 ${result.p95RenderMs.toFixed(1)} ms · ${frames} frames. Synchronized with a pixel readback. Grid mode omits the shadow map.`;
+  return result;
+ }
+ function setNote(){
+  document.querySelector('.legend').innerHTML=state.view===3?'<span><i style="background:#3e72aa"></i>0 · outskirts</span><span><i style="background:#c6ae51"></i>0.5 · transition</span><span><i style="background:#d95132"></i>1 · core</span>':'<span><i></i>Section</span><span><i></i>Edge</span><span><i></i>Street</span><span><i></i>Roof</span>';
+
+  const notes=state.view===3?['downtownIndex · 0 to 1','Blue outskirts → ochre transition → red core. A radial cosine plus district noise controls family weights and height.']:state.scene==='city'?['10,000 buildings. Six construction families.','Zoom to reveal façade detail. Shift-drag to pan. Double-click a lot to inspect its complete recipe.']:state.view===1?['The axioms survive a change of family.','Ochre repeats. Blue closes the edges. Orange meets the street. Green finishes the roof.']:state.view===2?['Rooms without room geometry.','Reflections are lifted away. Orbit to see the walls, ceiling and floor stay behind each window.']:['Same interior illusion. Different architecture.','The glass, masonry, massing and street level vary independently. Orbit to see depth behind the windows.'];
+  $('view-note').replaceChildren(Object.assign(document.createElement('strong'),{textContent:notes[0]}),Object.assign(document.createElement('p'),{textContent:notes[1]}));
+ }
+ function updateLabels(){
+  const city=state.scene==='city';for(const name of ['family','palette','tint','floors','bays','rhythm','tower','age','equipment','day','occupancy','depth','corner','setback','ground','parapet']){const input=$(name);if(input.type==='checkbox')input.checked=state[name];else input.value=state[name];}
+  $('podium-floors').value=state.podiumFloors;$('downtown-radius').value=state.downtownRadius;$('downtown-noise').value=state.downtownNoise;$('downtown-radius-out').textContent=state.downtownRadius.toLocaleString()+' m';$('downtown-noise-out').textContent=state.downtownNoise+'%';$('center-label').textContent='City center: '+Math.round(state.centerX)+', '+Math.round(state.centerZ)+' m';$('neighborhood').hidden=!city;$('reset').textContent=city?'Full grid':'Reset view';
+  for(const name of ['floors','bays'])$(name+'-out').textContent=state[name];$('tower-out').textContent=Math.round(state.tower)+'% width';$('age-out').textContent=Math.round(state.age)+'%';$('equipment-out').textContent=state.equipment+(city?' max / roof':' units');$('day-out').textContent=state.day>65?'Day':state.day>25?'Golden hour':'Dusk';$('occupancy-out').textContent=state.occupancy+'%';$('depth-out').textContent=(state.depth/10).toFixed(1)+' × window';
+  $('height-label').textContent=city?'Upper floor ceiling':'Upper floors';$('stress-controls').hidden=!city;$('stage').classList.toggle('city',city);$('stage').classList.toggle('dusk',state.day<40);
+  $('seed-label').textContent='SEED '+String(state.seed).padStart(4,'0');$('view-label').textContent=city?'100 × 100 / seeded population':`Specimen ${String(state.seed).padStart(4,'0')} / family ${singleRecipe?singleRecipe.family+1:1} of 6`;
+  $('specimen-title').textContent=city?'A city of differences.':familyNames[singleRecipe?singleRecipe.family:0];
+  $('size-label').textContent=city?'10,000 lots · 56 m spacing · 5.6 × 5.6 km':`${width.toFixed(1)} × ${depth.toFixed(1)} × ${buildingHeight.toFixed(1)} m · ${Object.keys(Palette)[singleRecipe?singleRecipe.palette:0]}`;
+  if(!city&&sourceLot)$('size-label').textContent+=' · downtownIndex '+singleRecipe.downtownIndex.toFixed(3)+' · lot '+sourceLot.id;
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.view)===state.view));
+  $('family-description').textContent=state.family==='all'?'A seeded population: tall glass and podium towers favor the core; lower masonry and concrete favor outer districts.':descriptions[Family[state.family]];
+  $('distribution').innerHTML=familyCounts.map((count,i)=>`<span>${['Curtain wall','Mixed wings','Podium tower','Town stone','Carved civic','Concrete'][i]} <b>${count.toLocaleString()}</b></span>`).join('');
+  $('rhythm-out').textContent=`Every ${state.rhythm} ${state.pattern==='bands'?'floors':'bays'}`;$('pattern-rule').textContent='Section patterns affect mixed stone façades; each family has its own opening proportions.';
+  $('rhythm').disabled=state.pattern==='frame';document.querySelectorAll('[data-pattern]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pattern===state.pattern));document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===state.scene));setNote();
+ }
+ function changeScene(scene){
+  cancelBenchmark();sourceLot=null;state.scene=scene;if(scene==='single'&&state.view===3)state.view=0;
+  if(scene==='city'){state.family='all';state.palette='varied';state.tint='varied';state.floors=32;state.bays=10;state.age=45;state.seed=42;}
+  makeRecipes();fit();updateLight();requestDraw(true);
+ }
+ function inspectLot(clientX,clientY){
+  if(state.scene!=='city')return;
+  const canvas=$('scene'),rect=canvas.getBoundingClientRect(),camera=cameraMatrix(yaw,pitch,distance,target),nx=(clientX-rect.left)/rect.width*2-1,ny=1-(clientY-rect.top)/rect.height*2,t=Math.tan(.56/2),ray=camera.z.map((v,i)=>-v+camera.x[i]*nx*t*rect.width/rect.height+camera.y[i]*ny*t);
+  if(ray[1]>=-.001)return;
+  const travel=-camera.eye[1]/ray[1],x=camera.eye[0]+ray[0]*travel,z=camera.eye[2]+ray[2]*travel;
+  const col=clamp(Math.round(x/56+49.5),0,99),row=clamp(Math.round(z/56+49.5),0,99),p=recipes[row*100+col];
+  cancelBenchmark();sourceLot={...p};Object.assign(state,{scene:'single',view:0,family:familyKeys[p.family],seed:p.seed,floors:p.floors,bays:p.bays,palette:Object.keys(Palette)[p.palette],tint:Object.keys(Tint)[p.tint],age:p.age*100/(p.family===3||p.family===4?1.35:1),pattern:['piers','bands','frame'][p.pattern],rhythm:p.rhythm,corner:p.corner?'stone':'glass',setback:p.setback,ground:p.ground,podiumFloors:p.podiumFloors,tower:p.tower*100,equipment:p.equipment});makeRecipes();yaw=.64;pitch=.33;fit();updateLight();requestDraw(true);
+ }
+ function init(){
+  ready=false;gl=$('scene').getContext('webgl2',{antialias:true,alpha:false});if(!gl)throw Error('This experiment needs WebGL 2. Enable hardware acceleration or try another browser.');
+  program=link($('vertex').textContent,$('fragment').textContent);
+  shadowProgram=link('#version 300 es\nlayout(location=0) in vec3 aPosition;layout(location=6) in vec4 iPosition;layout(location=7) in vec4 iSize;layout(location=11) in vec4 iExtra;uniform mat4 uMatrix;void main(){vec3 p=aPosition*iSize.xyz;p=vec3(p.x*iExtra.y+p.z*iExtra.x,p.y,-p.x*iExtra.x+p.z*iExtra.y)+iPosition.xyz;gl_Position=uMatrix*vec4(p,1.);}','#version 300 es\nprecision highp float;void main(){}');
+  for(const name of ['uViewProjection','uLightMatrix','uEye','uSun','uDay','uOccupancy','uRoomDepth','uView','uGridMode','uUseShadow','uShadow'])locations[name]=gl.getUniformLocation(program,name);
+  vao=gl.createVertexArray();gl.bindVertexArray(vao);cubeBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,cubeBuffer);gl.bufferData(gl.ARRAY_BUFFER,cube(),gl.STATIC_DRAW);let offset=0;for(const [index,size] of [3,3,3,2].entries()){gl.enableVertexAttribArray(index);gl.vertexAttribPointer(index,size,gl.FLOAT,false,44,offset*4);offset+=size;}
+  instanceBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,instanceBuffer);for(let i=0;i<7;i++){gl.enableVertexAttribArray(6+i);gl.vertexAttribPointer(6+i,4,gl.FLOAT,false,112,i*16);gl.vertexAttribDivisor(6+i,1);}
+  shadowTexture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,shadowTexture);gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,2048,2048,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  shadowFramebuffer=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFramebuffer);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadowTexture,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('The shadow framebuffer could not be created.');gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  makeRecipes();fit();updateLight();ready=true;render();
+ }
+ const fields={family:'family',palette:'palette',tint:'tint',floors:'floors',bays:'bays',rhythm:'rhythm',tower:'tower',age:'age',equipment:'equipment',day:'day',occupancy:'occupancy',depth:'depth',corner:'corner',setback:'setback',ground:'ground',parapet:'parapet','podium-floors':'podiumFloors','downtown-radius':'downtownRadius','downtown-noise':'downtownNoise'};
+ for(const [id,key] of Object.entries(fields))$(id).addEventListener('input',e=>{
+  cancelBenchmark();const input=e.target;state[key]=input.type==='checkbox'?input.checked:input.type==='range'||id==='podium-floors'?Number(input.value):input.value;
+  if(key==='family'&&state.scene==='single'&&state.family!=='all')Object.assign(state,presets[state.family]);
+  if(['day','occupancy','depth'].includes(key)){updateLabels();if(key==='day')updateLight();requestDraw();}
+  else {makeRecipes();if(['family','floors','bays','tower','podiumFloors'].includes(key)&&state.scene==='single')fit();updateLight();requestDraw(true);}
+ });
+ document.querySelectorAll('[data-pattern]').forEach(b=>b.onclick=()=>{cancelBenchmark();state.pattern=b.dataset.pattern;makeRecipes();requestDraw(true);});
+ document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{if(state.scene!==b.dataset.scene)changeScene(b.dataset.scene);});
+ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{cancelBenchmark();if(b.dataset.view==='3'&&state.scene==='single')changeScene('city');state.view=Number(b.dataset.view);document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',button===b));setNote();requestDraw();});
+ $('regenerate').onclick=()=>{cancelBenchmark();sourceLot=null;state.seed=(state.seed+137)>>>0;makeRecipes();updateLight();requestDraw(true);};
+ $('reset').onclick=()=>{cancelBenchmark();yaw=.64;pitch=.33;fit();requestDraw(true);};
+ $('roof-view').onclick=()=>{cancelBenchmark();fit();pitch=1.04;distance*=state.scene==='city'?1.:.88;requestDraw(true);};
+ $('center-here').onclick=()=>{cancelBenchmark();state.centerX=target[0];state.centerZ=target[2];makeRecipes();requestDraw(true);};
+ $('neighborhood').onclick=()=>{cancelBenchmark();target=[state.centerX,30,state.centerZ];distance=620;pitch=.58;yaw=.5;requestDraw(true);};
+ $('benchmark').onclick=()=>{runBenchmark().catch(fail);};
+ $('export').onclick=()=>{
+  const content={schema:'glass-stone-scene/v2',...state,units:'meters',module:{bayWidth:3.1,upperFloorHeight:3.25,streetHeight:4.8},urbanRules:{formula:'clamp(cos(min(distance / reach, 1) * PI / 2) + districtNoise * amplitude, 0, 1)',center:[state.centerX,state.centerZ],reach:state.downtownRadius,noiseAmplitude:state.downtownNoise/100,familyOrder:familyKeys,weights:familyWeightEndpoints},population:state.scene==='city'?{rows:100,columns:100,spacing:56,counts:familyCounts,seed:state.seed}:singleRecipe,benchmark:window.buildingStudy.lastBenchmark||null};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(content,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`${state.scene==='city'?'city':'building'}-${state.seed}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ };
+ const pointers=new Map();let lastPinch=0;
+ $('scene').addEventListener('pointerdown',e=>{$('scene').setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);lastPinch=0;});
+ $('scene').addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;cancelBenchmark();const prev=pointers.get(e.pointerId),dx=e.clientX-prev[0],dy=e.clientY-prev[1];pointers.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pointers.size===2){const [a,b]=[...pointers.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(lastPinch>0)distance=clamp(distance*lastPinch/Math.max(d,1),12,state.scene==='city'?30000:900);lastPinch=d;}
+  else if(e.shiftKey){const scale=distance*.0008;target[0]-=(dx*Math.cos(yaw)+dy*Math.sin(yaw))*scale;target[2]-=(-dx*Math.sin(yaw)+dy*Math.cos(yaw))*scale;}
+  else{yaw-=dx*.006;pitch=clamp(pitch+dy*.005,.06,1.49);}
+  requestDraw(state.scene==='city');
+ });
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])$('scene').addEventListener(event,e=>{pointers.delete(e.pointerId);lastPinch=0;});
+ $('scene').addEventListener('wheel',e=>{e.preventDefault();cancelBenchmark();distance=clamp(distance*Math.exp(e.deltaY*.001),12,state.scene==='city'?30000:900);requestDraw(state.scene==='city');},{passive:false});
+ $('scene').addEventListener('dblclick',e=>inspectLot(e.clientX,e.clientY));
+ $('scene').addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','Home','w','a','s','d'].includes(e.key))return;e.preventDefault();cancelBenchmark();
+  if(e.key==='ArrowLeft')yaw-=.10;if(e.key==='ArrowRight')yaw+=.10;if(e.key==='ArrowUp')pitch=clamp(pitch+.08,.06,1.49);if(e.key==='ArrowDown')pitch=clamp(pitch-.08,.06,1.49);if(e.key==='+'||e.key==='=')distance=clamp(distance*.86,12,state.scene==='city'?30000:900);if(e.key==='-')distance=clamp(distance*1.15,12,state.scene==='city'?30000:900);if(e.key==='Home')fit();
+  const step=distance*.04;if(e.key==='w')target[2]-=step;if(e.key==='s')target[2]+=step;if(e.key==='a')target[0]-=step;if(e.key==='d')target[0]+=step;requestDraw(state.scene==='city');
+ });
+ $('scene').addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;cancelBenchmark();$('status').textContent='Graphics paused · restoring';});$('scene').addEventListener('webglcontextrestored',()=>{try{init();}catch(e){fail(e);}});
+ new ResizeObserver(()=>{if(ready)requestDraw(true);}).observe($('stage'));
+ window.buildingStudy={get recipe(){return {...state};},get stats(){return {generated:recipes.length,visible:visibleCount,familyCounts:[...familyCounts],instanceCount,triangles:instanceCount*12,instanceMiB:instanceBytes/1048576,capacityMiB:data.byteLength/1048576,lod:[...lodCounts],buildMs,generationMs,cpuSubmitMs,lastRenderMs,buildingHeight,width,depth,renderedFrames,webglError:gl?gl.getError():null};},get population(){return recipes.map(p=>({...p}));},get instances(){return data.slice(0,cursor);},runBenchmark,lastBenchmark:null,flush(){render();}};
+ try{init();}catch(error){fail(error);}
+})();
+</script>
+</html>

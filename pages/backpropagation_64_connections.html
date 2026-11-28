@@ -22,6 +22,7 @@
     h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.055em; }
     h2, p, figure, dl, dd { margin: 0; }
     h2 { font-size: 1rem; }
+    header h2 { margin-top: 8px; }
     header p { color: var(--muted); margin-top: 8px; }
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-top: 26px; align-items: start; }
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
@@ -114,7 +115,8 @@
   <main>
     <header>
       <h1>GLSL backpropagation · 64 × 64 connections</h1>
-      <p>Compare hidden-layer taps with the same overlapping 64 × 64 blocks.</p>
+      <h2>Experiment: train a model to go from a lower quality render to a higher quality render</h2>
+      <p>The input is a render with low render settings and the target output is a mix of artificially improved in-game footage with a video-to-video model and gameplay footage with higher rendering settings.</p>
     </header>
 
     <div class="layout">

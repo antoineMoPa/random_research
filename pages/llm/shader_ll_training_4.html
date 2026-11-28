@@ -262,6 +262,17 @@
         </section>
       </aside>
     </div>
+    <section class="card section-gap" aria-labelledby="token-ids-title">
+      <h2 id="token-ids-title">How token IDs are assigned</h2>
+      <ol class="note">
+        <li><strong>Split the text.</strong> Lowercase it and split it into words, numbers, and punctuation. Spaces separate tokens. <code>&lt;stop&gt;</code> stays a single token.</li>
+        <li><strong>Build the dictionary.</strong> The dictionary comes from the Level 3 training text. Remove duplicates and sort the tokens. ID <code>1</code> is the start marker, and dictionary tokens get consecutive IDs from <code>2</code>.</li>
+        <li><strong>Fill the context window.</strong> Prepend the start marker, keep the last 32 tokens, and right-align them. ID <code>0</code> marks left padding and unknown tokens.</li>
+        <li><strong>Send IDs to the GPU.</strong> Each ID uses 16 bits. The shader maps a nonzero ID to one-hot row <code>ID − 1</code> at that position. ID <code>0</code> leaves the position empty.</li>
+      </ol>
+      <p class="note"><strong>Example</strong> <code id="token-id-example-text">The cat sat.</code></p>
+      <p class="muted note" id="token-id-example"></p>
+    </section>
     <canvas id="gpu" width="1" height="1" hidden></canvas>
   </main>
   <script id="corpus" type="text/plain">The dog barked loudly, and the cat darted under the couch.<stop>
@@ -613,6 +624,7 @@ The man opened the window. Q: Who opened the window? A: the man.
           "const float layerNormGain = " + layerNormGain + ";\n" +
           `out vec4 pixelValue;
           uniform bool causalAttention;
+          uniform highp usampler2D contextIds;
           float at(sampler2D image, int x, int y) {
             return texelFetch(image, ivec2(x, y), 0).r;
           }
@@ -620,8 +632,12 @@ The man opened the window. Q: Who opened the window? A: the man.
             vec4 group = texelFetch(weights, ivec2(column / weightLanes, row), 0);
             return group[column % weightLanes];
           }
-          int contextRow(int column) {
-            return column < 0 ? -1 : column / contextSize;
+          int contextRowAt(int position) {
+            return int(texelFetch(contextIds, ivec2(position, 0), 0).r) - 1;
+          }
+          int contextColumnAt(int position) {
+            int row = contextRowAt(position);
+            return row < 0 ? -1 : row * contextSize + position;
           }
           bool allowsPair(int query, int key) {
             return !causalAttention || key <= query;
@@ -637,11 +653,10 @@ The man opened the window. Q: Who opened the window? A: the man.
         const shaders = {
           attention: `
             uniform sampler2D weights;
-            uniform int contextColumns[contextSize];
             void main() {
               ivec2 pair = ivec2(gl_FragCoord.xy);
-              int queryRow = contextRow(contextColumns[pair.y]);
-              int keyRow = contextRow(contextColumns[pair.x]);
+              int queryRow = contextRowAt(pair.y);
+              int keyRow = contextRowAt(pair.x);
               float score = 0.0;
               // The vectors are one-hot, so X_q^T W X_k selects one weight.
               if (queryRow >= 0 && keyRow >= 0 && allowsPair(pair.y, pair.x)) {
@@ -652,10 +667,9 @@ The man opened the window. Q: Who opened the window? A: the man.
           `,
           mixContext: `
             uniform sampler2D scores;
-            uniform int contextColumns[contextSize];
             void main() {
               ivec2 pixel = ivec2(gl_FragCoord.xy);
-              int queryRow = contextRow(contextColumns[pixel.x]);
+              int queryRow = contextRowAt(pixel.x);
               if (queryRow < 0) {
                 writeValue(0.0);
                 return;
@@ -663,17 +677,16 @@ The man opened the window. Q: Who opened the window? A: the man.
               float sum = 0.0;
               for (int key = 0; key < contextSize; key++) {
                 if (!allowsPair(pixel.x, key)) break;
-                if (contextRow(contextColumns[key]) == pixel.y) sum += at(scores, key, pixel.x);
+                if (contextRowAt(key) == pixel.y) sum += at(scores, key, pixel.x);
               }
               writeValue(float(queryRow == pixel.y) + attentionGain * sum);
             }
           `,
           layerMoments: `
             uniform sampler2D mixedContext;
-            uniform int contextColumns[contextSize];
             void main() {
               int position = int(gl_FragCoord.x);
-              if (contextColumns[position] < 0) {
+              if (contextRowAt(position) < 0) {
                 pixelValue = vec4(0.0);
                 return;
               }
@@ -701,11 +714,10 @@ The man opened the window. Q: Who opened the window? A: the man.
           hiddenPartial: `
             uniform sampler2D weights;
             uniform sampler2D features;
-            uniform int contextColumns[contextSize];
             void main() {
               ivec2 pixel = ivec2(gl_FragCoord.xy);
               float sum = 0.0;
-              if (contextColumns[pixel.x] >= 0) {
+              if (contextRowAt(pixel.x) >= 0) {
                 for (int row = 0; row < imageHeight; row++) {
                   int column = row * contextSize + pixel.x;
                   sum += at(features, pixel.x, row) * weightAt(weights, column, pixel.y);
@@ -747,7 +759,6 @@ The man opened the window. Q: Who opened the window? A: the man.
             uniform sampler2D skip;
             uniform sampler2D scores;
             uniform sampler2D scoreSkip;
-            uniform int contextColumns[contextSize];
             void main() {
               int token = int(gl_FragCoord.x);
               float sum = weightAt(weights, hiddenSize, token);
@@ -755,17 +766,17 @@ The man opened the window. Q: Who opened the window? A: the man.
                 sum += weightAt(weights, unit, token) * at(hidden, unit, 0);
               }
               for (int position = 0; position < contextSize; position++) {
-                int column = contextColumns[position];
+                int column = contextColumnAt(position);
                 if (column >= 0) {
                   vec4 group = texelFetch(skip, skipTexel(token / weightLanes, column), 0);
                   sum += group[token % weightLanes];
                 }
               }
               for (int query = 0; query < contextSize; query++) {
-                if (contextColumns[query] < 0) continue;
+                if (contextRowAt(query) < 0) continue;
                 for (int key = 0; key < contextSize; key++) {
                   if (!allowsPair(query, key)) break;
-                  if (contextColumns[key] >= 0) {
+                  if (contextRowAt(key) >= 0) {
                     sum += weightAt(scoreSkip, query * contextSize + key, token) * at(scores, key, query);
                   }
                 }
@@ -793,11 +804,10 @@ The man opened the window. Q: Who opened the window? A: the man.
           layerOutputGradient: `
             uniform sampler2D hiddenWeights;
             uniform sampler2D gradient;
-            uniform int contextColumns[contextSize];
             void main() {
               ivec2 pixel = ivec2(gl_FragCoord.xy);
               float sum = 0.0;
-              if (contextColumns[pixel.x] >= 0) {
+              if (contextRowAt(pixel.x) >= 0) {
                 int inputColumn = pixel.y * contextSize + pixel.x;
                 for (int unit = 0; unit < hiddenSize; unit++) {
                   sum += at(gradient, unit, 0) * weightAt(hiddenWeights, inputColumn, unit);
@@ -827,13 +837,12 @@ The man opened the window. Q: Who opened the window? A: the man.
             uniform sampler2D gradientMeans;
             uniform sampler2D scoreSkip;
             uniform sampler2D tokenGradient;
-            uniform int contextColumns[contextSize];
             void main() {
               ivec2 pair = ivec2(gl_FragCoord.xy);
-              int keyRow = contextRow(contextColumns[pair.x]);
+              int keyRow = contextRowAt(pair.x);
               float mixedGradient = 0.0;
               float directGradient = 0.0;
-              if (keyRow >= 0 && contextColumns[pair.y] >= 0 && allowsPair(pair.y, pair.x)) {
+              if (keyRow >= 0 && contextRowAt(pair.y) >= 0 && allowsPair(pair.y, pair.x)) {
                 float inverseStd = texelFetch(moments, ivec2(pair.y, 0), 0).g;
                 vec2 means = texelFetch(gradientMeans, ivec2(pair.y, 0), 0).rg;
                 float centered = at(features, pair.y, keyRow) / layerNormGain;
@@ -865,7 +874,6 @@ The man opened the window. Q: Who opened the window? A: the man.
           updateAttention: `
             uniform sampler2D weights;
             uniform sampler2D gradient;
-            uniform int contextColumns[contextSize];
             uniform int activeRows[contextSize];
             uniform float rate;
             void main() {
@@ -878,10 +886,10 @@ The man opened the window. Q: Who opened the window? A: the man.
               // Repeated tokens share weights, so accumulate all matching position pairs.
               vec4 delta = vec4(0.0);
               for (int query = 0; query < contextSize; query++) {
-                if (contextRow(contextColumns[query]) != queryRow) continue;
+                if (contextRowAt(query) != queryRow) continue;
                 for (int key = 0; key < contextSize; key++) {
                   if (!allowsPair(query, key)) break;
-                  int keyRow = contextRow(contextColumns[key]);
+                  int keyRow = contextRowAt(key);
                   if (keyRow >= 0 && keyRow / weightLanes == texel.x) {
                     delta[keyRow % weightLanes] += at(gradient, key, query);
                   }
@@ -931,11 +939,10 @@ The man opened the window. Q: Who opened the window? A: the man.
           updateSkip: `
             uniform sampler2D weights;
             uniform sampler2D gradient;
-            uniform int contextColumns[contextSize];
             uniform float rate;
             void main() {
               ivec2 texel = ivec2(gl_FragCoord.xy);
-              int column = contextColumns[texel.y];
+              int column = contextColumnAt(texel.y);
               if (column < 0) {
                 pixelValue = vec4(0.0);
                 return;
@@ -1058,12 +1065,14 @@ The man opened the window. Q: Who opened the window? A: the man.
           return [Math.floor(column / skipRowsPerTile) * skipRowTexels, column % skipRowsPerTile];
         }
 
-        function draw(name, target, inputs, { rate, columns, rows, keep, seed } = {}) {
+        function draw(name, target, inputs, { rate, rows, keep, seed } = {}) {
           const { program, uniforms } = programs[name];
           gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
           gl.viewport(0, 0, target.width, target.height);
           gl.useProgram(program);
-          Object.entries(inputs).forEach(([uniform, input], unit) => {
+          const samplers = Object.entries(inputs);
+          if (uniforms.contextIds) samplers.push(["contextIds", contextIds]);
+          samplers.forEach(([uniform, input], unit) => {
             gl.activeTexture(gl.TEXTURE0 + unit);
             gl.bindTexture(gl.TEXTURE_2D, input.texture);
             gl.uniform1i(uniforms[uniform], unit);
@@ -1071,11 +1080,17 @@ The man opened the window. Q: Who opened the window? A: the man.
           if (rate !== undefined) gl.uniform1f(uniforms.rate, rate);
           if (keep !== undefined) gl.uniform1f(uniforms.keepProbability, keep);
           if (seed !== undefined) gl.uniform1ui(uniforms.dropoutSeed, seed);
-          if (columns) gl.uniform1iv(uniforms["contextColumns[0]"], columns);
           if (rows) gl.uniform1iv(uniforms["activeRows[0]"], rows);
           if (uniforms.causalAttention) gl.uniform1i(uniforms.causalAttention, attentionMask.value === "causal");
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
+
+        // Zero represents padding or an unknown token. Other IDs equal the one-hot row plus one.
+        const contextIds = { texture: gl.createTexture() };
+        gl.bindTexture(gl.TEXTURE_2D, contextIds.texture);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16UI, contextSize, 1);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
         const attentionWeights = weightTexture(imageHeight, imageHeight);
         const attentionScores = scalarTexture(contextSize, contextSize);
@@ -1130,16 +1145,18 @@ The man opened the window. Q: Who opened the window? A: the man.
           }
         }
 
-        function forward({ columns }, { keep = 1, seed = 0 } = {}) {
-          draw("attention", attentionScores, { weights: attentionWeights }, { columns });
-          draw("mixContext", mixedContext, { scores: attentionScores }, { columns });
-          draw("layerMoments", layerMoments, { mixedContext }, { columns });
+        function forward({ tokenIds }, { keep = 1, seed = 0 } = {}) {
+          gl.bindTexture(gl.TEXTURE_2D, contextIds.texture);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, contextSize, 1, gl.RED_INTEGER, gl.UNSIGNED_SHORT, tokenIds);
+          draw("attention", attentionScores, { weights: attentionWeights });
+          draw("mixContext", mixedContext, { scores: attentionScores });
+          draw("layerMoments", layerMoments, { mixedContext });
           draw("layerNorm", normalizedContext, { mixedContext, moments: layerMoments });
-          draw("hiddenPartial", hiddenPartials, { weights: hiddenWeights, features: normalizedContext }, { columns });
+          draw("hiddenPartial", hiddenPartials, { weights: hiddenWeights, features: normalizedContext });
           draw("hidden", hidden, { weights: hiddenWeights, partials: hiddenPartials }, { keep, seed });
           draw("output", logits, {
             hidden, weights: outputWeights, skip: skipWeights, scores: attentionScores, scoreSkip: scoreSkipWeights
-          }, { columns });
+          });
 
           const values = read(logits);
           const maxLogit = Math.max(...values);
@@ -1156,29 +1173,30 @@ The man opened the window. Q: Who opened the window? A: the man.
           return { logits: values, probabilities, winner, logSumExp: maxLogit + Math.log(total) };
         }
 
-        function updateSkip(columns, rate) {
-          draw("updateSkip", skipUpdate, { weights: skipWeights, gradient: tokenGradient }, { columns, rate });
+        function updateSkip(tokenIds, rate) {
+          draw("updateSkip", skipUpdate, { weights: skipWeights, gradient: tokenGradient }, { rate });
           gl.bindFramebuffer(gl.READ_FRAMEBUFFER, skipUpdate.framebuffer);
           gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, skipWeights.framebuffer);
           // Each active one-hot pixel has its own row. Copy back only the rows used by this context.
-          for (const [position, column] of columns.entries()) {
-            if (column < 0) continue;
+          for (const [position, tokenId] of tokenIds.entries()) {
+            if (tokenId === 0) continue;
+            const column = (tokenId - 1) * contextSize + position;
             const [x, y] = skipOrigin(column);
             gl.blitFramebuffer(0, position, skipRowTexels, position + 1,
               x, y, x + skipRowTexels, y + 1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
           }
         }
 
-        function updateAttention(columns, rows, rate) {
-          draw("layerOutputGradient", layerOutputGradient, { hiddenWeights, gradient }, { columns });
+        function updateAttention(rows, rate) {
+          draw("layerOutputGradient", layerOutputGradient, { hiddenWeights, gradient });
           draw("layerGradientMeans", layerGradientMeans,
             { features: normalizedContext, layerGradient: layerOutputGradient });
           draw("attentionGradient", attentionGradient, {
             features: normalizedContext, moments: layerMoments, layerGradient: layerOutputGradient,
             gradientMeans: layerGradientMeans, scoreSkip: scoreSkipWeights, tokenGradient
-          }, { columns });
+          });
           draw("updateAttention", attentionUpdate,
-            { weights: attentionWeights, gradient: attentionGradient }, { columns, rows, rate });
+            { weights: attentionWeights, gradient: attentionGradient }, { rows, rate });
           gl.bindFramebuffer(gl.READ_FRAMEBUFFER, attentionUpdate.framebuffer);
           gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, attentionWeights.framebuffer);
           const width = attentionWeights.width;
@@ -1190,7 +1208,7 @@ The man opened the window. Q: Who opened the window? A: the man.
         }
 
         function train(context, target, rate, dropoutRate = 0) {
-          const { columns, rows } = context;
+          const { tokenIds, rows } = context;
           const keep = Math.fround(1 - dropoutRate);
           const seed = (firstDropoutSeed + dropoutStep) >>> 0;
           const { probabilities, logSumExp, logits } = forward(context, { keep, seed });
@@ -1199,12 +1217,12 @@ The man opened the window. Q: Who opened the window? A: the man.
           probabilities[target] -= 1;
           upload(tokenGradient, probabilities);
           draw("hiddenGradient", gradient, { hidden, weights: outputWeights, tokenGradient }, { keep });
-          updateAttention(columns, rows, rate);
+          updateAttention(rows, rate);
           draw("updateHidden", nextHiddenWeights, { weights: hiddenWeights, contextImage: normalizedContext, gradient }, { rate });
           draw("updateOutput", nextOutputWeights, { weights: outputWeights, hidden, gradient: tokenGradient }, { rate });
           draw("updateScoreSkip", nextScoreSkipWeights,
             { weights: scoreSkipWeights, scores: attentionScores, gradient: tokenGradient }, { rate });
-          updateSkip(columns, rate);
+          updateSkip(tokenIds, rate);
           [hiddenWeights, nextHiddenWeights] = [nextHiddenWeights, hiddenWeights];
           [outputWeights, nextOutputWeights] = [nextOutputWeights, outputWeights];
           [scoreSkipWeights, nextScoreSkipWeights] = [nextScoreSkipWeights, scoreSkipWeights];
@@ -1234,19 +1252,19 @@ The man opened the window. Q: Who opened the window? A: the man.
 
       function encodeContext(tokens) {
         const tail = [startToken, ...tokens].slice(-contextSize);
-        const columns = new Int32Array(contextSize).fill(-1);
+        const tokenIds = new Uint16Array(contextSize);
         const active = new Set();
         const firstPosition = contextSize - tail.length;
         tail.forEach((token, index) => {
           const row = token === startToken ? 0 : tokenRows.get(token) + 1;
           if (Number.isNaN(row)) return;
           const position = firstPosition + index;
-          columns[position] = row * contextSize + position;
+          tokenIds[position] = row + 1;
           active.add(row);
         });
         const rows = new Int32Array(contextSize).fill(-1);
         rows.set([...active].sort((a, b) => a - b));
-        return { columns, rows };
+        return { tokenIds, rows };
       }
 
       function paint(canvas, width, height, values, colors) {
@@ -1340,7 +1358,7 @@ The man opened the window. Q: Who opened the window? A: the man.
         get("context-size").textContent = contextSize;
         get("dictionary-count").textContent = vocabularySize + " tokens";
         get("dictionary-shape").textContent = vocabularySize + " dictionary logits";
-        get("image-shape").textContent = contextSize + " columns × " + imageHeight + " token rows";
+        get("image-shape").textContent = contextSize + " token IDs · " + imageHeight + " one-hot features";
         get("hidden-shape").textContent = hiddenSize + " hidden units";
 
         function refreshControls() {
@@ -1446,6 +1464,9 @@ The man opened the window. Q: Who opened the window? A: the man.
             dictionary,
             context: {
               positions: contextSize,
+              inputEncoding: "uint16-token-id",
+              tokenIdOffset: 1,
+              paddingId: 0,
               rows: imageRows,
               layout: "row-major, token rows by position",
               alignment: "right",
@@ -1772,6 +1793,10 @@ The man opened the window. Q: Who opened the window? A: the man.
       }
 
       try {
+        const exampleTokens = tokenize(get("token-id-example-text").textContent);
+        const exampleIds = encodeContext(exampleTokens).tokenIds.slice(-exampleTokens.length - 1);
+        get("token-id-example").textContent = [startToken, ...exampleTokens]
+          .map((token, index) => token + " → " + exampleIds[index]).join(" · ");
         start(createModel());
       } catch (problem) {
         reportError(problem);

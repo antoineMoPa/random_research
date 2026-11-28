@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contact dirt and debris</title>
+  <style>
+    body {
+      color-scheme: light dark;
+      background: light-dark(#e7eae5, #171a1a);
+      margin: 0;
+      padding: clamp(0.5rem, 2vw, 1.5rem);
+    }
+  </style>
+</head>
+<body>
+<div id="edge-study">
+  <style>
+    #edge-study { color-scheme: light dark; --panel: light-dark(#f3f2ef,#222627); --ink: light-dark(#252b2b,#e8eeea); --dim: light-dark(#56615b,#adb9b0); --line: light-dark(#d2d7cf,#47524b); color:var(--ink); font:14px/1.5 system-ui,sans-serif; max-width:1180px; margin:0 auto; }
+    #edge-study * { box-sizing:border-box; }
+    #edge-study .card { padding:18px; background:var(--panel); border-radius:12px; margin-bottom:12px; }
+    #edge-study header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+    #edge-study h2 { font-size:22px; font-weight:500; margin:0; }
+    #edge-study p { margin:5px 0; }
+    #edge-study .muted { color:var(--dim); }
+    #edge-study .tag { border:1px solid var(--line); border-radius:30px; padding:4px 10px; white-space:nowrap; }
+    #edge-study .stage { position:relative; overflow:hidden; border-radius:8px; background:#aab8bf; }
+    #edge-study canvas { display:block; width:100%; aspect-ratio:1.85; touch-action:pan-y; }
+    #edge-study .legend { position:absolute; inset:12px 12px auto; display:flex; justify-content:space-between; pointer-events:none; gap:10px; }
+    #edge-study .legend span { background:#1b2429dc; color:#f4f5ef; padding:5px 10px; border-radius:4px; }
+    #edge-study .divider { position:absolute; top:0; bottom:0; left:50%; width:2px; background:#f7f5e6c0; pointer-events:none; }
+    #edge-study .controls { display:flex; gap:12px 20px; flex-wrap:wrap; align-items:end; margin:14px 0 0; }
+    #edge-study label { display:flex; flex-direction:column; gap:5px; flex:1 1 140px; }
+    #edge-study input[type=range] { width:100%; accent-color:#7b927b; min-height:24px; }
+    #edge-study select, #edge-study button { color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:6px; font:inherit; padding:7px 10px; min-height:36px; }
+    #edge-study button { cursor:pointer; }
+    #edge-study button[aria-pressed=true] { background:light-dark(#d7e1d2,#405043); }
+    #edge-study .views { display:flex; gap:6px; flex-wrap:wrap; }
+    #edge-study .readout { font-variant-numeric:tabular-nums; color:var(--dim); margin-top:12px; }
+    #edge-study details { margin-top:10px; }
+    #edge-study summary { cursor:pointer; }
+    #edge-study .facts { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin-top:10px; }
+    #edge-study .facts strong { font-weight:500; display:block; }
+    #edge-study .atlas { width:100%; height:70px; image-rendering:auto; border-radius:4px; margin:10px 0; }
+    #edge-study #edge-error { position:absolute; inset:12px; background:#222; color:#fff; padding:18px; }
+    #edge-study [hidden] { display:none!important; }
+    @media(max-width:600px) { #edge-study .card { padding:12px; } #edge-study .facts { grid-template-columns:1fr; gap:8px; } #edge-study canvas { aspect-ratio:1.15; } #edge-study h2 { font-size:19px; } }
+  </style>
+  <div class="card">
+    <header><div><h2>Contact, dirt &amp; small debris</h2><p class="muted">Curb gutters and retaining-wall bases</p></div><span class="tag">Visual prototype</span></header>
+    <div class="stage">
+      <canvas id="edge-scene" aria-label="Interactive 3D comparison of clean pavement and dirt, gravel, leaves and paper collected beside curbs and walls">Your browser needs WebGL 2 to show this study.</canvas>
+      <div class="legend"><span id="edge-before">Baseline approximation</span><span id="edge-after">With contact texture</span></div>
+      <div class="divider" id="edge-divider"></div>
+      <div id="edge-error" role="alert" hidden></div>
+    </div>
+    <div class="controls">
+      <label>Compare<select id="edge-mode"><option value="split">Before / after</option><option value="after">Contact texture</option><option value="before">Baseline approximation</option><option value="mask">Grime mask</option></select></label>
+      <label>Scene<select id="edge-scene-kind"><option value="curb">Curb &amp; retaining wall</option><option value="curve">Curved curb &amp; wall</option><option value="wall">Wall base</option><option value="flush">Flush seam · no deposits</option></select></label>
+      <label>Camera<select id="edge-camera"><option value="street">Street</option><option value="close">Close detail</option><option value="iso">Iso overview</option><option value="far">Distance fade</option></select></label>
+    </div>
+    <div class="controls">
+      <label>Grime <output id="edge-strength-value">55%</output><input id="edge-strength" type="range" min="0" max="100" value="55"></label>
+      <label>Spread <output id="edge-width-value">35 cm</output><input id="edge-width" type="range" min="10" max="65" value="35"></label>
+      <label>Debris <output id="edge-debris-value">70%</output><input id="edge-debris" type="range" min="0" max="100" value="70"></label>
+      <label id="edge-split-label">Comparison <output id="edge-split-value">50%</output><input id="edge-split" type="range" min="0" max="100" value="50"></label>
+    </div>
+    <div class="controls"><div class="views" aria-label="Surface presets"><button type="button" data-preset="subtle" aria-pressed="false">Subtle</button><button type="button" data-preset="balanced" aria-pressed="true">Balanced</button><button type="button" data-preset="neglected" aria-pressed="false">Neglected</button></div><button id="edge-seed" type="button">Another scatter</button></div>
+    <p class="readout" id="edge-status" aria-live="polite">Preparing texture…</p>
+  </div>
+  <div class="card">
+    <p class="muted">Synthetic geometry and lighting; the left side approximates the existing material. This is a look-development study, not a game capture or a game GPU benchmark.</p>
+    <details><summary>Performance &amp; approximation</summary>
+      <div class="facts"><p><strong>One packed texture</strong>1024 × 128 RGBA8, 0.67 MiB with mipmaps. Dirt, gravel, leaves and litter share one lookup.</p><p><strong>Only beside real contacts</strong>35 cm strip by default. Reuse baked edge coordinates; no per-pixel nearest-wall search, particles or debris physics.</p><p><strong>Stable at distance</strong>World-anchored UVs and mipmaps. Fine stones fade first, then leaves and litter; broad grime remains.</p></div>
+      <p class="muted">All debris is flat color, with no silhouettes, parallax or cast shadows. Scatter is baked once per seed. The demo draws existing surfaces in one batch; game integration should fold the lookup into those material passes. Added game GPU time is unmeasured.</p>
+      <p id="edge-build" class="readout"></p>
+      <img id="edge-atlas" class="atlas" alt="Packed texture preview: red dirt mask, green gravel mask, blue leaves mask; paper is stored in alpha">
+      <p class="muted">Packed channels: R dirt · G gravel · B leaves · A paper. Tile length 8 m; repetition remains visible on long uninterrupted walls.</p>
+    </details>
+  </div>
+  <script>
+  (() => {
+    'use strict';
+    const root = document.getElementById('edge-study');
+    const $ = id => root.querySelector('#edge-' + id);
+    const canvas = $('scene');
+    const error = $('error');
+    const gl = canvas.getContext('webgl2', {antialias:true, alpha:false, preserveDrawingBuffer:true});
+    function fail(message) { error.textContent=message; error.hidden=false; root.querySelectorAll('input,select,button').forEach(e=>e.disabled=true); }
+    if (!gl) { fail('WebGL 2 is unavailable. Open this file in a browser with graphics acceleration enabled.'); return; }
+    const stats = {frames:0, textureSamplesPerContact:1, textureBytes:699068, seed:38, drawCalls:1, webglError:0};
+    let seed=38, vertices=0, texture, frameQueued=false;
+    const W=1024, H=128;
+    const state = {strength:.55, width:.35, debris:.7, split:.5, mode:'split', camera:'street', scene:'curb'};
+    const vertexSource = `#version 300 es
+      precision highp float;
+      layout(location=0) in vec3 position;
+      layout(location=1) in vec3 tint;
+      layout(location=2) in vec2 contact;
+      layout(location=3) in float material;
+      uniform vec3 eye, cameraRight, cameraUp, cameraForward;
+      uniform float aspect, orthoScale;
+      out vec3 color; out vec2 uv; out vec3 world; flat out int kind;
+      void main() {
+        vec3 p=position-eye;
+        float depth=dot(p,cameraForward);
+        gl_Position=vec4(dot(p,cameraRight)*1.65/aspect,dot(p,cameraUp)*1.65,
+          depth*1.0004-.040008,depth);
+        if(orthoScale>0.0) gl_Position=vec4(dot(p,cameraRight)/(orthoScale*aspect),
+          dot(p,cameraUp)/orthoScale,(2.0*depth-100.02)/99.98,1.0);
+        color=tint; uv=contact; world=position; kind=int(material+.5);
+      }`;
+    const fragmentSource = `#version 300 es
+      precision highp float;
+      in vec3 color; in vec2 uv; in vec3 world; flat in int kind;
+      uniform sampler2D masks;
+      uniform vec3 eye;
+      uniform float strength, spread, debris, split, screenWidth;
+      uniform int mode;
+      out vec4 pixel;
+      float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+      void main() {
+        float footprint=max(length(dFdx(uv)),length(dFdy(uv)));
+        vec2 texUV=vec2(uv.x/8.0,uv.y/.65);
+        vec2 dx=dFdx(texUV), dy=dFdy(texUV);
+        vec2 grainPlane=kind==2 ? vec2(world.x+world.z*.3,world.y) : world.xz;
+        float grain=hash(floor(grainPlane*180.0));
+        float detail=1.0-smoothstep(.008,.035,footprint);
+        vec3 base=color*(.98+(grain-.5)*.11*detail);
+        if(kind==1) {
+          vec2 cell=abs(fract(world.xz/1.35+.5)-.5);
+          float line=1.0-smoothstep(.003,.003+footprint*.8,min(cell.x,cell.y)*1.35);
+          base*=1.0-line*.13;
+        }
+        if(kind==2) {
+          float joint=1.0-smoothstep(.006,.016+footprint,abs(fract(world.x/2.4+.5)-.5)*2.4);
+          base*=1.0-joint*.1;
+          base*=.985+.015*sin(world.x*3.0+world.z*.9)*sin(world.y*1.4);
+        }
+        // A small contact cue is present on both sides, approximating existing AO/weathering.
+        if(kind<=2) base*=1.0-.17*exp(-max(uv.y,0.0)/.026);
+        vec3 result=base;
+        bool enabled=mode!=0 && (mode!=2 || gl_FragCoord.x>screenWidth*split);
+        // Derivatives above remain uniform. Explicit gradients keep strip branching well-defined.
+        if(enabled && kind<=2 && uv.y>=0.0 && uv.y<.65) {
+          vec4 packed=textureGrad(masks,texUV,dx,dy);
+          float width=kind==2 ? spread*.5 : spread;
+          float band=pow(max(0.0,1.0-uv.y/width),2.0);
+          float grime=band*(.3+.7*packed.r)*strength;
+          result=mix(base,base*vec3(.27,.235,.19),grime);
+          if(kind<2) {
+            float coverage=1.0-smoothstep(width*.7,width,uv.y);
+            float stones=(1.0-smoothstep(.004,.018,footprint))*debris*coverage;
+            float leaves=(1.0-smoothstep(.015,.05,footprint))*debris*coverage;
+            result=mix(result,vec3(.29,.285,.25),packed.g*stones);
+            result=mix(result,vec3(.24,.16,.065),packed.b*leaves);
+            result=mix(result,vec3(.66,.61,.47),packed.a*leaves*.85);
+          }
+          if(mode==3) result=mix(vec3(.12),vec3(.82),grime/max(strength,.001));
+        } else if(mode==3) result=vec3(.12);
+        float depth=length(world-eye);
+        result=mix(result,vec3(.67,.72,.73),smoothstep(25.0,100.0,depth)*.45);
+        pixel=vec4(result,1.0);
+      }`;
+    function shader(type, source) {
+      const s=gl.createShader(type); gl.shaderSource(s,source); gl.compileShader(s);
+      if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)); return s;
+    }
+    let program;
+    try {
+      program=gl.createProgram();
+      gl.attachShader(program,shader(gl.VERTEX_SHADER,vertexSource));
+      gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragmentSource));
+      gl.linkProgram(program);
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    } catch(e) { fail('Shader setup failed: '+e.message); return; }
+    gl.useProgram(program);
+    const names=['eye','cameraRight','cameraUp','cameraForward','aspect','orthoScale','strength','spread','debris','split','screenWidth','mode','masks'];
+    const u=Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(program,n)]));
+    const buffer=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    [3,3,2,1].forEach((size,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,36,[0,12,24,32][i]);});
+    gl.enable(gl.DEPTH_TEST);
+    function geometry() {
+      const data=[];
+      function quad(points,tint,coords,kind) { for(const i of [0,1,2,0,2,3]) data.push(...points[i],...tint,...coords[i],kind); }
+      const asphalt=[.39,.40,.39], concrete=[.65,.65,.60], wall=[.52,.54,.52];
+      if(state.scene==='curve') {
+        // Piecewise planar source geometry; deposits still add no triangles.
+        function point(radius,angle,y) { return [radius*Math.sin(angle),y,-4+radius*Math.cos(angle)]; }
+        for(let segment=0;segment<48;segment++) {
+          const a=-1.4+segment*2.8/48,b=-1.4+(segment+1)*2.8/48;
+          const ua=a*4,ub=b*4;
+          quad([point(4,a,0),point(4,b,0),point(44,b,0),point(44,a,0)],asphalt,[[ua,0],[ub,0],[ub,40],[ua,40]],0);
+          quad([point(2.2,a,.16),point(2.2,b,.16),point(4,b,.16),point(4,a,.16)],concrete,[[ua,0],[ub,0],[ub,1.8],[ua,1.8]],1);
+          quad([point(4,a,0),point(4,a,.16),point(4,b,.16),point(4,b,0)],[.54,.55,.51],[[ua,0],[ua,.16],[ub,.16],[ub,0]],2);
+          quad([point(2.2,a,.16),point(2.2,a,1.35),point(2.2,b,1.35),point(2.2,b,.16)],wall,[[ua,0],[ua,1.19],[ub,1.19],[ub,0]],2);
+          quad([point(2,a,1.35),point(2,b,1.35),point(2.2,b,1.35),point(2.2,a,1.35)],[.65,.66,.60],[[0,99],[0,99],[0,99],[0,99]],4);
+        }
+      } else if(state.scene==='wall') {
+        quad([[-32,0,0],[32,0,0],[32,0,44],[-32,0,44]],asphalt,[[-32,0],[32,0],[32,44],[-32,44]],0);
+        quad([[-32,0,0],[-32,3,0],[32,3,0],[32,0,0]],wall,[[-32,0],[-32,3],[32,3],[32,0]],2);
+      } else if(state.scene==='flush') {
+        quad([[-32,0,-6],[32,0,-6],[32,0,44],[-32,0,44]],asphalt,[[-32,99],[32,99],[32,99],[-32,99]],0);
+        quad([[-32,.001,-.012],[32,.001,-.012],[32,.001,.012],[-32,.001,.012]],[.3,.31,.3],[[0,99],[0,99],[0,99],[0,99]],4);
+      } else {
+        quad([[-32,0,0],[32,0,0],[32,0,44],[-32,0,44]],asphalt,[[-32,0],[32,0],[32,44],[-32,44]],0);
+        quad([[-32,.16,-1.8],[32,.16,-1.8],[32,.16,0],[-32,.16,0]],concrete,[[-32,0],[32,0],[32,1.8],[-32,1.8]],1);
+        quad([[-32,0,0],[-32,.16,0],[32,.16,0],[32,0,0]],[.54,.55,.51],[[-32,0],[-32,.16],[32,.16],[32,0]],2);
+        quad([[-32,.16,-1.8],[-32,1.35,-1.8],[32,1.35,-1.8],[32,.16,-1.8]],wall,[[-32,0],[-32,1.19],[32,1.19],[32,0]],2);
+        quad([[-32,1.35,-2],[32,1.35,-2],[32,1.35,-1.8],[-32,1.35,-1.8]],[.65,.66,.60],[[0,99],[0,99],[0,99],[0,99]],4);
+      }
+      // A road marking supplies scale, with no lettering or external assets.
+      quad([[-32,.002,3.6],[32,.002,3.6],[32,.002,3.69],[-32,.002,3.69]],[.63,.57,.32],[[0,99],[0,99],[0,99],[0,99]],4);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW); vertices=data.length/9; stats.triangles=vertices/3;
+    }
+    function bake() {
+      const started=performance.now(); let randomState=seed;
+      function random() { randomState=(Math.imul(randomState,1664525)+1013904223)>>>0; return randomState/4294967296; }
+      function layer() { const c=document.createElement('canvas');c.width=W;c.height=H;const ctx=c.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';return {c,ctx}; }
+      const gravel=layer(), leaves=layer(), paper=layer();
+      function scatter(layer,count,type) {
+        const c=layer.ctx;
+        for(let i=0;i<count;i++) {
+          const x=random()*W, y=Math.pow(random(),2.0)*H*.9;
+          const size=type===0 ? .5+random()*1.7 : type===1 ? 2.5+random()*3 : 4+random()*3;
+          const angle=random()*Math.PI*2;
+          for(const offset of [-W,0,W]) {
+            c.save(); c.translate(x+offset,y);c.rotate(angle);c.fillStyle='rgb('+Array(3).fill(Math.round(140+random()*115)).join(',')+')';
+            c.beginPath();
+            if(type===0) { c.moveTo(-size,0);c.lineTo(-size*.3,-size*.8);c.lineTo(size*.7,-size*.4);c.lineTo(size,size*.5);c.lineTo(-size*.5,size*.6); }
+            if(type===1) { c.moveTo(-size,0);c.quadraticCurveTo(0,-size*.9,size,0);c.quadraticCurveTo(0,size*.9,-size,0); }
+            if(type===2) { c.moveTo(-size,-size*.6);c.lineTo(size*.8,-size*.4);c.lineTo(size*.6,size*.6);c.lineTo(-size*.8,size*.5); }
+            c.closePath();c.fill();c.restore();
+          }
+        }
+      }
+      scatter(gravel,400,0);scatter(leaves,65,1);scatter(paper,9,2);
+      const g=gravel.ctx.getImageData(0,0,W,H).data,l=leaves.ctx.getImageData(0,0,W,H).data,p=paper.ctx.getImageData(0,0,W,H).data;
+      const pixels=new Uint8Array(W*H*4);
+      const phase=random()*6.28;
+      for(let y=0;y<H;y++) for(let x=0;x<W;x++) {
+        const t=x/W*Math.PI*2, v=y/H, i=(y*W+x)*4;
+        // Periodic bands avoid a seam at the repeat boundary. All noise is baked once.
+        const broad=.52+.20*Math.sin(t*3+phase)+.13*Math.sin(t*11-v*3)+.09*Math.cos(t*27+v*8);
+        pixels[i]=Math.round(Math.max(0,Math.min(1,broad+(random()-.5)*.24))*255);
+        pixels[i+1]=g[i];pixels[i+2]=l[i];pixels[i+3]=p[i];
+      }
+      if(texture) gl.deleteTexture(texture);
+      texture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,W,H,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      const anisotropy=gl.getExtension('EXT_texture_filter_anisotropic');
+      if(anisotropy) gl.texParameterf(gl.TEXTURE_2D,anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      const preview=document.createElement('canvas');preview.width=W;preview.height=H;const ctx=preview.getContext('2d'),img=ctx.createImageData(W,H);
+      for(let i=0;i<pixels.length;i+=4){img.data[i]=pixels[i];img.data[i+1]=pixels[i+1];img.data[i+2]=pixels[i+2];img.data[i+3]=255;}
+      ctx.putImageData(img,0,0);$('atlas').src=preview.toDataURL();
+      stats.bakeMs=performance.now()-started;stats.seed=seed;
+      $('build').textContent='Texture bake + upload submission: '+stats.bakeMs.toFixed(1)+' ms in this browser · seed '+seed+'. No bake runs during a camera or slider change.';
+    }
+    const cameras={street:{yaw:.48,pitch:.64,distance:5.2,target:[0,.2,.2]},close:{yaw:.55,pitch:.62,distance:2.8,target:[0,.12,.08]},iso:{yaw:Math.PI/4,pitch:Math.atan(1/Math.sqrt(2)),distance:15,target:[0,.1,.2]},far:{yaw:.4,pitch:.48,distance:34,target:[0,.1,.4]}};
+    function invalidate() {
+      if(frameQueued) return;
+      frameQueued=true;
+      requestAnimationFrame(()=>{frameQueued=false;if(!gl.isContextLost())render();});
+    }
+    function render() {
+      const ratio=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
+      if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+      gl.viewport(0,0,w,h);gl.clearColor(.67,.72,.73,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      const c=cameras[state.camera],sy=Math.sin(c.yaw),cy=Math.cos(c.yaw),sp=Math.sin(c.pitch),cp=Math.cos(c.pitch);
+      const forward=[-sy*cp,-sp,-cy*cp],right=[cy,0,-sy],up=[-sy*sp,cp,-cy*sp];
+      const eye=c.target.map((v,i)=>v-forward[i]*c.distance);
+      gl.uniform3fv(u.eye,eye);gl.uniform3fv(u.cameraRight,right);gl.uniform3fv(u.cameraUp,up);gl.uniform3fv(u.cameraForward,forward);
+      gl.uniform1f(u.orthoScale,state.camera==='iso'?6.5:0);
+      gl.uniform1f(u.aspect,w/h);gl.uniform1f(u.strength,state.strength);gl.uniform1f(u.spread,state.width);gl.uniform1f(u.debris,state.debris);gl.uniform1f(u.split,state.split);gl.uniform1f(u.screenWidth,w);
+      gl.uniform1i(u.mode,{before:0,after:1,split:2,mask:3}[state.mode]);gl.uniform1i(u.masks,0);
+      const start=performance.now();gl.drawArrays(gl.TRIANGLES,0,vertices);stats.submitMs=performance.now()-start;stats.frames++;stats.webglError=gl.getError();
+      $('status').textContent=canvas.width+' × '+canvas.height+' · 1 draw · '+stats.triangles+' triangles · rendered on change · '+(state.camera==='far'?'fine debris fades; dirt stays':'flat debris; no added geometry');
+      $('divider').hidden=state.mode!=='split';$('divider').style.left=(state.split*100)+'%';$('before').hidden=state.mode!=='split'&&state.mode!=='before';$('after').hidden=state.mode==='before';
+      $('after').textContent=state.mode==='mask'?'Grime mask':'With contact texture';
+    }
+    function update() {
+      state.strength=+$('strength').value/100;state.width=+$('width').value/100;state.debris=+$('debris').value/100;state.split=+$('split').value/100;
+      state.mode=$('mode').value;state.camera=$('camera').value;
+      $('strength-value').textContent=Math.round(state.strength*100)+'%';$('width-value').textContent=Math.round(state.width*100)+' cm';$('debris-value').textContent=Math.round(state.debris*100)+'%';$('split-value').textContent=Math.round(state.split*100)+'%';
+      $('split-label').hidden=state.mode!=='split';invalidate();
+    }
+    root.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',()=>{
+      if(e.id==='edge-scene-kind'){state.scene=e.value;geometry();}
+      if(['edge-strength','edge-width','edge-debris'].includes(e.id)) root.querySelectorAll('[data-preset]').forEach(b=>b.setAttribute('aria-pressed','false'));
+      update();
+    }));
+    root.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{
+      const values={subtle:[32,22,35],balanced:[55,35,70],neglected:[85,55,100]}[b.dataset.preset];
+      ['strength','width','debris'].forEach((k,i)=>$(k).value=values[i]);root.querySelectorAll('[data-preset]').forEach(other=>other.setAttribute('aria-pressed',String(other===b)));update();
+    }));
+    $('seed').addEventListener('click',()=>{seed++;bake();invalidate();});
+    new ResizeObserver(invalidate).observe(canvas);
+    canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('Graphics context interrupted. Reload this file to resume.');});
+    geometry();bake();update();
+    window.edgeStudy={stats,state,render,bake};
+  })();
+  </script>
+</div>
+</body>
+</html>
