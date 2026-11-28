@@ -271,15 +271,16 @@
       </aside>
     </div>
     <section class="card section-gap" aria-labelledby="token-ids-title">
-      <h2 id="token-ids-title">How token IDs are assigned</h2>
+      <h2 id="token-ids-title">From one-hot vectors to compact token IDs</h2>
+      <p class="note">A one-hot vector has one <code>1</code> and zeros everywhere else. The position of that <code>1</code> is enough to recover the entire vector.</p>
       <ol class="note">
-        <li><strong>Split the text.</strong> Lowercase it and split it into words, numbers, and punctuation. Spaces separate tokens. <code>&lt;stop&gt;</code> stays a single token.</li>
-        <li><strong>Build the dictionary.</strong> Both corpus options share the original Level 3 dictionary, with <code>red</code> added. Remove duplicates and sort the tokens. ID <code>1</code> is the start marker, and dictionary tokens get consecutive IDs from <code>2</code>.</li>
-        <li><strong>Fill the context window.</strong> Prepend the start marker, keep the last 32 tokens, and right-align them. ID <code>0</code> marks left padding and unknown tokens.</li>
-        <li><strong>Send IDs to the GPU.</strong> Each ID uses 16 bits. The shader maps a nonzero ID to one-hot row <code>ID − 1</code> at that position. ID <code>0</code> leaves the position empty.</li>
+        <li><strong>Find the row.</strong> Count from zero to find the position of the <code>1</code>.</li>
+        <li><strong>Form an ID.</strong> Add one to the row number. This reserves ID <code>0</code> for an all-zero vector, used for padding and unknown tokens.</li>
+        <li><strong>Store it in binary.</strong> The ID's base-2 digits are the compact representation. The vocabulary needs at least nine bits, so each ID occupies a 16-bit unsigned integer.</li>
       </ol>
-      <p class="note"><strong>Example</strong> <code id="token-id-example-text">The cat sat.</code></p>
-      <p class="muted note" id="token-id-example"></p>
+      <p class="note"><strong>Four-feature example</strong> <code>[0, 0, 1, 0]</code> → row <code>2</code> → ID <code>3</code> → <code>00000000 00000011</code>.</p>
+      <p class="note"><strong>Example from this vocabulary</strong> <code id="token-id-example-text">cat</code> <span class="muted" id="token-id-example"></span></p>
+      <p class="note">The shader reads the integer and selects row <code>ID − 1</code> for each context position. For a linear layer, selecting the corresponding weight column gives the same result as multiplying by the full one-hot vector.</p>
     </section>
     <canvas id="gpu" width="1" height="1" hidden></canvas>
   </main>
@@ -2186,10 +2187,11 @@ The horse was loud. Q: What was loud? A: the horse.
       }
 
       try {
-        const exampleTokens = tokenize(get("token-id-example-text").textContent);
-        const exampleIds = encodeContext(exampleTokens).tokenIds.slice(-exampleTokens.length - 1);
-        get("token-id-example").textContent = [startToken, ...exampleTokens]
-          .map((token, index) => token + " → " + exampleIds[index]).join(" · ");
+        const exampleToken = get("token-id-example-text").textContent;
+        const exampleId = encodeContext(tokenize(exampleToken)).tokenIds.at(-1);
+        const bits = exampleId.toString(2).padStart(16, "0");
+        get("token-id-example").textContent = "→ row " + (exampleId - 1) + " → ID " + exampleId
+          + " → " + bits.slice(0, 8) + " " + bits.slice(8);
         start(createModel());
       } catch (problem) {
         reportError(problem);

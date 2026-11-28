@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fabric surface study</title>
+  <style>
+    :root { color-scheme: light; font-family: ui-sans-serif, system-ui, sans-serif; background: #f1eee8; color: #24231f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(1500px, 100%); margin: auto; padding: clamp(18px, 3vw, 44px); }
+    header { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: clamp(27px, 3vw, 40px); font-weight: 500; letter-spacing: -.04em; line-height: 1.1; }
+    .hint, .pane-label span, .caption { color: #82796c; font-size: 12px; }
+    .hint { margin: 0 0 3px; }
+    .controls { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; gap: 14px 20px; padding: 16px; margin-bottom: 22px; border: 1px solid #d6d0c6; border-radius: 12px; background: #faf8f4; }
+    label { display: grid; gap: 6px; font-size: 12px; font-weight: 650; min-width: 0; }
+    label span { color: #82796c; font-weight: 500; }
+    select, input[type="color"] { border: 1px solid #c7c0b5; border-radius: 7px; background: white; color: #24231f; height: 36px; }
+    select { padding: 0 30px 0 10px; width: 100%; }
+    input[type="color"] { width: 54px; padding: 3px; }
+    .palette-label { display: flex; align-items: center; gap: 7px; min-width: 80px; height: 36px; }
+    input[type="range"] { width: 100%; accent-color: #505d67; }
+    .panes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    section { min-width: 0; }
+    .pane-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 9px; }
+    h2 { margin: 0; font-size: 13px; font-weight: 650; }
+    .image-frame { aspect-ratio: 3 / 2; overflow: hidden; border: 1px solid #d6d0c6; border-radius: 12px; background: #ded8ce; }
+    canvas, .reference-image { display: block; width: 100%; height: 100%; }
+    canvas { touch-action: none; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    .reference-image { object-fit: cover; }
+    #reference-preview { margin-top: 9px; }
+    .caption { min-height: 35px; margin: 9px 1px 0; line-height: 1.45; }
+    .notes { margin-top: 20px; padding: 18px 20px; border: 1px solid #d6d0c6; border-radius: 12px; background: #faf8f4; }
+    .notes h2 { margin-bottom: 8px; }
+    .notes p { margin: 0; max-width: 1000px; line-height: 1.5; font-size: 13px; }
+    .analysis { margin-top: 20px; padding: 18px 20px; border: 1px solid #d6d0c6; border-radius: 12px; background: #faf8f4; }
+    .analysis-controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; margin: 12px 0; }
+    .analysis-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+    .analysis-grid canvas { width: 100%; height: auto; aspect-ratio: 2 / 1; background: #eeeae3; border: 1px solid #d6d0c6; border-radius: 7px; cursor: default; }
+    .analysis-grid h3 { font-size: 12px; margin: 0 0 7px; }
+    .analysis p { font-size: 12px; color: #82796c; line-height: 1.45; margin: 9px 0 0; }
+    #status { margin: 12px 0 0; color: #8a3930; font-size: 12px; white-space: pre-wrap; }
+    @media (max-width: 1100px) { .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); } .panes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 760px) { header { align-items: start; } .hint { display: none; } .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .panes, .analysis-grid { grid-template-columns: 1fr; gap: 24px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Fabric surface study</h1>
+    <p class="hint">Drag the form to orbit · swatch shows face-on structure</p>
+  </header>
+  <div class="controls">
+    <label>Fabric<select id="fabric">
+      <option value="0">Jersey</option><option value="1">Fleece</option><option value="2">Piqué</option><option value="3">Heather</option>
+      <option value="4">Air-textured yarn</option><option value="5">Micro plain</option><option value="6">Brushed jersey</option><option value="7">Brushed fleece</option><option value="8">Elastane</option>
+    </select></label>
+    <label>Form<select id="form"><option value="2">Spiral folds</option><option value="1">Hanging drape</option><option value="0">Cube</option></select></label>
+    <label>Crease depth <span id="fold-value"></span><input id="fold" type="range" min="0" max="200" value="150" step="1"></label>
+    <label>Dyed yarn<input id="color" type="color" value="#ffffff"></label>
+    <label class="palette-label"><input id="source-color" type="checkbox" checked> Sample color</label>
+    <label>Yarn size <span id="scale-value"></span><input id="scale" type="range" min="10" max="300" value="100" step="1"></label>
+    <label>Relief <span id="relief-value"></span><input id="relief" type="range" min="0" max="200" value="100" step="1"></label>
+    <label>Normal tilt <span id="normal-value"></span><input id="normal" type="range" min="0" max="250" value="140" step="1"></label>
+    <label>Fiber detail <span id="fiber-value"></span><input id="fiber" type="range" min="0" max="200" value="100" step="1"></label>
+    <label>Sheen <span id="sheen-value"></span><input id="sheen" type="range" min="0" max="200" value="100" step="1"></label>
+    <label>Sheen spread <span id="spread-value"></span><input id="spread" type="range" min="0" max="100" value="60" step="1"></label>
+    <label>Fiber alignment <span id="alignment-value"></span><input id="alignment" type="range" min="0" max="100" value="50" step="1"></label>
+    <label>View<select id="view"><option value="0">Shaded</option><option value="1">Height</option><option value="2">Normals</option><option value="3">Base color</option><option value="4">Sheen contribution ×3</option></select></label>
+    <label id="strand-control">Heather strand length <span id="strand-value"></span><input id="strand" type="range" min="25" max="300" value="100" step="1"></label>
+  </div>
+  <div class="panes">
+    <section aria-label="Raymarched fabric form">
+      <div class="pane-label"><h2>On form</h2><span id="form-label">Raymarched spiral folds</span></div>
+      <div class="image-frame"><canvas id="render" aria-label="Raymarched fabric on spiral folds"></canvas></div>
+      <p class="caption">The form, light, and camera stay fixed when you change fabrics.</p>
+    </section>
+    <section aria-label="Fabric swatch">
+      <div class="pane-label"><h2>Face-on swatch</h2><span>Same material, closer view</span></div>
+      <div class="image-frame"><canvas id="swatch" aria-label="Close view of the selected fabric structure"></canvas></div>
+      <p class="caption" id="construction"></p>
+    </section>
+    <section aria-label="Photographic reference">
+      <div class="pane-label"><h2>Source sample</h2><span>Photograph or flat scan</span></div>
+      <label>Choose a local image<input id="reference-file" type="file" accept="image/*"></label>
+      <div id="reference-preview" class="image-frame" hidden><img id="reference" class="reference-image" alt="Fabric reference image"></div>
+      <p class="caption">The image stays in this browser.</p>
+    </section>
+  </div>
+  <div class="notes"><h2>What the study models</h2><p id="material-note"></p></div>
+  <section id="analysis" class="analysis" aria-label="Image comparison diagnostics" hidden>
+    <h2>Compare image structure</h2>
+    <div class="analysis-controls">
+      <label>Measure<select id="analysis-mode"><option value="creases">Local crevasses</option><option value="fft">Global FFT</option><option value="saturation">Saturation distribution</option><option value="intensity">Intensity distribution</option></select></label>
+      <label>Crop<select id="analysis-crop"><option value="center">Center 60%</option><option value="whole">Whole image</option></select></label>
+      <label>Crevasse radius <span id="analysis-radius-value">6 px</span><input id="analysis-radius" type="range" min="2" max="16" value="6"></label>
+    </div>
+    <div class="analysis-grid"><div><h3>Render</h3><canvas id="analysis-render" width="320" height="160"></canvas></div><div><h3>Reference</h3><canvas id="analysis-reference" width="320" height="160"></canvas></div></div>
+    <p id="analysis-summary">Waiting for images…</p>
+    <p>Image-space diagnostics use the same crop and axes. Local crevasses measure dark pixels against their neighborhood; FFT shows relative spatial frequency. Camera, folds, and lighting still affect the comparison.</p>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+<script>
+/* Reusable image-space diagnostics for material shader studies. */
+window.MaterialAnalysis = (() => {
+  const size = 128;
+  const fftSize = 64;
+  const bins = 32;
+  const clamp01 = value => Math.max(0, Math.min(1, value));
+  function pixels(source, crop) {
+    const width = source.naturalWidth || source.width;
+    const height = source.naturalHeight || source.height;
+    if (!width || !height) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const fraction = crop === 'center' ? 0.6 : 1;
+    const edge = Math.min(width, height) * fraction;
+    context.drawImage(source, (width - edge) / 2, (height - edge) / 2, edge, edge, 0, 0, size, size);
+    return context.getImageData(0, 0, size, size).data;
+  }
+  function channels(data) {
+    const light = new Float32Array(size * size);
+    const saturation = new Float32Array(size * size);
+    for (let i = 0; i < light.length; i++) {
+      const r = data[i * 4] / 255, g = data[i * 4 + 1] / 255, b = data[i * 4 + 2] / 255;
+      const high = Math.max(r, g, b), low = Math.min(r, g, b);
+      light[i] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      saturation[i] = high > 0 ? (high - low) / high : 0;
+    }
+    return { light, saturation };
+  }
+  function crevasses(light, radius) {
+    const stride = size + 1;
+    const sum = new Float64Array(stride * stride);
+    for (let y = 1; y <= size; y++) for (let x = 1; x <= size; x++) {
+      const k = y * stride + x;
+      sum[k] = light[(y - 1) * size + x - 1] + sum[k - 1] + sum[k - stride] - sum[k - stride - 1];
+    }
+    const result = new Float32Array(size * size);
+    let energy = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const x0 = Math.max(0, x - radius), x1 = Math.min(size - 1, x + radius);
+      const y0 = Math.max(0, y - radius), y1 = Math.min(size - 1, y + radius);
+      const average = (sum[(y1 + 1) * stride + x1 + 1] - sum[y0 * stride + x1 + 1] - sum[(y1 + 1) * stride + x0] + sum[y0 * stride + x0]) / ((x1 - x0 + 1) * (y1 - y0 + 1));
+      const deficit = Math.max(0, average - light[y * size + x]);
+      result[y * size + x] = deficit;
+      energy += deficit;
+    }
+    return { values: result, mean: energy / result.length };
+  }
+  function fft(real, imaginary) {
+    const n = real.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { [real[i], real[j]] = [real[j], real[i]]; [imaginary[i], imaginary[j]] = [imaginary[j], imaginary[i]]; }
+    }
+    for (let length = 2; length <= n; length <<= 1) {
+      const angle = -2 * Math.PI / length;
+      for (let start = 0; start < n; start += length) for (let j = 0; j < length / 2; j++) {
+        const cosine = Math.cos(angle * j), sine = Math.sin(angle * j);
+        const a = start + j, b = a + length / 2;
+        const tr = real[b] * cosine - imaginary[b] * sine;
+        const ti = real[b] * sine + imaginary[b] * cosine;
+        real[b] = real[a] - tr; imaginary[b] = imaginary[a] - ti;
+        real[a] += tr; imaginary[a] += ti;
+      }
+    }
+  }
+  function spectrum(light) {
+    const real = new Float64Array(fftSize * fftSize), imaginary = new Float64Array(real.length);
+    let mean = 0;
+    for (const value of light) mean += value;
+    mean /= light.length;
+    for (let y = 0; y < fftSize; y++) for (let x = 0; x < fftSize; x++) {
+      const window = Math.sin(Math.PI * (x + 0.5) / fftSize) * Math.sin(Math.PI * (y + 0.5) / fftSize);
+      const k = (y * 2) * size + x * 2;
+      const average = 0.25 * (light[k] + light[k + 1] + light[k + size] + light[k + size + 1]);
+      real[y * fftSize + x] = (average - mean) * window;
+    }
+    for (let y = 0; y < fftSize; y++) {
+      const rowR = real.slice(y * fftSize, (y + 1) * fftSize), rowI = new Float64Array(fftSize);
+      fft(rowR, rowI); real.set(rowR, y * fftSize); imaginary.set(rowI, y * fftSize);
+    }
+    for (let x = 0; x < fftSize; x++) {
+      const columnR = new Float64Array(fftSize), columnI = new Float64Array(fftSize);
+      for (let y = 0; y < fftSize; y++) { columnR[y] = real[y * fftSize + x]; columnI[y] = imaginary[y * fftSize + x]; }
+      fft(columnR, columnI);
+      for (let y = 0; y < fftSize; y++) { real[y * fftSize + x] = columnR[y]; imaginary[y * fftSize + x] = columnI[y]; }
+    }
+    const values = new Float64Array(bins), counts = new Uint32Array(bins);
+    for (let y = 0; y < fftSize; y++) for (let x = 0; x < fftSize; x++) {
+      const dx = Math.min(x, fftSize - x), dy = Math.min(y, fftSize - y);
+      const distance = Math.hypot(dx, dy);
+      const band = Math.floor(distance / Math.SQRT2);
+      if (band > 0 && band < bins) { const k = y * fftSize + x; values[band] += real[k] ** 2 + imaginary[k] ** 2; counts[band]++; }
+    }
+    for (let i = 1; i < bins; i++) values[i] = Math.log1p(values[i] / Math.max(1, counts[i]));
+    return values;
+  }
+  function histogram(values) {
+    const result = new Float64Array(bins);
+    for (const value of values) result[Math.min(bins - 1, Math.floor(clamp01(value) * bins))]++;
+    for (let i = 0; i < bins; i++) result[i] /= values.length;
+    return result;
+  }
+  function chart(canvas, values, maximum, label) {
+    const context = canvas.getContext('2d'), width = canvas.width, height = canvas.height;
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = '#eeeae3'; context.fillRect(0, 0, width, height);
+    context.strokeStyle = '#beb8ae'; context.beginPath(); context.moveTo(28, 8); context.lineTo(28, height - 24); context.lineTo(width - 8, height - 24); context.stroke();
+    context.fillStyle = '#4c6375';
+    for (let i = 0; i < values.length; i++) {
+      const barWidth = (width - 40) / values.length;
+      const barHeight = (height - 36) * values[i] / Math.max(maximum, 0.00001);
+      context.fillRect(29 + i * barWidth, height - 25 - barHeight, Math.max(1, barWidth - 1), barHeight);
+    }
+    context.fillStyle = '#554f47'; context.font = '11px system-ui'; context.fillText(label, 32, height - 6);
+  }
+  function heatmap(canvas, values) {
+    const scratch = document.createElement('canvas'); scratch.width = scratch.height = size;
+    const context = scratch.getContext('2d'); const frame = context.createImageData(size, size);
+    for (let i = 0; i < values.length; i++) {
+      const v = clamp01(values[i] * 5);
+      frame.data[i * 4] = 246 - 189 * v;
+      frame.data[i * 4 + 1] = 241 - 170 * v;
+      frame.data[i * 4 + 2] = 231 - 136 * v;
+      frame.data[i * 4 + 3] = 255;
+    }
+    context.putImageData(frame, 0, 0);
+    const target = canvas.getContext('2d'); target.imageSmoothingEnabled = true;
+    target.clearRect(0, 0, canvas.width, canvas.height);
+    target.drawImage(scratch, 0, 0, canvas.width, canvas.height);
+  }
+  function create({ render, reference }) {
+    const mode = document.getElementById('analysis-mode');
+    const crop = document.getElementById('analysis-crop');
+    const radius = document.getElementById('analysis-radius');
+    const radiusValue = document.getElementById('analysis-radius-value');
+    const output = [document.getElementById('analysis-render'), document.getElementById('analysis-reference')];
+    const summary = document.getElementById('analysis-summary');
+    const requestedMode = new URLSearchParams(location.search).get('analysis');
+    if (['creases', 'fft', 'saturation', 'intensity'].includes(requestedMode)) mode.value = requestedMode;
+    let pending = null;
+    function update() {
+      if (!reference.complete || !reference.naturalWidth || !render.width) return;
+      try {
+        const pair = [channels(pixels(render, crop.value)), channels(pixels(reference, crop.value))];
+        if (mode.value === 'creases') {
+          const maps = pair.map(item => crevasses(item.light, Number(radius.value)));
+          maps.forEach((item, index) => heatmap(output[index], item.values));
+          summary.textContent = 'Mean local dark deficit — render ' + maps[0].mean.toFixed(3) + ' · reference ' + maps[1].mean.toFixed(3) + '. Higher values indicate stronger small dark crevasses.';
+        } else {
+          const values = pair.map(item => mode.value === 'fft' ? spectrum(item.light) : histogram(item[mode.value === 'saturation' ? 'saturation' : 'light']));
+          const maximum = Math.max(...values[0], ...values[1]);
+          values.forEach((item, index) => chart(output[index], item, maximum, mode.value === 'fft' ? 'low → high spatial frequency' : 'dark / low → bright / high'));
+          summary.textContent = mode.value === 'fft' ? '2D FFT radial power, log scale; both plots share one vertical axis.' : 'Pixel distribution; both plots share one vertical axis.';
+        }
+      } catch (error) { summary.textContent = 'Comparison unavailable: ' + error.message; }
+    }
+    function queue() { clearTimeout(pending); pending = setTimeout(update, 220); }
+    for (const element of [mode, crop, radius]) element.addEventListener('input', () => { radiusValue.textContent = radius.value + ' px'; queue(); });
+    reference.addEventListener('load', queue);
+    return { update, queue };
+  }
+  return { create };
+})();
+
+(() => {
+  const presets = [
+    {scale:92, relief:72, fiber:70, sheen:38, spread:72, alignment:58, construction:'Mathematical single-jersey loops.', note:'Offset courses and curved yarn loops create the knit relief. The weave, color, and shading are computed in the shader.'},
+    {scale:78, relief:65, fiber:120, sheen:78, spread:88, alignment:18, construction:'Procedural fleece pile over a soft knit ground.', note:'Layered noise and short fibers obscure the ground structure; a broad sheen softens the face.'},
+    {scale:60, relief:55, fiber:75, sheen:30, spread:78, alignment:34, construction:'Procedural waffle piqué with recessed square cells.', note:'This models woven waffle piqué, distinct from polo-shirt tuck-knit piqué.'},
+    {scale:114, relief:70, fiber:50, sheen:52, spread:77, alignment:65, construction:'Procedural melange knit with separately colored light yarns.', note:'Recolor controls the dyed yarn while the light yarns keep their own neutral color. Strand length changes the short light-yarn runs.'},
+    {scale:83, relief:55, fiber:65, sheen:105, spread:50, alignment:70, construction:'Procedural fine weave with air-textured yarn.', note:'This is a proxy for the irregular surface of air-textured synthetic yarn.'},
+    {scale:45, relief:45, fiber:75, sheen:62, spread:62, alignment:65, construction:'Procedural tight plain weave with alternating crossings.', note:'Fine warp and weft crossings carry the relief. This remains a construction proxy until a target micro-plain swatch is specified.'},
+    {scale:122, relief:52, fiber:120, sheen:82, spread:90, alignment:32, construction:'Soft single-jersey courses beneath a short brushed nap.', note:'The model combines subtle knit loops and short directional surface fibers.'},
+    {scale:95, relief:42, fiber:150, sheen:92, spread:94, alignment:18, construction:'Raised fleece pile over an obscured knit ground.', note:'A dense, softly varying pile hides most of the knit structure.'},
+    {scale:40, relief:18, fiber:35, sheen:125, spread:38, alignment:72, construction:'Procedural compact stretch-weave proxy.', note:'Elastane is an elastic fiber, not a weave. This models a smooth compact surface, without simulating stretch or recovery.'}
+  ];
+  const controls = Object.fromEntries(['fabric','form','fold','color','source-color','scale','relief','normal','fiber','sheen','spread','alignment','view','strand'].map(id => [id, document.getElementById(id)]));
+  const canvases = [document.getElementById('render'), document.getElementById('swatch')];
+  const status = document.getElementById('status');
+  const reference=document.getElementById('reference');
+  const analysis=window.MaterialAnalysis.create({render:canvases[0],reference});
+  const vertexSource = `attribute vec2 a_position; void main(){gl_Position=vec4(a_position,0.0,1.0);}`;
+  const fragmentSource = `
+    precision highp float;
+    uniform vec2 u_resolution;
+    uniform vec3 u_tint;
+    uniform float u_orbit, u_tile, u_relief, u_normal, u_fiber, u_fold, u_strand, u_sheen, u_spread, u_alignment;
+    uniform int u_fabric, u_view, u_swatch, u_recolor, u_form;
+    float boxDistance(vec3 p){vec3 q=abs(p)-vec3(0.72);return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0)-0.025;}
+    float foldOffset(vec3 p){
+      float loose=0.24+0.76*(1.0-smoothstep(-0.62,0.74,p.y));
+      float x=p.x+0.13*p.y;
+      float broad=0.105*sin(x*7.0+0.45)+0.065*sin(x*13.0-0.35);
+      float creases=0.13*exp(-pow((x+0.28)*8.0,2.0))+0.105*exp(-pow((x-0.30)*10.0,2.0));
+      return u_fold*(broad-creases)*loose;
+    }
+    float clothDistance(vec3 p){vec3 q=vec3(p.x,p.y,p.z-foldOffset(p));vec3 d=abs(q)-vec3(0.76,0.70,0.018);return (length(max(d,0.0))+min(max(d.x,max(d.y,d.z)),0.0)-0.012)/1.8;}
+    float spiralOffset(vec2 uv){
+      float radius=length(uv);
+      float angle=atan(uv.y,uv.x);
+      float spiral=3.0*angle+13.5*radius;
+      float envelope=smoothstep(0.02,0.20,radius)*(1.0-smoothstep(0.72,0.95,radius));
+      float folds=0.19*sin(spiral)+0.055*sin(spiral*2.0+0.7);
+      float trough=0.22*exp(-pow(sin(spiral*0.5)/0.18,2.0));
+      return u_fold*envelope*(folds-trough)-0.13*exp(-radius*radius*22.0);
+    }
+    float spiralDistance(vec3 p){vec3 q=vec3(p.xy,p.z-spiralOffset(p.xy));vec3 d=abs(q)-vec3(0.77,0.72,0.018);return (length(max(d,0.0))+min(max(d.x,max(d.y,d.z)),0.0)-0.018)/8.0;}
+    float formDistance(vec3 p){if(u_swatch==1||u_form==0)return boxDistance(p);if(u_form==1)return clothDistance(p);return spiralDistance(p);}
+    vec2 faceUV(vec3 p){vec3 a=abs(p);if(a.x>a.y&&a.x>a.z)return vec2(p.z*sign(p.x),p.y);if(a.y>a.z)return vec2(p.x,p.z*sign(p.y));return vec2(p.x*sign(p.z),p.y);}
+    float fabricFrequency(){
+      float frequency=u_swatch==1?104.0:86.0;
+      if(u_fabric==3)frequency=u_swatch==1?65.0:55.0;
+      if(u_fabric==1)frequency=u_swatch==1?32.0:28.0;
+      if(u_fabric==7)frequency=u_swatch==1?50.0:43.0;
+      return frequency;
+    }
+    float fabricDepth(){
+      if(u_fabric==0)return 0.0035;
+      if(u_fabric==1)return 0.0045;
+      if(u_fabric==2)return 0.0025;
+      if(u_fabric==3||u_fabric==6)return 0.003;
+      if(u_fabric==5)return 0.002;
+      if(u_fabric==7)return 0.005;
+      if(u_fabric==8)return 0.0025;
+      return 0.004;
+    }
+    vec2 mapUV(vec3 p){vec2 uv=u_form!=0&&u_swatch==0?p.xy:faceUV(p);return uv*u_tile*fabricFrequency();}
+    float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);}
+    float strand(float distance,float width){return exp(-pow(distance/width,2.0));}
+    float knitLoop(vec2 uv){
+      float row=floor(uv.y),x=fract(uv.x+mod(row,2.0)*0.5)-0.5,y=fract(uv.y);
+      float width=0.085+0.025*hash21(vec2(row,floor(uv.x)));
+      float left=strand(x+0.17+0.14*sin(y*3.14159),width);
+      float right=strand(x-0.17-0.14*sin(y*3.14159),width);
+      float head=strand(y-0.76+0.14*cos(x*5.0),width*1.3)*strand(x,0.36);
+      return clamp(max(max(left,right),head),0.0,1.0);
+    }
+    float fabricHeight(vec2 uv){
+      vec2 wander=vec2(noise2(vec2(uv.y*0.18,uv.x*0.05)),noise2(vec2(uv.x*0.18,uv.y*0.05)+11.0));
+      vec2 q=uv+0.11*(wander-0.5),f=fract(q);
+      float n=noise2(uv*1.6),mid=noise2(vec2(uv.x*0.48,uv.y*1.35)),fine=noise2(uv*4.2);
+      float h;
+      if(u_fabric==0)h=0.34+0.38*knitLoop(q)+0.08*n;
+      else if(u_fabric==3)h=0.40+0.12*mid+0.05*fine;
+      else if(u_fabric==1)h=0.35+0.23*noise2(uv*2.2)+0.14*noise2(uv*6.3)+0.08*noise2(uv*10.0);
+      else if(u_fabric==2){float ribs=max(strand(f.x-0.5,0.13),strand(f.y-0.5,0.13));h=0.17+0.72*ribs+0.08*n;}
+      else if(u_fabric==4){float warp=strand(f.x-0.5+0.06*(n-0.5),0.24);float weft=strand(f.y-0.5,0.28);h=0.30+0.34*max(warp,weft)+0.16*n;}
+      else if(u_fabric==5){float warp=strand(f.x-0.5,0.23),weft=strand(f.y-0.5,0.23);float cross=mod(floor(q.x)+floor(q.y),2.0);h=0.19+0.59*mix(warp,weft,cross)+0.11*n;}
+      else if(u_fabric==6)h=0.42+0.12*knitLoop(q)+0.10*noise2(vec2(uv.x*0.5,uv.y*4.2))+0.06*fine;
+      else if(u_fabric==7)h=0.38+0.10*strand(fract(q.y*1.2)-0.5,0.27)+0.17*noise2(vec2(uv.x*0.6,uv.y*3.7))+0.12*noise2(uv*5.3);
+      else {float cross=mod(floor(q.x)+floor(q.y),2.0);h=0.42+0.26*mix(strand(f.x-0.5,0.30),strand(f.y-0.5,0.30),cross)+0.05*n;}
+      return h+u_fiber*(0.07*(mid-0.5)+0.05*(fine-0.5));
+    }
+    float heatherFiberLayer(vec2 uv,vec2 shift){
+      vec2 p=uv*vec2(0.72/max(u_strand,0.25),1.45)+shift;
+      vec2 cell=floor(p),local=fract(p);
+      float jitter=0.48*(hash21(cell+vec2(2.7,8.1))-0.5);
+      float lengthMask=smoothstep(0.0,0.24,local.x)*(1.0-smoothstep(0.72,1.0,local.x));
+      float width=0.15+0.09*hash21(cell+vec2(13.0,4.3));
+      float opacity=smoothstep(0.16,0.90,hash21(cell+vec2(19.1,11.6)));
+      return strand(local.y-0.5-jitter,width)*lengthMask*opacity;
+    }
+    float heatherLightYarn(vec2 uv){
+      return clamp(2.1*heatherFiberLayer(uv,vec2(0.0))+1.7*heatherFiberLayer(uv,vec2(0.53,0.37)),0.0,1.0);
+    }
+    float filteredHeatherYarn(vec2 uv){
+      #ifdef USE_DERIVATIVES
+      vec2 dx=dFdx(uv)*0.38,dy=dFdy(uv)*0.38;
+      float footprint=max(length(dFdx(uv)),length(dFdy(uv)));
+      float average=0.25*(heatherLightYarn(uv-dx-dy)+heatherLightYarn(uv+dx-dy)+heatherLightYarn(uv-dx+dy)+heatherLightYarn(uv+dx+dy));
+      return mix(heatherLightYarn(uv),mix(average,0.22,0.45*smoothstep(0.50,1.0,footprint)),smoothstep(0.12,0.38,footprint));
+      #else
+      return 0.25*(heatherLightYarn(uv+vec2(-0.15,-0.15))+heatherLightYarn(uv+vec2(0.15,-0.15))+heatherLightYarn(uv+vec2(-0.15,0.15))+heatherLightYarn(uv+vec2(0.15,0.15)));
+      #endif
+    }
+    float filteredFabricHeight(vec2 uv){
+      float raw=fabricHeight(uv);
+      #ifdef USE_DERIVATIVES
+      vec2 dx=dFdx(uv)*0.33,dy=dFdy(uv)*0.33;
+      float footprint=max(length(dFdx(uv)),length(dFdy(uv)));
+      float average=0.25*(fabricHeight(uv-dx-dy)+fabricHeight(uv+dx-dy)+fabricHeight(uv-dx+dy)+fabricHeight(uv+dx+dy));
+      return mix(raw,mix(average,0.5,smoothstep(0.8,1.8,footprint)),smoothstep(0.18,0.55,footprint));
+      #else
+      return raw;
+      #endif
+    }
+    float fabricDistance(vec3 p){
+      float base=formDistance(p);
+      if(base>0.055)return base-0.024;
+      float height=fabricHeight(mapUV(p));
+      float visibleRelief=1.0-smoothstep(2.5,5.0,u_tile);
+      return base-(height-0.5)*fabricDepth()*u_relief*visibleRelief*0.22;
+    }
+    vec2 sceneDistance(vec3 p){float fabric=fabricDistance(p),floorD=p.y+0.80;return fabric<floorD?vec2(fabric,1.0):vec2(floorD,2.0);}
+    vec3 baseNormal(vec3 p){float e=0.0015;return normalize(vec3(formDistance(p+vec3(e,0,0))-formDistance(p-vec3(e,0,0)),formDistance(p+vec3(0,e,0))-formDistance(p-vec3(0,e,0)),formDistance(p+vec3(0,0,e))-formDistance(p-vec3(0,0,e))));}
+    vec3 fabricNormal(vec3 p,vec3 base){
+      vec3 a=abs(p),tangent,bitangent;
+      if(u_form==1&&u_swatch==0){float e=0.002;tangent=normalize(vec3(1.0,0.0,(foldOffset(p+vec3(e,0,0))-foldOffset(p-vec3(e,0,0)))/(2.0*e)));bitangent=normalize(cross(base,tangent));}
+      else if(u_form==2&&u_swatch==0){float e=0.002;tangent=normalize(vec3(1.0,0.0,(spiralOffset(p.xy+vec2(e,0.0))-spiralOffset(p.xy-vec2(e,0.0)))/(2.0*e)));bitangent=normalize(cross(base,tangent));}
+      else if(a.x>a.y&&a.x>a.z){tangent=vec3(0,0,sign(p.x));bitangent=vec3(0,1,0);}
+      else if(a.y>a.z){tangent=vec3(1,0,0);bitangent=vec3(0,0,sign(p.y));}
+      else {tangent=vec3(sign(p.z),0,0);bitangent=vec3(0,1,0);}
+      vec2 uv=mapUV(p);float e=0.055;
+      #ifdef USE_DERIVATIVES
+      e=max(e,0.35*max(length(dFdx(uv)),length(dFdy(uv))));
+      #endif
+      float dhdu=(fabricHeight(uv+vec2(e,0.0))-fabricHeight(uv-vec2(e,0.0)))/(2.0*e);
+      float dhdv=(fabricHeight(uv+vec2(0.0,e))-fabricHeight(uv-vec2(0.0,e)))/(2.0*e);
+      float pileSlope=0.65;
+      if(u_fabric==0)pileSlope=0.52;
+      if(u_fabric==1)pileSlope=1.10;
+      if(u_fabric==2)pileSlope=0.21;
+      if(u_fabric==3)pileSlope=0.70;
+      if(u_fabric==5)pileSlope=0.24;
+      if(u_fabric==6)pileSlope=0.80;
+      if(u_fabric==7)pileSlope=1.35;
+      if(u_fabric==8)pileSlope=0.55;
+      float slope=fabricDepth()*fabricFrequency()*u_tile*u_relief*u_normal*pileSlope;
+      #ifdef USE_DERIVATIVES
+      float footprint=max(length(dFdx(uv)),length(dFdy(uv)));
+      if(u_fabric==2||u_fabric==5||u_fabric==8)slope*=1.0-smoothstep(0.40,1.35,footprint);
+      #endif
+      return normalize(base-tangent*dhdu*slope-bitangent*dhdv*slope);
+    }
+    float shadow(vec3 p,vec3 l){float shade=1.0,t=0.025;for(int i=0;i<36;i++){vec3 q=p+l*t;float d=min(formDistance(q),q.y+0.80);shade=min(shade,9.0*d/t);t+=clamp(d,0.012,0.25);if(d<0.0008||t>5.0)break;}return clamp(shade,0.0,1.0);}
+    vec3 fabricColor(vec3 p){
+      vec2 uv=mapUV(p);
+      vec3 dyed=u_recolor==1?u_tint:vec3(0.65,0.68,0.64);
+      if(u_recolor==0){
+      if(u_fabric==0)dyed=vec3(0.98,0.88,0.78);
+      if(u_fabric==1)dyed=vec3(0.74,0.57,0.40);
+      if(u_fabric==2)dyed=vec3(0.94,0.45,0.0);
+      if(u_fabric==3)dyed=vec3(0.14,0.32,0.73);
+      if(u_fabric==4)dyed=vec3(0.72,0.65,0.45);
+      if(u_fabric==5)dyed=vec3(0.61,0.74,0.15);
+      if(u_fabric==6)dyed=vec3(0.75,0.69,0.66);
+      if(u_fabric==7)dyed=vec3(0.59,0.63,0.66);
+      if(u_fabric==8)dyed=vec3(0.98,0.55,0.06);
+      }
+      float yarn=u_fabric==2||u_fabric==5||u_fabric==8?filteredFabricHeight(uv):fabricHeight(uv);
+      float mid=noise2(vec2(uv.x*0.43,uv.y*1.7));
+      float fine=noise2(vec2(uv.x*2.8,uv.y*4.9));
+      float filament=noise2(vec2(uv.x*6.4,uv.y*2.1));
+      float grain=0.86+0.13*yarn+u_fiber*(0.19*(mid-0.5)+0.17*(fine-0.5)+0.11*(filament-0.5));
+      vec3 base=dyed*grain;
+      if(u_fabric==0)return dyed*(0.96+0.02*(yarn-0.5));
+      if(u_fabric==1)return dyed*(0.94+0.035*(yarn-0.5));
+      if(u_fabric==2)return dyed*(0.95+0.05*yarn);
+      if(u_fabric==4)return dyed*(0.97+0.02*(yarn-0.5));
+      if(u_fabric==5)return dyed*(0.97+0.025*yarn);
+      if(u_fabric==6)return dyed*(0.93+0.05*knitLoop(uv)+0.018*(fine-0.5));
+      if(u_fabric==7)return dyed*(0.95+0.025*(yarn-0.5));
+      if(u_fabric==8)return dyed*(0.97+0.025*yarn);
+      if(u_fabric==3)base=mix(base,vec3(0.95,0.94,0.91)*(0.81+0.20*fine+0.12*filament),filteredHeatherYarn(uv)*0.83);
+      return base;
+    }
+    vec3 shadeFabric(vec3 p,vec3 baseN,vec3 ray,vec3 light){
+      vec2 uv=mapUV(p);
+      if(u_view==1)return vec3(fabricHeight(uv));
+      vec3 normal=fabricNormal(p,baseN);
+      if(u_view==2)return normal*0.5+0.5;
+      vec3 base=fabricColor(p);
+      if(u_view==3)return base;
+      float visibility=shadow(p+baseN*0.012,light);
+      float key=max(dot(normal,light),0.0)*visibility;
+      vec3 fillDirection=normalize(vec3(0.8,0.25,-0.5));
+      float fill=max(dot(normal,fillDirection),0.0);
+      float sky=0.20+0.13*max(baseN.y,0.0);
+      float height=fabricHeight(uv);
+      float nearHeight=0.25*(fabricHeight(uv+vec2(0.10,0.0))+fabricHeight(uv-vec2(0.10,0.0))+fabricHeight(uv+vec2(0.0,0.10))+fabricHeight(uv-vec2(0.0,0.10)));
+      float cavity=clamp((nearHeight-height)*5.0,0.0,1.0);
+      float cavityStrength=u_fabric==1?0.22:(u_fabric==6?0.08:(u_fabric==7?0.15:(u_fabric==0?0.16:(u_fabric==3?0.20:(u_fabric==2||u_fabric==5||u_fabric==8?0.07:0.23)))));
+      vec3 color=base*(vec3(sky)+vec3(1.0,0.91,0.80)*0.88*key+vec3(0.58,0.68,0.82)*0.27*fill);
+      color*=1.0-cavity*cavityStrength*u_relief;
+      if(u_fabric==1)color*=0.87+0.25*noise2(uv*6.3);
+      if(u_swatch==0&&u_form==2){
+        float localCrevasse=1.0-smoothstep(-0.30,-0.055,spiralOffset(p.xy));
+        color*=1.0-0.50*localCrevasse*min(u_fold,1.8);
+      }
+      if(u_swatch==0&&u_form==1){
+        float localCrevasse=1.0-smoothstep(-0.13,-0.025,foldOffset(p));
+        color*=1.0-0.26*localCrevasse*min(u_fold,2.0);
+      }
+      float grazing=pow(1.0-max(dot(normal,-ray),0.0),2.0);
+      float pile=u_fabric==1||u_fabric==7?0.12:(u_fabric==6?0.10:(u_fabric==0||u_fabric==3?0.04:(u_fabric==2?0.001:0.018)));
+      float fiberScatter=u_fabric==1||u_fabric==6||u_fabric==7?0.88+0.12*noise2(vec2(uv.x*3.1,uv.y*7.4)):0.52+0.68*noise2(vec2(uv.x*3.1,uv.y*7.4));
+      color+=mix(base,vec3(1.0),0.32)*pile*u_fiber*fiberScatter*(0.15+0.85*grazing)*(0.18+0.82*key);
+      vec3 halfVector=normalize(light-ray);
+      float nDotH=max(dot(normal,halfVector),0.0);
+      float nDotL=max(dot(normal,light),0.0);
+      vec3 fiberAxis=abs(normal.x)>0.92?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0);
+      fiberAxis=normalize(fiberAxis-normal*dot(fiberAxis,normal));
+      float across=dot(cross(normal,fiberAxis),halfVector);
+      float directionality=mix(1.0,exp(-5.0*across*across),u_alignment*0.82);
+      float sheenLobe=pow(nDotH,mix(7.0,0.8,u_spread));
+      float sheenVisibility=visibility*(0.22+0.78*nDotL);
+      vec3 sheenColor=mix(vec3(1.0),base,0.72);
+      vec3 sheenContribution=sheenColor*u_sheen*(0.08+0.30*grazing)*sheenLobe*directionality*sheenVisibility;
+      if(u_view==4)return sheenContribution*3.0;
+      color+=sheenContribution;
+      float gloss=u_fabric==8?0.12:(u_fabric==4?0.055:(u_fabric==2?0.003:0.018));
+      float width=u_fabric==8?32.0:(u_fabric==4?22.0:17.0);
+      color+=vec3(1.0,0.94,0.86)*gloss*pow(nDotH,width)*key;
+      return color;
+    }
+    void main(){
+      vec2 uv=(gl_FragCoord.xy-0.5*u_resolution)/u_resolution.y;
+      vec3 camera,ray;
+      if(u_swatch==1){camera=vec3(0.0,0.0,2.7);ray=normalize(vec3(uv*0.95,-2.4));}
+      else {float radius=u_form==0?3.0:(u_form==2?1.95:2.25);float orbitAngle=u_form==2?u_orbit*0.25:u_orbit;camera=vec3(radius*sin(orbitAngle),u_form==2?0.28:(u_form==1?1.18:2.0),radius*cos(orbitAngle));vec3 forward=normalize(vec3(0,-0.04,0)-camera);vec3 right=normalize(cross(forward,vec3(0,1,0)));vec3 up=cross(right,forward);float framing=u_form==2?1.48:2.0;ray=normalize(forward*(u_form==0?2.35:1.9)+right*uv.x*framing+up*uv.y*framing);}
+      vec3 background=mix(vec3(0.87,0.85,0.81),vec3(0.78,0.76,0.72),smoothstep(-0.5,0.8,uv.y));
+      vec3 color=background;float travel=0.0;vec2 hit=vec2(0.0);
+      for(int i=0;i<200;i++){
+        hit=sceneDistance(camera+ray*travel);
+        if(hit.x<0.0008||travel>14.0)break;
+        travel+=clamp(hit.x*0.55,0.001,0.34);
+      }
+      if(hit.x<0.0008&&travel<14.0){
+        vec3 p=camera+ray*travel,normal=hit.y<1.5?baseNormal(p):vec3(0.0,1.0,0.0),light=normalize(vec3(-0.55,0.85,0.88));
+        if(u_swatch==1)light=normalize(vec3(-0.45,0.55,0.8));
+        if(hit.y<1.5)color=shadeFabric(p,normal,ray,light);
+        else {float direct=max(dot(normal,light),0.0)*shadow(p+normal*0.012,light);color=vec3(0.71,0.69,0.65)*(0.34+0.66*direct);}
+        if(u_swatch==0)color=mix(color,background,1.0-exp(-0.006*travel*travel));
+      }
+      gl_FragColor=vec4(pow(max(color,vec3(0.0)),vec3(1.0/2.2)),1.0);
+    }
+  `;
+  function compile(gl,type,source){const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader));return shader;}
+  function makeRenderer(canvas,swatch){
+    const gl=canvas.getContext('webgl',{antialias:false,alpha:false,preserveDrawingBuffer:true});
+    if(!gl)throw new Error('WebGL is unavailable in this browser.');
+    const derivatives=gl.getExtension('OES_standard_derivatives');
+    const materialFragment=derivatives?'#extension GL_OES_standard_derivatives : enable\n#define USE_DERIVATIVES\n'+fragmentSource:fragmentSource;
+    const program=gl.createProgram();gl.attachShader(program,compile(gl,gl.VERTEX_SHADER,vertexSource));gl.attachShader(program,compile(gl,gl.FRAGMENT_SHADER,materialFragment));gl.linkProgram(program);
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));gl.useProgram(program);
+    const quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+    const position=gl.getAttribLocation(program,'a_position');gl.enableVertexAttribArray(position);gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0);
+    const uniform={};for(const name of ['resolution','tint','orbit','tile','relief','normal','fiber','fold','strand','sheen','spread','alignment','fabric','form','view','swatch','recolor'])uniform[name]=gl.getUniformLocation(program,'u_'+name);
+    return {
+      draw(){
+        const bounds=canvas.getBoundingClientRect();const dpr=Math.min(window.devicePixelRatio||1,1.5);
+        const width=Math.max(1,Math.round(bounds.width*dpr)),height=Math.max(1,Math.round(bounds.height*dpr));
+        if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+        gl.viewport(0,0,width,height);gl.useProgram(program);
+        const hex=controls.color.value;const rgb=[1,3,5].map(i=>Math.pow(parseInt(hex.slice(i,i+2),16)/255,2.2));
+        gl.uniform2f(uniform.resolution,width,height);gl.uniform3f(uniform.tint,...rgb);
+        gl.uniform1f(uniform.orbit,orbit);gl.uniform1f(uniform.tile,100/Number(controls.scale.value));
+        gl.uniform1f(uniform.relief,Number(controls.relief.value)/100);gl.uniform1f(uniform.normal,Number(controls.normal.value)/100);gl.uniform1f(uniform.fiber,Number(controls.fiber.value)/100);
+        gl.uniform1f(uniform.fold,Number(controls.fold.value)/100);
+        gl.uniform1f(uniform.strand,Number(controls.strand.value)/100);
+        gl.uniform1f(uniform.sheen,Number(controls.sheen.value)/100);
+        gl.uniform1f(uniform.spread,Number(controls.spread.value)/100);
+        gl.uniform1f(uniform.alignment,Number(controls.alignment.value)/100);
+        gl.uniform1i(uniform.fabric,Number(controls.fabric.value));gl.uniform1i(uniform.form,Number(controls.form.value));gl.uniform1i(uniform.view,Number(controls.view.value));gl.uniform1i(uniform.swatch,swatch?1:0);gl.uniform1i(uniform.recolor,controls['source-color'].checked?0:1);
+        gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      }
+    };
+  }
+  let orbit=0.6,pointerX=null,startingOrbit=orbit,renderers=[];
+  function draw(){try{renderers.forEach(renderer=>renderer.draw());analysis.queue();}catch(error){status.textContent='Render error: '+error.message;console.error(error);}}
+  function updateLabels(){
+    document.getElementById('fold-value').textContent=controls.fold.value+'%';
+    document.getElementById('form-label').textContent=controls.form.value==='2'?'Raymarched spiral folds':(controls.form.value==='1'?'Raymarched hanging drape':'Raymarched cube');
+    document.getElementById('render').setAttribute('aria-label',controls.form.value==='2'?'Raymarched fabric on spiral folds':(controls.form.value==='1'?'Raymarched fabric on a hanging drape':'Raymarched fabric on a cube'));
+    document.getElementById('scale-value').textContent=controls.scale.value+'%';
+    document.getElementById('relief-value').textContent=controls.relief.value+'%';
+    document.getElementById('normal-value').textContent=controls.normal.value+'%';
+    document.getElementById('fiber-value').textContent=controls.fiber.value+'%';
+    document.getElementById('sheen-value').textContent=controls.sheen.value+'%';
+    document.getElementById('spread-value').textContent=controls.spread.value+'%';
+    document.getElementById('alignment-value').textContent=controls.alignment.value+'%';
+    document.getElementById('strand-value').textContent=controls.strand.value+'%';
+    document.getElementById('strand-control').style.display=controls.fabric.value==='3'?'grid':'none';
+    const preset=presets[Number(controls.fabric.value)];
+    document.getElementById('construction').textContent=preset.construction;
+    document.getElementById('material-note').textContent=preset.note;
+  }
+
+  const referenceFile = document.getElementById('reference-file');
+  const referencePreview = document.getElementById('reference-preview');
+  const analysisSection = document.getElementById('analysis');
+  let referenceUrl;
+  referenceFile.addEventListener('change', () => {
+    if (referenceUrl) URL.revokeObjectURL(referenceUrl);
+    referencePreview.hidden = true;
+    analysisSection.hidden = true;
+    status.textContent = '';
+    const file = referenceFile.files[0];
+    referenceUrl = file ? URL.createObjectURL(file) : undefined;
+    if (referenceUrl) reference.src = referenceUrl;
+    else reference.removeAttribute('src');
+  });
+  reference.addEventListener('load', () => {
+    referencePreview.hidden = false;
+    analysisSection.hidden = false;
+    analysis.queue();
+  });
+  reference.addEventListener('error', () => {
+    status.textContent = 'Could not read the selected reference image.';
+  });
+
+  try{renderers=canvases.map((canvas,index)=>makeRenderer(canvas,index===1));}
+  catch(error){status.textContent='Shader error: '+error.message;console.error(error);return;}
+  controls.fabric.addEventListener('change',()=>{const preset=presets[Number(controls.fabric.value)];controls['source-color'].checked=true;controls.color.value='#ffffff';controls.scale.value=preset.scale;controls.relief.value=preset.relief;controls.fiber.value=preset.fiber;controls.sheen.value=preset.sheen;controls.spread.value=preset.spread;controls.alignment.value=preset.alignment;updateLabels();draw();});
+  controls.color.addEventListener('input',()=>{controls['source-color'].checked=false;draw();});
+  for(const name of ['form','fold','source-color','scale','relief','normal','fiber','sheen','spread','alignment','view','strand'])controls[name].addEventListener('input',()=>{updateLabels();draw();});
+  canvases[0].addEventListener('pointerdown',event=>{pointerX=event.clientX;startingOrbit=orbit;canvases[0].setPointerCapture(event.pointerId);});
+  canvases[0].addEventListener('pointermove',event=>{if(pointerX===null)return;orbit=startingOrbit+(event.clientX-pointerX)/canvases[0].clientWidth*3.0;draw();});
+  for(const event of ['pointerup','pointercancel'])canvases[0].addEventListener(event,()=>{pointerX=null;});
+  const requestedFabric=Number(new URLSearchParams(location.search).get('fabric'));
+  if(Number.isInteger(requestedFabric)&&requestedFabric>=0&&requestedFabric<presets.length&&location.search)controls.fabric.value=String(requestedFabric);
+  const initialPreset=presets[Number(controls.fabric.value)];
+  for(const name of ['scale','relief','fiber','sheen','spread','alignment'])controls[name].value=initialPreset[name];
+  const requestedColor=new URLSearchParams(location.search).get('color');
+  if(requestedColor&&/^#[0-9a-fA-F]{6}$/.test(requestedColor)){controls.color.value=requestedColor;controls['source-color'].checked=false;}
+  const query=new URLSearchParams(location.search);
+  if(query.has('normal')){const value=Number(query.get('normal'));if(Number.isFinite(value)&&value>=0&&value<=250)controls.normal.value=String(value);}
+  if(query.has('sheen')){const value=Number(query.get('sheen'));if(Number.isFinite(value)&&value>=0&&value<=200)controls.sheen.value=String(value);}
+  if(query.has('spread')){const value=Number(query.get('spread'));if(Number.isFinite(value)&&value>=0&&value<=100)controls.spread.value=String(value);}
+  if(query.has('alignment')){const value=Number(query.get('alignment'));if(Number.isFinite(value)&&value>=0&&value<=100)controls.alignment.value=String(value);}
+  if(query.has('view')){const value=Number(query.get('view'));if(Number.isInteger(value)&&value>=0&&value<=4)controls.view.value=String(value);}
+  const observer=new ResizeObserver(draw);canvases.forEach(canvas=>observer.observe(canvas));updateLabels();draw();
+})();
+</script>
+</body>
+</html>
