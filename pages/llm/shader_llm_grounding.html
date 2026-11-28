@@ -270,18 +270,6 @@
         </section>
       </aside>
     </div>
-    <section class="card section-gap" aria-labelledby="token-ids-title">
-      <h2 id="token-ids-title">From one-hot vectors to compact token IDs</h2>
-      <p class="note">A one-hot vector has one <code>1</code> and zeros everywhere else. The position of that <code>1</code> is enough to recover the entire vector.</p>
-      <ol class="note">
-        <li><strong>Find the row.</strong> Count from zero to find the position of the <code>1</code>.</li>
-        <li><strong>Form an ID.</strong> Add one to the row number. This reserves ID <code>0</code> for an all-zero vector, used for padding and unknown tokens.</li>
-        <li><strong>Store it in binary.</strong> The ID's base-2 digits are the compact representation. The vocabulary needs at least nine bits, so each ID occupies a 16-bit unsigned integer.</li>
-      </ol>
-      <p class="note"><strong>Four-feature example</strong> <code>[0, 0, 1, 0]</code> → row <code>2</code> → ID <code>3</code> → <code>00000000 00000011</code>.</p>
-      <p class="note"><strong>Example from this vocabulary</strong> <code id="token-id-example-text">cat</code> <span class="muted" id="token-id-example"></span></p>
-      <p class="note">The shader reads the integer and selects row <code>ID − 1</code> for each context position. For a linear layer, selecting the corresponding weight column gives the same result as multiplying by the full one-hot vector.</p>
-    </section>
     <canvas id="gpu" width="1" height="1" hidden></canvas>
   </main>
   <script id="corpus" type="text/plain">The dog barked loudly, and the cat darted under the couch.<stop>
@@ -2187,11 +2175,6 @@ The horse was loud. Q: What was loud? A: the horse.
       }
 
       try {
-        const exampleToken = get("token-id-example-text").textContent;
-        const exampleId = encodeContext(tokenize(exampleToken)).tokenIds.at(-1);
-        const bits = exampleId.toString(2).padStart(16, "0");
-        get("token-id-example").textContent = "→ row " + (exampleId - 1) + " → ID " + exampleId
-          + " → " + bits.slice(0, 8) + " " + bits.slice(8);
         start(createModel());
       } catch (problem) {
         reportError(problem);
