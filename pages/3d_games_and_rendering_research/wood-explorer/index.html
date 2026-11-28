@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wood in the cut · Procedural wood study</title>
+  <style>
+    :root{color-scheme:light;--paper:#f5f0e6;--panel:#fffaf0;--ink:#342820;--muted:#7b7064;--line:#d9cbbc;--rust:#9d5134;--gold:#c99a63}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 ui-sans-serif,system-ui,sans-serif}
+    .shell{max-width:1340px;margin:auto;padding:28px 30px 36px}.eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);font-weight:700}
+    h1{font:400 clamp(32px,4vw,57px)/1.05 Georgia,serif;letter-spacing:-.035em;margin:7px 0 9px}header p{color:var(--muted);max-width:710px;margin:0 0 24px;font-size:15px}
+    .layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(290px,.9fr);gap:18px;align-items:start}.stage,.controls,.note{border:1px solid var(--line);background:var(--panel);border-radius:16px;box-shadow:0 14px 36px rgba(81,49,30,.045)}
+    .stage{padding:13px;position:sticky;top:16px}.canvas-wrap{background:#d9c9b3;border-radius:10px;overflow:hidden;position:relative}canvas{width:100%;display:block;aspect-ratio:16/9;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+    .stage-top{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:5px 3px 13px;font-size:12px;color:var(--muted)}.live{display:flex;gap:7px;align-items:center}.dot{width:7px;height:7px;border-radius:50%;background:#758d65}.stage-bottom{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 4px 1px;color:var(--muted);font-size:12px}
+    .labels{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:10px 4px 2px}.label{text-align:center;color:var(--muted);font-size:12px}.label strong{display:block;color:var(--ink);font-size:13px}.label span{display:block}
+    .controls{padding:18px 20px 20px}.controls h2,.note h2{font:400 22px/1.2 Georgia,serif;margin:0 0 6px}.controls .hint{margin:0 0 16px;color:var(--muted);font-size:12px}.segment{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;background:#eee4d7;padding:4px;border-radius:9px;margin:8px 0 18px}.segment button{border:0;background:transparent;padding:8px 1px;border-radius:6px;font-size:10px;color:var(--muted);cursor:pointer}.segment button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #98725333;font-weight:700}.controls .group{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;margin-bottom:11px}
+    .control{margin:0 0 14px}.control-head{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:650}.value{color:var(--rust);font-variant-numeric:tabular-nums}.control small{display:block;font-size:11px;color:var(--muted);margin-top:2px}input[type=range]{width:100%;margin:5px 0 0;accent-color:var(--rust);cursor:pointer}.row{display:flex;gap:7px;flex-wrap:wrap}.button{border:1px solid var(--line);background:#f9f1e5;border-radius:8px;color:var(--ink);padding:8px 10px;font-size:12px;cursor:pointer}.button:hover{border-color:var(--rust)}.button.primary{background:var(--ink);border-color:var(--ink);color:#fffaf0}.button:focus-visible,.segment button:focus-visible,input:focus-visible{outline:2px solid var(--rust);outline-offset:2px}
+    .status{font-size:11px;color:var(--muted);margin-top:12px;min-height:18px}.status.error{color:#aa3930}.notes{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}.note{padding:16px 18px}.note h2{font-size:18px}.note p{margin:7px 0 0;color:var(--muted);font-size:12px}.note code{font-size:11px;color:var(--rust)}
+    .finish-study{margin-top:18px;border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:18px}.finish-study h2{font:400 23px Georgia,serif;margin:0}.finish-study p{color:var(--muted);font-size:12px;margin:5px 0 13px}.finish-head{display:flex;justify-content:space-between;gap:12px;align-items:center}.finish-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:13px}.finish-grid[hidden]{display:none}.finish-card{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper)}.finish-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.finish-card strong{display:block;font-size:13px;padding:8px 10px 0}.finish-card span{display:block;font-size:11px;color:var(--muted);padding:0 10px 10px}select{width:100%;padding:7px;margin-top:5px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink)}
+    @media(max-width:900px){.layout{grid-template-columns:1fr}.stage{position:static}.notes{grid-template-columns:1fr 1fr}}@media(max-width:600px){.shell{padding:19px 14px}.notes,.finish-grid{grid-template-columns:1fr}.stage-top,.stage-bottom,.finish-head{flex-wrap:wrap}.segment button{font-size:10px}}
+  </style>
+</head>
+<body>
+<div class="shell">
+  <header><h1>Wood in the cut</h1><p>Three tiny raymarched SDF blocks. Growth rings, directional fiber, pigment, vessel pores, and worked-surface roughness are separate fields, sampled only after the ray hit.</p></header>
+  <main class="layout">
+    <section class="stage" aria-label="Interactive wood render">
+      <div class="stage-top"><div class="live"><span class="dot"></span><span>Live GLSL · 3 signed-distance boxes</span></div><span>Drag the image to orbit</span></div>
+      <div class="canvas-wrap"><canvas id="render" width="900" height="506" aria-label="Raymarched wood blocks"></canvas></div>
+      <div class="labels"><div class="label"><strong>01 · pine</strong><span>open growth rings</span></div><div class="label"><strong>02 · oak</strong><span>pore-rich cut</span></div><div class="label"><strong>03 · walnut</strong><span>dark heartwood</span></div></div>
+      <div class="stage-bottom"><span>One 3D field per block; the visible face is a cut through it.</span><button class="button" id="save" type="button">Save PNG</button></div>
+    </section>
+    <aside class="controls" aria-label="Material controls">
+      <h2>Inspect the material</h2><p class="hint">The geometric SDF stays fixed while the wood coordinates and shading response change.</p>
+      <div class="eyebrow">View pass</div>
+      <div class="segment" role="group" aria-label="View pass">
+        <button type="button" data-mode="0" aria-pressed="true">Beauty</button><button type="button" data-mode="1" aria-pressed="false">Growth</button><button type="button" data-mode="2" aria-pressed="false">Normal</button><button type="button" data-mode="3" aria-pressed="false">Bump Δ</button><button type="button" data-mode="4" aria-pressed="false">Rough</button><button type="button" data-mode="5" aria-pressed="false">Fiber</button><button type="button" data-mode="6" aria-pressed="false">Pores</button>
+      </div>
+      <div class="control"><div class="control-head"><label for="stockcm">Block width in real wood</label></div><select id="stockcm"><option value="1">1 cm · close crop</option><option value="10" selected>10 cm · hand-sized</option><option value="100">100 cm · large stock</option></select><small>The blocks stay the same size on screen. Rings, fibers, pores, knots, and tool marks keep their physical scale.</small></div>
+      <div class="control"><div class="control-head"><label for="cut">Cut angle</label><span class="value" id="cut-value"></span></div><input id="cut" type="range" min="-1.25" max="1.25" step="0.01" value="0.15"><small>Rotates the log field inside each block.</small></div>
+      <div class="control"><div class="control-head"><label for="rings">Mean ring width</label><span class="value" id="rings-value"></span></div><input id="rings" type="range" min="1" max="15" step="0.1" value="6"><small>Millimeters per year. Small, stable width changes come from the growth field.</small></div>
+      <div class="control"><div class="control-head"><label for="ringcolor">Ring color</label><span class="value" id="ringcolor-value"></span></div><input id="ringcolor" type="range" min="0" max="1" step="0.01" value="0.28"><small>Mixes earlywood and latewood material color.</small></div>
+      <div class="control"><div class="control-head"><label for="ringrelief">Ring ridge</label><span class="value" id="ringrelief-value"></span></div><input id="ringrelief" type="range" min="0" max="1" step="0.01" value="0.18"><small>Latewood shading slope, independent of color.</small></div>
+      <div class="control"><div class="control-head"><label for="irregularity">Ring variation</label><span class="value" id="irregularity-value"></span></div><input id="irregularity" type="range" min="0" max="1" step="0.01" value="0.62"><small>Uneven widths and a wandering pith.</small></div>
+      <div class="eyebrow group">Fiber &amp; tool marks</div>
+      <div class="control"><div class="control-head"><label for="bump">Bump strength</label><span class="value" id="bump-value"></span></div><input id="bump" type="range" min="0" max="1.6" step="0.01" value="0.65"><small>Changes the shading normal, never the silhouette.</small></div>
+      <div class="control"><div class="control-head"><label for="grain">Fiber relief</label><span class="value" id="grain-value"></span></div><input id="grain" type="range" min="0" max="1" step="0.01" value="0.62"><small>Directional 3D slope added after the SDF hit.</small></div>
+      <div class="control"><div class="control-head"><label for="pigment">Fiber pigment</label><span class="value" id="pigment-value"></span></div><input id="pigment" type="range" min="0" max="1" step="0.01" value="0.78"><small>Fine and coarse color variation, independent of bump.</small></div>
+      <div class="control"><div class="control-head"><label for="aspect">Fiber directionality</label><span class="value" id="aspect-value"></span></div><input id="aspect" type="range" min="2" max="20" step="0.5" value="11"><small>Higher values stretch noise along the tree axis.</small></div>
+      <div class="control"><div class="control-head"><label for="falloff">Scale falloff</label><span class="value" id="falloff-value"></span></div><input id="falloff" type="range" min="0.35" max="1.55" step="0.01" value="0.85"><small>Controls octave amplitudes; a spectrum hypothesis.</small></div>
+      <div class="control"><div class="control-head"><label for="pores">Vessel pores</label><span class="value" id="pores-value"></span></div><input id="pores" type="range" min="0" max="1" step="0.01" value="0.58"><small>Sparse 3D axial openings, strongest in oak.</small></div>
+      <div class="control"><div class="control-head"><label for="sanding">Sanding grit</label><span class="value" id="sanding-value"></span></div><input id="sanding" type="range" min="0" max="1" step="0.01" value="0.48"><small>Coarse to fine: narrower, shallower scratches.</small></div>
+      <div class="control"><div class="control-head"><label for="sandangle">Sanding direction</label><span class="value" id="sandangle-value"></span></div><input id="sandangle" type="range" min="-90" max="90" step="1" value="0"><small>0° follows fibers; 90° crosses them.</small></div>
+      <div class="control"><div class="control-head"><label for="roughness">Base roughness</label><span class="value" id="roughness-value"></span></div><input id="roughness" type="range" min="0.08" max="0.95" step="0.01" value="0.53"><small>Highlight width before pores and scratches.</small></div>
+      <div class="eyebrow group">History &amp; damage</div>
+      <div class="control"><div class="control-head"><label for="knots">Branch knots</label><span class="value" id="knots-value"></span></div><input id="knots" type="range" min="0" max="1" step="0.01" value="0.75"><small>Branch cores pull nearby rings and fibers.</small></div>
+      <div class="control"><div class="control-head"><label for="checks">End checks</label><span class="value" id="checks-value"></span></div><input id="checks" type="range" min="0" max="1" step="0.01" value="0.56"><small>Radial drying checks on end grain.</small></div>
+      <div class="eyebrow group">Stain &amp; polyurethane</div>
+      <div class="control"><div class="control-head"><label for="tint">Stain color</label></div><select id="tint"><option value="1">Honey</option><option value="2">Warm cherry</option><option value="3">Dark walnut</option><option value="4">Smoked gray</option></select><small>A transparent color bias in the wood, not a painted surface.</small></div>
+      <div class="control"><div class="control-head"><label for="stain">Stain load</label><span class="value" id="stain-value"></span></div><input id="stain" type="range" min="0" max="1" step="0.01" value="0"><small>More color collects in porous and open-grain areas.</small></div>
+      <div class="control"><div class="control-head"><label for="finish">Poly build</label><span class="value" id="finish-value"></span></div><input id="finish" type="range" min="0" max="1" step="0.01" value="0.55"><small>Clear film: wets the substrate, softens tiny relief, adds a separate reflection.</small></div>
+      <div class="control"><div class="control-head"><label for="sheen">Poly sheen</label><span class="value" id="sheen-value"></span></div><input id="sheen" type="range" min="0" max="1" step="0.01" value="0.46"><small>Matte to gloss; only visible when the coat has build.</small></div>
+      <div class="control"><div class="control-head"><label for="amber">Poly amber cast</label><span class="value" id="amber-value"></span></div><input id="amber" type="range" min="0" max="1" step="0.01" value="0.25"><small>Optical warmth of the clear film, independent of stain.</small></div>
+      <div class="eyebrow group">View</div>
+      <div class="control"><div class="control-head"><label for="light">Light direction</label><span class="value" id="light-value"></span></div><input id="light" type="range" min="-3.14" max="3.14" step="0.01" value="-0.6"><small>Move it to reveal normal perturbation.</small></div>
+      <div class="control"><div class="control-head"><label for="camera">Camera distance</label><span class="value" id="camera-value"></span></div><input id="camera" type="range" min="3.3" max="6.2" step="0.1" value="5"><small>Move closer to inspect pores and pigment.</small></div>
+      <div class="row"><button class="button" type="button" data-preset="quiet">Quiet stock</button><button class="button" type="button" data-preset="figured">Figured</button><button class="button" type="button" data-preset="raw">Raw / rough</button><button class="button primary" type="button" data-preset="reset">Reset</button></div>
+      <div class="status" id="status">Loading WebGL shader…</div>
+    </aside>
+  </main>
+  <section class="finish-study" aria-label="Finish comparison"><div class="finish-head"><div><h2>What does the finish change?</h2><p>Snapshot the same blocks, camera, and light in four states. Stain colors the substrate; polyurethane changes the surface reflection and apparent depth.</p></div><button class="button primary" id="compare" type="button">Compare four finishes</button></div><div class="finish-grid" id="finish-grid" hidden></div><p id="finish-caption" hidden>Comparison uses the selected stain color. If either load or poly build is zero, the snapshot uses 70% for that effect so the difference stays visible. This is a stylized shader study, not a measured coating model. See the <a href="https://research.fs.usda.gov/treesearch/62269">USDA Wood Handbook finishing chapter</a> and <a href="https://www.cs.cornell.edu/~srm/publications/SG05-wood.html">Marschner et al. on finished wood appearance</a>.</p></section>
+  <section class="notes" aria-label="Reading notes"><div class="note"><h2>Ring blend</h2><p>Growth phase mixes earlywood and latewood material color. Ring color, ridge, and yearly variation are separate controls; there is no painted overlay blend.</p></div><div class="note"><h2>Grain has layers</h2><p>3D fiber noise follows the tree axis; seeded vessels add pits and grooves. Pigment and relief respond independently.</p></div><div class="note"><h2>What bump changes</h2><p>Fiber, vessel, and sanding slopes tilt the shading normal at the final hit. The spectrum controls are a visual hypothesis, not a measured species fit; cracks still leave the SDF box intact.</p></div><div class="note"><h2>Scale follows the stock</h2><p>Material coordinates are fixed to the piece in centimeters. Resizing reveals more or less of one field. At 100 cm, individual rings are subpixel; slower variation across groups of years and broad fiber figure remain visible.</p></div></section>
+</div>
+<script>
+const canvas = document.getElementById('render');
+const status = document.getElementById('status');
+let gl, uniforms, ready = false, orbit = -0.27, mode = 0, pending = false;
+const W = canvas.width, H = canvas.height;
+const controls = Object.fromEntries(['stockcm','cut','rings','ringcolor','ringrelief','irregularity','bump','grain','pigment','aspect','falloff','pores','sanding','sandangle','roughness','knots','checks','tint','stain','finish','sheen','amber','light','camera'].map(id => [id, document.getElementById(id)]));
+const values = Object.fromEntries(Object.keys(controls).map(id => [id, document.getElementById(id+'-value')]));
+const SHADER = `
+  highp vec2 screen = (gl_FragCoord.xy / u_resolution - 0.5) * 2.0;
+  screen.x *= u_resolution.x / u_resolution.y;
+  highp vec3 ro = vec3(sin(u_orbit) * u_camera, 1.86*u_camera/5.0, cos(u_orbit) * u_camera);
+  highp vec3 fw = normalize(-ro + vec3(0.0, -0.03, 0.0));
+  highp vec3 right = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+  highp vec3 up = cross(right, fw);
+  highp vec3 rd = normalize(fw * 2.65 + right * screen.x + up * screen.y);
+  highp float travel = 0.0;
+  float hitId = -1.0;
+  highp vec3 hit = ro;
+  for (int step = 0; step < 64; step++) {
+    highp vec3 p = ro + rd * travel;
+    float nearest = p.y + 0.62;
+    float owner = 3.0;
+    for (int i = 0; i < 3; i++) {
+      float index = float(i);
+      float a = (index - 1.0) * 0.19;
+      float ca = cos(a), sa = sin(a);
+      highp vec3 v = p - vec3((index - 1.0) * 1.48, -0.03, 0.0);
+      highp vec3 q = vec3(ca*v.x + sa*v.z, v.y, -sa*v.x + ca*v.z);
+      highp vec3 w = abs(q) - vec3(0.48, 0.48, 0.48);
+      float d = length(max(w, 0.0)) + min(max(w.x, max(w.y, w.z)), 0.0) - 0.035;
+      if (d < nearest) { nearest = d; owner = index; }
+    }
+    if (nearest < 0.0015) { hitId = owner; hit = p; break; }
+    travel += max(nearest * 0.86, 0.001);
+    if (travel > 16.0) break;
+  }
+  if (hitId > 2.5 && travel > 8.5) hitId = -1.0;
+  vec3 outColor = vec3(0.94,0.92,0.87);
+  if (hitId > 2.5) {
+    float shadow = 1.0;
+    for (int i = 0; i < 3; i++) {
+      float dx = (hit.x - (float(i)-1.0)*1.48) / 0.72;
+      float dz = hit.z / 0.72;
+      shadow *= mix(0.69, 1.0, smoothstep(0.48, 1.38, length(vec2(dx,dz))));
+    }
+    outColor = vec3(0.66,0.61,0.54) * shadow;
+  } else if (hitId >= 0.0) {
+    float a = (hitId - 1.0) * 0.19;
+    float ca = cos(a), sa = sin(a);
+    highp vec3 v = hit - vec3((hitId - 1.0)*1.48, -0.03, 0.0);
+    highp vec3 local = vec3(ca*v.x + sa*v.z, v.y, -sa*v.x + ca*v.z);
+    highp vec3 nearestBox = clamp(local, vec3(-0.445), vec3(0.445));
+    highp vec3 normalLocal = normalize(local - nearestBox);
+    highp vec3 nGeom = normalize(vec3(ca*normalLocal.x - sa*normalLocal.z, normalLocal.y, sa*normalLocal.x + ca*normalLocal.z));
+    float cut = u_cut + hitId * 0.74;
+    float cc = cos(cut), sc = sin(cut);
+    float stockScale = u_stockcm / 10.0;
+    highp vec3 localStock = local * stockScale;
+    highp vec3 wood = vec3(localStock.x, cc*localStock.y - sc*localStock.z, sc*localStock.y + cc*localStock.z);
+    float pixelWood = stockScale * (0.96/180.0) * max(travel/5.0, 0.6);
+    float ringPeriod = u_ringmm / 100.0;
+    float ringVisibility = 1.0 - smoothstep(0.30,1.0,pixelWood/ringPeriod);
+    highp vec2 pith = vec2(0.11 + hitId*0.05, 0.16 - hitId*0.07);
+    pith += u_irregularity * vec2(0.035*sin(wood.y*2.4+hitId), 0.027*sin(wood.y*3.7+1.6));
+    highp vec2 radial = wood.xz + pith;
+    highp float radius = max(length(radial), 0.025);
+    highp vec2 knotXY = localStock.xy - vec2(hitId < 0.5 ? -0.13 : 0.18, hitId > 1.5 ? 0.08 : -0.10);
+    float knotRadius = length(knotXY);
+    float branch = u_knots * exp(-knotRadius*knotRadius*19.0) * smoothstep(-0.30,0.30,localStock.z);
+    highp float phase = radius * (100.0/u_ringmm) * 6.283185
+      + u_irregularity*(0.65*sin(radius*7.3 + wood.y*1.7) + 0.21*sin(radius*17.0 - wood.y*2.2))
+      + 0.16*sin(wood.y*4.0) + branch*2.4*sin(atan(knotXY.y,knotXY.x));
+    float growthGroup = phase/(6.283185*12.0);
+    float groupIndex = floor(growthGroup);
+    float groupBlend = smoothstep(0.0,1.0,fract(growthGroup));
+    float groupA = fract(sin(groupIndex*127.1 + hitId*79.7)*43758.5453);
+    float groupB = fract(sin((groupIndex+1.0)*127.1 + hitId*79.7)*43758.5453);
+    float groupTone = 0.60*(mix(groupA,groupB,groupBlend)-0.5);
+    float widthShift = 0.12*u_irregularity*sin(floor(phase/6.283185)*2.37 + hitId);
+    float latewood = mix(0.28,smoothstep(0.34+widthShift, 0.83+widthShift, cos(phase)),ringVisibility);
+    float fiberValue = 0.0;
+    float coarseFiber = 0.0;
+    float figureFiber = 0.0;
+    highp vec3 fiberGrad = vec3(0.0);
+    for (int octave = 0; octave < 5; octave++) {
+      float scale = octave == 0 ? 0.4 : octave == 1 ? 1.8 : octave == 2 ? 13.0 : octave == 3 ? 52.0 : 208.0;
+      highp vec3 frequency = vec3(scale, scale/u_aspect, scale);
+      highp vec3 q = wood * frequency;
+      q.x += branch*1.4;
+      highp vec3 cell = floor(q);
+      highp vec3 f = fract(q);
+      highp vec3 u = f*f*(3.0-2.0*f);
+      highp vec3 du = 6.0*f*(1.0-f);
+      float value = 0.0;
+      highp vec3 derivative = vec3(0.0);
+      for (int corner = 0; corner < 8; corner++) {
+        highp vec3 bit = vec3(mod(float(corner),2.0), mod(floor(float(corner)/2.0),2.0), floor(float(corner)/4.0));
+        highp vec3 w = mix(vec3(1.0)-u,u,bit);
+        float hash = fract(sin(dot(cell+bit,vec3(127.1,311.7,74.7)))*43758.5453);
+        value += hash*w.x*w.y*w.z;
+        derivative += hash*du*vec3((2.0*bit.x-1.0)*w.y*w.z,w.x*(2.0*bit.y-1.0)*w.z,w.x*w.y*(2.0*bit.z-1.0));
+      }
+      float amplitude = (octave == 0 ? 0.55 : octave == 1 ? 0.65 : exp2(-float(octave-2)*u_falloff))
+        * (1.0-smoothstep(0.25,0.85,pixelWood*frequency.x));
+      if (octave == 0) coarseFiber = value-0.5;
+      if (octave == 1) figureFiber = value-0.5;
+      fiberValue += amplitude*(value-0.5);
+      fiberGrad += amplitude*derivative*frequency;
+    }
+    vec3 early = vec3(0.75,0.53,0.32);
+    vec3 late = vec3(0.43,0.27,0.15);
+    if (hitId < 0.5) { early = vec3(0.84,0.67,0.44); late = vec3(0.59,0.39,0.21); }
+    if (hitId > 1.5) { early = vec3(0.37,0.23,0.16); late = vec3(0.20,0.12,0.09); }
+    float endGrainFactor = abs(dot(normalLocal,vec3(0.0,cc,-sc)));
+    float yearTone = 1.0 + ringVisibility*u_ringcolor*(0.045*sin(floor(phase/6.283185)*2.17+hitId*1.3) + 0.018*sin(floor(phase/6.283185)*5.13));
+    vec3 albedo = mix(early, late, latewood*0.76*u_ringcolor) * yearTone;
+    albedo *= 1.0 + u_ringcolor*mix(0.55,1.80,endGrainFactor)*groupTone;
+    albedo *= 1.0 + u_pigment*(0.35*fiberValue + 0.40*coarseFiber + 0.45*(1.0-0.80*endGrainFactor)*figureFiber);
+    float poreAmount = u_pores * (hitId > 0.5 && hitId < 1.5 ? 1.0 : hitId > 1.5 ? 0.38 : 0.025);
+    highp vec2 poreGrid = wood.xz*55.0;
+    highp vec2 poreCell = floor(poreGrid);
+    highp vec2 poreLocal = fract(poreGrid);
+    float poreSeed = fract(sin(dot(poreCell,vec2(127.1,311.7)))*43758.5453);
+    highp vec2 poreCenter = vec2(
+      fract(sin(dot(poreCell,vec2(269.5,183.3)))*43758.5453),
+      fract(sin(dot(poreCell,vec2(419.2,371.9)))*43758.5453));
+    poreCenter = 0.25 + 0.50*poreCenter;
+    poreCenter.x += 0.025*sin(wood.y*4.0 + poreSeed*6.283185);
+    highp vec2 poreOffset = poreLocal-poreCenter;
+    float poreDistance = max(length(poreOffset),0.001);
+    float poreRadius = mix(0.045,0.09,poreSeed);
+    float poreVisibility = 1.0-smoothstep(0.40,1.50,pixelWood/(2.0*poreRadius/55.0));
+    float poreGate = step(0.73,poreSeed) * (1.0-0.55*latewood);
+    float poreShape = 1.0-smoothstep(poreRadius,poreRadius+0.04,poreDistance);
+    float pores = poreAmount*poreGate*poreShape*poreVisibility;
+    albedo *= 1.0 - 0.46*pores;
+    float knotCore = branch * (1.0-smoothstep(0.06,0.19,knotRadius));
+    albedo *= 1.0 - 0.56*knotCore;
+    float endFace = smoothstep(0.55,0.87,normalLocal.y);
+    float crackAngle = atan(radial.y,radial.x) - 0.77 - 0.09*sin(radius*10.0);
+    float crack = u_checks*endFace*(1.0-smoothstep(0.012,0.056,abs(sin(crackAngle))))
+      *smoothstep(0.12,0.24,radius)*(1.0-smoothstep(0.48,0.59,radius));
+    albedo *= 1.0 - 0.78*crack;
+    float sandAngle = radians(u_sandangle);
+    float sandX = cos(sandAngle)*wood.x + sin(sandAngle)*wood.y;
+    float sandFrequency = mix(20.0,53.0,u_sanding);
+    float scratchVisibility = 1.0-smoothstep(0.25,0.85,pixelWood*sandFrequency);
+    float scratch = sin(sandX*sandFrequency + 0.27*sin(wood.z*8.0));
+    albedo *= 1.0 - scratchVisibility*(0.023-0.012*u_sanding)*max(scratch,0.0);
+    vec3 stainAbsorption = vec3(0.22,0.48,0.94);
+    if (u_tint > 1.5 && u_tint < 2.5) stainAbsorption = vec3(0.20,0.68,0.91);
+    if (u_tint > 2.5 && u_tint < 3.5) stainAbsorption = vec3(0.84,1.18,1.32);
+    if (u_tint > 3.5) stainAbsorption = vec3(0.83,0.78,0.69);
+    float stainUptake = u_stain*(0.52 + 0.52*pores + 0.20*latewood + 0.18*max(-fiberValue,0.0));
+    albedo *= exp(-1.25*stainUptake*stainAbsorption);
+    albedo *= 1.0 - 0.12*u_finish;
+    albedo *= mix(vec3(1.0),vec3(1.035,0.970,0.875),u_finish*u_amber);
+    highp vec3 gWood = vec3(radial.x/radius, 0.0, radial.y/radius) * (0.0035*u_ringrelief*(100.0/u_ringmm)*6.283185*cos(phase)*ringVisibility);
+    float poreRim = 1.0-smoothstep(0.0,0.11,abs(poreDistance-poreRadius));
+    gWood.xz += poreAmount*poreGate*poreVisibility*0.14*poreRim*poreOffset/poreDistance;
+    gWood += u_grain*0.0042*fiberGrad;
+    gWood += vec3(cos(sandAngle),sin(sandAngle),0.0) * scratchVisibility*(0.085-0.06*u_sanding)*cos(sandX*sandFrequency);
+    gWood += vec3(radial.x/radius,0.0,radial.y/radius)*crack*0.17;
+    highp vec3 gLocal = vec3(gWood.x, cc*gWood.y + sc*gWood.z, -sc*gWood.y + cc*gWood.z);
+    highp vec3 gWorld = vec3(ca*gLocal.x - sa*gLocal.z, gLocal.y, sa*gLocal.x + ca*gLocal.z);
+    highp vec3 slope = gWorld - nGeom*dot(gWorld,nGeom);
+    highp vec3 nShade = normalize(nGeom - u_bump*slope);
+    highp vec3 lightDir = normalize(vec3(sin(u_light)*3.0, 3.8, cos(u_light)*3.0));
+    highp vec3 halfDir = normalize(lightDir - rd);
+    vec3 nDiffuse = normalize(mix(nShade,nGeom,0.35*u_finish));
+    float diffuse = max(dot(nDiffuse, lightDir), 0.0);
+    float rawness = 1.0 - u_finish;
+    float roughness = clamp(u_roughness + 0.26*pores + 0.05*u_grain*abs(fiberValue) + 0.13*crack + 0.09*knotCore
+      + scratchVisibility*(0.13-0.10*u_sanding)*abs(scratch) + 0.08*poreAmount*(1.0-poreVisibility)
+      + (hitId < 0.5 ? 0.10 : 0.035)*latewood*u_ringrelief - 0.17*u_finish, 0.08, 0.96);
+    float shine = pow(max(dot(nShade,halfDir),0.0), mix(135.0, 8.0, roughness));
+    float specular = shine * mix(0.42,0.12,roughness) * (1.0 - 0.72*u_finish);
+    vec3 coatNormal = normalize(mix(nShade,nGeom,0.58*u_finish));
+    float coatShine = pow(max(dot(coatNormal,halfDir),0.0), mix(15.0,145.0,u_sheen));
+    vec3 reflection = reflect(rd,coatNormal);
+    float stripWidth = mix(0.14,0.035,u_sheen);
+    float studioStrip = exp(-pow((reflection.x-0.20)/stripWidth,2.0));
+    float coatSpecular = u_finish*(coatShine*mix(0.22,0.43,u_sheen) + 0.12*studioStrip);
+    float side = 0.87 + 0.13*max(nGeom.y,0.0);
+    outColor = albedo*(0.35 + 0.69*diffuse)*side + vec3(1.0,0.88,0.72)*specular + vec3(1.0,0.98,0.93)*coatSpecular;
+    outColor *= 1.0 - 0.08*rawness*poreAmount;
+    if (u_mode > 0.5 && u_mode < 1.5) outColor = mix(vec3(0.18,0.12,0.09),vec3(0.95,0.79,0.55),latewood);
+    if (u_mode > 1.5 && u_mode < 2.5) outColor = nGeom*0.5+0.5;
+    if (u_mode > 2.5 && u_mode < 3.5) outColor = vec3(0.13,0.11,0.10) + vec3(1.0,0.50,0.23)*min(length(nShade-nGeom)*2.4,1.0);
+    if (u_mode > 3.5 && u_mode < 4.5) outColor = vec3(roughness);
+    if (u_mode > 4.5 && u_mode < 5.5) outColor = vec3(clamp(0.5+1.4*fiberValue,0.0,1.0));
+    if (u_mode > 5.5) outColor = vec3(clamp(2.0*pores,0.0,1.0));
+  }
+  outColor = pow(max(outColor, vec3(0.0)), vec3(0.88));
+  gl_FragColor = vec4(outColor, 1.0);
+`;
+function readState(){ return {u_stockcm:+controls.stockcm.value,u_cut:+controls.cut.value,u_ringmm:+controls.rings.value,u_ringcolor:+controls.ringcolor.value,u_ringrelief:+controls.ringrelief.value,u_irregularity:+controls.irregularity.value,u_bump:+controls.bump.value,u_grain:+controls.grain.value,u_pigment:+controls.pigment.value,u_aspect:+controls.aspect.value,u_falloff:+controls.falloff.value,u_pores:+controls.pores.value,u_sanding:+controls.sanding.value,u_sandangle:+controls.sandangle.value,u_roughness:+controls.roughness.value,u_knots:+controls.knots.value,u_checks:+controls.checks.value,u_tint:+controls.tint.value,u_stain:+controls.stain.value,u_finish:+controls.finish.value,u_sheen:+controls.sheen.value,u_amber:+controls.amber.value,u_light:+controls.light.value,u_camera:+controls.camera.value,u_orbit:orbit,u_mode:mode}; }
+function updateLabels(){values.cut.textContent=`${Math.round(+controls.cut.value*57.2958)}°`;values.rings.textContent=`${(+controls.rings.value).toFixed(1)} mm`;for(const id of ['ringcolor','ringrelief','irregularity','grain','pigment','pores','sanding','roughness','knots','checks','stain','finish','sheen','amber'])values[id].textContent=`${Math.round(+controls[id].value*100)}%`;values.bump.textContent=`${(+controls.bump.value).toFixed(2)}`;values.aspect.textContent=`${(+controls.aspect.value).toFixed(1)}×`;values.falloff.textContent=`${(+controls.falloff.value).toFixed(2)}`;values.sandangle.textContent=`${controls.sandangle.value}°`;values.light.textContent=`${Math.round(+controls.light.value*57.2958)}°`;values.camera.textContent=`${(+controls.camera.value).toFixed(1)}`;}
+function compileShader(type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    throw new Error(gl.getShaderInfoLog(shader));
+  }
+  return shader;
+}
+
+function initRenderer() {
+  const names = Object.keys(readState());
+  const declarations = names.map(name => `uniform float ${name};`).join('\n');
+  const vertex = compileShader(gl.VERTEX_SHADER, `
+    attribute vec2 a_position;
+    void main() {
+      gl_Position = vec4(a_position, 0.0, 1.0);
+    }
+  `);
+  const fragment = compileShader(gl.FRAGMENT_SHADER, `
+    precision mediump float;
+    uniform vec2 u_resolution;
+    ${declarations}
+    void main() {
+      ${SHADER}
+    }
+  `);
+  const program = gl.createProgram();
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  gl.deleteShader(vertex);
+  gl.deleteShader(fragment);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(gl.getProgramInfoLog(program));
+  }
+
+  gl.useProgram(program);
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const position = gl.getAttribLocation(program, 'a_position');
+  gl.enableVertexAttribArray(position);
+  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+  gl.viewport(0, 0, W, H);
+  gl.uniform2f(gl.getUniformLocation(program, 'u_resolution'), W, H);
+  uniforms = Object.fromEntries(names.map(name => [name, gl.getUniformLocation(program, name)]));
+}
+
+function renderState(state) {
+  for (const [name, value] of Object.entries(state)) gl.uniform1f(uniforms[name], value);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+function draw(){pending=false;if(!ready)return;try{renderState(readState());status.textContent='Ready · rendered on the GPU';status.classList.remove('error');}catch(error){status.textContent=`Shader error: ${error.message}`;status.classList.add('error');console.error(error);}}
+function requestDraw(){updateLabels();if(!pending){pending=true;requestAnimationFrame(draw)}}
+for(const input of Object.values(controls))input.addEventListener('input',requestDraw);
+for(const button of document.querySelectorAll('[data-mode]'))button.addEventListener('click',()=>{mode=+button.dataset.mode;for(const item of document.querySelectorAll('[data-mode]'))item.setAttribute('aria-pressed',item===button?'true':'false');requestDraw()});
+const presets={quiet:{stockcm:10,cut:0.15,rings:8,ringcolor:0.18,ringrelief:0.12,irregularity:0.28,bump:0.22,grain:0.22,pigment:0.40,aspect:15,falloff:1.1,pores:0.12,sanding:0.9,sandangle:0,roughness:0.34,knots:0.17,checks:0.06,tint:1,stain:0,finish:0.62,sheen:0.45,amber:0.2,light:-0.6,camera:5},figured:{stockcm:10,cut:0.65,rings:4,ringcolor:0.68,ringrelief:0.40,irregularity:0.85,bump:1.05,grain:0.86,pigment:0.94,aspect:9,falloff:0.55,pores:0.62,sanding:0.67,sandangle:12,roughness:0.38,knots:0.9,checks:0.25,tint:2,stain:0.35,finish:0.9,sheen:0.85,amber:0.5,light:0.45,camera:4.5},raw:{stockcm:10,cut:-0.35,rings:6,ringcolor:0.45,ringrelief:0.30,irregularity:0.72,bump:0.85,grain:0.84,pigment:0.88,aspect:7,falloff:0.68,pores:0.91,sanding:0.08,sandangle:30,roughness:0.78,knots:0.9,checks:0.95,tint:1,stain:0,finish:0,sheen:0.46,amber:0.25,light:-1.2,camera:4.4},reset:{stockcm:10,cut:0.15,rings:6,ringcolor:0.28,ringrelief:0.18,irregularity:0.62,bump:0.65,grain:0.62,pigment:0.78,aspect:11,falloff:0.85,pores:0.58,sanding:0.48,sandangle:0,roughness:0.53,knots:0.75,checks:0.56,tint:1,stain:0,finish:0.55,sheen:0.46,amber:0.25,light:-0.6,camera:5}};
+for(const button of document.querySelectorAll('[data-preset]'))button.addEventListener('click',()=>{for(const [key,value] of Object.entries(presets[button.dataset.preset]))controls[key].value=value;requestDraw()});
+document.getElementById('compare').addEventListener('click',()=>{if(!ready)return;const original=readState();const stain=original.u_stain>0?original.u_stain:0.7;const coat=original.u_finish>0?original.u_finish:0.7;const cases=[['Bare wood','No stain · no polyurethane',0,0],['Stain only','Pigment enters the wood; raw surface remains',stain,0],['Poly only','Clear film and highlight over original color',0,coat],['Stain + poly','Both color absorption and coated reflection',stain,coat]];const grid=document.getElementById('finish-grid');const cards=[];const crop=document.createElement('canvas');crop.width=660;crop.height=371;const cropContext=crop.getContext('2d');try{for(const [title,caption,s,c] of cases){renderState({...original,u_mode:0,u_stain:s,u_finish:c});cropContext.drawImage(canvas,120,68,660,371,0,0,660,371);const card=document.createElement('div');card.className='finish-card';const img=document.createElement('img');img.src=crop.toDataURL('image/png');img.alt=title+' render';const heading=document.createElement('strong');heading.textContent=title;const detail=document.createElement('span');detail.textContent=caption;card.append(img,heading,detail);cards.push(card);}grid.replaceChildren(...cards);grid.hidden=false;document.getElementById('finish-caption').hidden=false;}catch(error){status.textContent=`Comparison error: ${error.message}`;status.classList.add('error');console.error(error);}finally{renderState(original);}});
+let startX=null,startOrbit=0;
+canvas.addEventListener('pointerdown',e=>{startX=e.clientX;startOrbit=orbit;canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(startX===null)return;orbit=startOrbit+(e.clientX-startX)/canvas.getBoundingClientRect().width*2.6;requestDraw()});
+canvas.addEventListener('pointerup',()=>{startX=null});canvas.addEventListener('pointercancel',()=>{startX=null});
+document.getElementById('save').addEventListener('click',()=>{const a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download='wood-in-the-cut.png';a.click()});
+const query = new URLSearchParams(location.search);
+for (const [key,input] of Object.entries(controls)) {
+  const value = Number(query.get(key));
+  if (key === 'tint') { if ([1,2,3,4].includes(value) && query.has(key)) input.value = String(value); }
+  else if (key === 'stockcm') { if ([1,10,100].includes(value) && query.has(key)) input.value = String(value); }
+  else if (query.has(key) && Number.isFinite(value)) input.value = Math.min(+input.max,Math.max(+input.min,value));
+}
+if (query.has('mode') && [0,1,2,3,4,5,6].includes(Number(query.get('mode')))) {
+  mode = Number(query.get('mode'));
+  for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed',Number(button.dataset.mode)===mode?'true':'false');
+}
+if (query.has('orbit') && Number.isFinite(Number(query.get('orbit')))) orbit = Number(query.get('orbit'));
+updateLabels();
+try{
+  gl=canvas.getContext('webgl',{antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
+  if(!gl)throw new Error('WebGL is unavailable in this browser');
+  initRenderer();
+  ready=true;requestDraw();
+  if (query.get('compare') === '1') document.getElementById('compare').click();
+}catch(error){status.textContent=`Could not start explorer: ${error.message}`;status.classList.add('error');console.error(error)}
+</script>
+</body>
+</html>
