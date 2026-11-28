@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neural LOD experiment · Random research</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #101117;
+      color: #f0f1f7;
+      --surface: #181a23;
+      --line: #303342;
+      --muted: #a8adbf;
+      --accent: #c8ff83;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1100px; margin: auto; padding: clamp(20px, 5vw, 60px); }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.055em; }
+    h2, p, figure, dl, dd { margin: 0; }
+    h2 { font-size: 1rem; }
+    header p { color: var(--muted); margin-top: 8px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-top: 26px; align-items: start; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .muted, figcaption { color: var(--muted); font-size: .875rem; }
+    .mono, output, dd, code { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+    [hidden] { display: none !important; }
+    .prediction-stack, aside { display: grid; gap: 16px; min-width: 0; }
+    button, select { background: #252837; border: 1px solid var(--line); border-radius: 8px; color: inherit; font: inherit; }
+    button, select { padding: 7px 10px; }
+    button { cursor: pointer; font-size: .875rem; font-weight: 650; }
+    button.primary { background: var(--accent); color: #19210f; border-color: var(--accent); }
+    button:hover:enabled { filter: brightness(1.15); }
+    button:disabled, select:disabled { opacity: .5; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    select { font-size: .875rem; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+    canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; border-radius: 5px; background: #101117; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .field { display: grid; gap: 6px; }
+    .small-label { font-weight: 650; color: inherit; }
+    .note { margin-top: 10px; line-height: 1.45; }
+    .architecture {
+      --extra-dense: 0;
+      display: grid;
+      grid-template-columns: 3.75rem minmax(0, 1fr) 3.75rem;
+      row-gap: 24px;
+      width: min(100%, 25rem);
+      margin: 16px auto 0;
+      padding: 0;
+      list-style: none;
+      text-align: center;
+    }
+    .architecture.with-second-hidden { --extra-dense: 1; }
+    .architecture li:not(.skip-path) { grid-column: 2; position: relative; padding: 8px; border: 1px solid var(--line); border-radius: 7px; font-size: .78rem; background: #101117; }
+    .architecture li:nth-child(1) { grid-row: calc(7 + var(--extra-dense)); }
+    .architecture li:nth-child(2) { grid-row: calc(6 + var(--extra-dense)); }
+    .architecture li:nth-child(3) { grid-row: calc(5 + var(--extra-dense)); }
+    .architecture li:nth-child(4) { grid-row: calc(4 + var(--extra-dense)); }
+    .architecture li:nth-child(5) { grid-row: 4; }
+    .architecture li:nth-child(6) { grid-row: 3; }
+    .architecture li:nth-child(7) { grid-row: 2; }
+    .architecture li:nth-child(8) { grid-row: 1; }
+    .architecture li:nth-child(-n+7)::before,
+    .architecture li:nth-child(-n+7)::after { content: ""; position: absolute; left: 50%; color: var(--muted); }
+    .architecture li:nth-child(-n+7)::before { bottom: 100%; height: 21px; border-left: 1px solid; }
+    .architecture li:nth-child(-n+7)::after {
+      bottom: calc(100% + 14px);
+      width: 8px;
+      height: 8px;
+      border-top: 1px solid;
+      border-left: 1px solid;
+      transform: translateX(-50%) rotate(45deg);
+    }
+    .architecture strong { display: block; margin-bottom: 4px; }
+    .architecture .trainable { border-color: var(--accent); }
+    .skip-path {
+      grid-area: calc(4 + var(--extra-dense)) / 3 / calc(8 + var(--extra-dense));
+      position: relative;
+      margin: 24px 18px 24px 0;
+      border: 1px dashed var(--accent);
+      border-left: 0;
+      border-radius: 0 8px 8px 0;
+      color: var(--accent);
+      font-size: .75rem;
+    }
+    .skip-path::before {
+      content: "";
+      position: absolute;
+      top: -4px;
+      left: 2px;
+      width: 6px;
+      height: 6px;
+      border-left: 1px solid;
+      border-bottom: 1px solid;
+      transform: rotate(45deg);
+    }
+    .skip-path span { position: absolute; top: 50%; right: 0; transform: translate(50%, -50%); padding: 2px; background: var(--surface); }
+    .score-skip-path {
+      grid-area: calc(4 + var(--extra-dense)) / 1 / calc(7 + var(--extra-dense));
+      margin: 24px 0 24px 18px;
+      border: 1px dashed var(--accent);
+      border-right: 0;
+      border-radius: 8px 0 0 8px;
+    }
+    .score-skip-path::before { left: auto; right: 2px; transform: rotate(225deg); }
+    .score-skip-path span { right: auto; left: 0; transform: translate(-50%, -50%); }
+    .second-skip-path {
+      grid-area: 4 / 3 / 6;
+      border-bottom: 0;
+      border-bottom-right-radius: 0;
+    }
+    nav { margin-bottom: 16px; }
+    a { color: var(--accent); text-underline-offset: .16em; }
+    header p { max-width: 70ch; line-height: 1.5; }
+    .workspace { display: grid; gap: 16px; margin-top: 24px; }
+    .workspace .layout { margin-top: 0; }
+    select { max-width: 100%; min-width: 0; }
+    .asset-field { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+    .previews figure { min-width: 0; }
+    figcaption { margin-bottom: 6px; }
+    .stage { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 8px; background: conic-gradient(#242633 25%, #1a1c25 0 50%, #242633 0 75%, #1a1c25 0) 0 0 / 24px 24px; }
+    .stage canvas { position: absolute; width: 100%; background: transparent; transform: scale(var(--footprint, 1)); }
+    #target { image-rendering: auto; }
+    .orbit-stage { cursor: grab; touch-action: none; }
+    .orbit-stage:active { cursor: grabbing; }
+    #empty { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; margin: 5px; padding: 5px 8px; text-align: center; }
+    .controls, .metrics { display: grid; gap: 10px 16px; margin-top: 14px; }
+    .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .metrics dd, output { color: var(--accent); }
+    .loss-chart { height: clamp(120px, 19vw, 180px); image-rendering: auto; margin-top: 12px; }
+    .preview-options { margin-top: 12px; }
+    .slider-label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 6px; }
+    .architecture.without-attention li:first-child { grid-row: 6; }
+    .architecture.without-attention .skip-path:not(.score-skip-path) { grid-row-end: 7; }
+    .attention-figure { margin-top: 12px; }
+    .attention-matrix { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-items: center; text-align: center; font-size: .8rem; }
+    .attention-matrix span { aspect-ratio: 1; border-radius: 3px; }
+    .notes { display: grid; gap: 12px; line-height: 1.55; }
+    #error { color: #ffaba6; margin-top: 14px; }
+    @media (max-width: 780px) {
+      .layout { grid-template-columns: 1fr; }
+      main { padding: 16px; }
+    }
+    @media (max-width: 460px) {
+      .previews { gap: 7px; }
+      .previews figcaption { font-size: .75rem; }
+      .controls, .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+  <script type="importmap">
+    {"imports":{"three":"../models/flying-cars/previews/vendor/three.module.js","three/addons/":"../models/flying-cars/previews/vendor/addons/"}}
+  </script>
+  <script type="module" src="./lab.mjs"></script>
+</head>
+<body>
+  <main>
+    <nav aria-label="Research home"><a href="../../../index.html">Random research</a></nav>
+    <header>
+      <h1>Neural LOD experiment</h1>
+      <p>Train an object’s distant appearance from camera rays. Compare the original mesh with the network’s RGBA prediction on a single camera-facing plane.</p>
+    </header>
+    <p id="error" role="alert" hidden></p>
+
+    <div class="workspace">
+      <section class="card" aria-labelledby="preview-title">
+        <div class="row">
+          <h2 id="preview-title">Live preview</h2>
+          <div class="asset-field"><label for="asset">Asset</label> <select id="asset" disabled></select></div>
+        </div>
+        <p class="muted note">Drag the mesh or neural view to orbit both.</p>
+        <div class="previews">
+          <figure>
+            <figcaption>Mesh target</figcaption>
+            <div class="stage orbit-stage"><canvas id="target" width="128" height="128" role="img" aria-label="Rendered reference mesh"></canvas></div>
+          </figure>
+          <figure>
+            <figcaption id="prediction-caption">Neural prediction</figcaption>
+            <div class="stage orbit-stage">
+              <canvas id="prediction" width="128" height="128" role="img" aria-label="Neural RGBA output" hidden></canvas>
+              <canvas id="lod-mesh" width="128" height="128" role="img" aria-label="LOD mesh output" hidden></canvas>
+              <span id="empty" class="muted">Train to see a prediction</span>
+            </div>
+          </figure>
+        </div>
+        <div class="controls">
+          <label class="field"><span class="slider-label">Orbit <output id="yaw-value"></output></span><input id="yaw" type="range" min="-180" max="180" value="139" disabled></label>
+          <label class="field"><span class="slider-label">Elevation <output id="elevation-value"></output></span><input id="elevation" type="range" min="-88" max="88" value="24" disabled></label>
+          <label class="field"><span class="slider-label">Simulated diameter <output id="size-value"></output></span><input id="size" type="range" min="16" max="512" value="512" disabled></label>
+          <label><input id="auto" type="checkbox" disabled> Auto LOD below 48 px</label>
+        </div>
+        <div class="row preview-options">
+          <label class="asset-field">Render resolution
+            <select id="resolution" disabled>
+              <option value="128">128 × 128</option>
+              <option value="256">256 × 256</option>
+              <option value="512">512 × 512</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <div class="layout">
+        <div class="prediction-stack">
+          <section class="card" aria-labelledby="training-title">
+            <h2 id="training-title">Training</h2>
+            <label class="asset-field note">Network variant <select id="variant" aria-describedby="variant-detail" disabled></select></label>
+            <p class="muted note" id="variant-detail"></p>
+            <div class="actions">
+              <button id="train" class="primary" disabled>Start training</button>
+              <button id="step" disabled>Train one batch</button>
+              <button id="reset" disabled>Reset weights</button>
+            </div>
+            <label class="field note"><span class="slider-label">Learning rate <output id="rate-value">0.0020</output></span><input id="rate" type="range" min="0.0002" max="0.008" step="0.0002" value="0.002" disabled></label>
+            <label class="asset-field note">Training camera angles
+              <select id="view-count" disabled>
+                <option value="192">192</option>
+                <option value="384">384</option>
+                <option value="768">768</option>
+              </select>
+            </label>
+            <p class="muted note" id="ray-count"></p>
+            <p class="muted note" id="status" role="status">Loading mesh…</p>
+            <dl class="metrics">
+              <div><dt class="muted">Mesh renders</dt><dd id="views">0 / 192</dd></div>
+              <div><dt class="muted">Batches</dt><dd id="steps">0</dd></div>
+              <div><dt class="muted">Training loss</dt><dd id="loss">—</dd></div>
+              <div><dt class="muted">View silhouette IoU</dt><dd id="iou">—</dd></div>
+            </dl>
+            <canvas class="loss-chart" id="loss-chart" width="660" height="180" role="img" aria-label="Smoothed training loss by batch"></canvas>
+          </section>
+
+          <section class="card notes" aria-labelledby="quality-title">
+            <h2 id="quality-title">Representation size and quality</h2>
+            <dl class="metrics">
+              <div><dt class="muted">Source GLB</dt><dd id="mesh-bytes">—</dd></div>
+              <div><dt class="muted">FP32 weights</dt><dd id="weight-bytes">—</dd></div>
+              <div><dt class="muted">GLB ÷ weights</dt><dd id="size-ratio">—</dd></div>
+              <div><dt class="muted" title="Peak signal-to-noise ratio of premultiplied RGBA inside the sphere">View PSNR</dt><dd id="psnr">—</dd></div>
+            </dl>
+            <p class="muted">The ratio compares file bytes with raw weight bytes. The GLB stores geometry and materials, while the weights reproduce fixed-lighting views. PSNR compares the current render’s color and alpha to the mesh at the selected resolution.</p>
+          </section>
+
+          <section class="card notes" aria-labelledby="method-title">
+            <h2 id="method-title">From a camera ray to RGBA</h2>
+            <p>An orthographic ray enters the unit sphere at its near intersection. Its XYZ entry position distinguishes parallel rays, and its XYZ direction distinguishes views. Rays that miss the sphere stay transparent.</p>
+            <p>Each coordinate interpolates between 12 input bins for the baseline’s bilinear attention and residual mix. After LayerNorm, a 128-unit hidden layer receives the result, the attention scores, and an input skip. The default Fourier variant feeds sine and cosine features into that skip at the same weight count. The output head reads the hidden activations and predicts four independent RGBA channels.</p>
+            <p>The cube in the sketch is the proposed scene proxy. The preview uses fixed lighting and evaluates one ray per pixel in a WebGL fragment shader on a plane. Camera changes update shader uniforms. The 48-pixel switch simulates when an engine could swap the mesh for that plane.</p>
+          </section>
+        </div>
+
+        <aside class="card" aria-labelledby="architecture-title">
+          <h2 id="architecture-title">Network architecture</h2>
+          <ol class="architecture" id="architecture" role="list" aria-label="Forward pass from ray to RGBA">
+            <li><strong>Sphere ray</strong>Position XYZ + direction XYZ</li>
+            <li class="trainable" id="architecture-attention"><strong>Matrix attention</strong>Bilinear scores and residual mix</li>
+            <li><strong>LayerNorm</strong>Per coordinate slot</li>
+            <li class="trainable"><strong id="hidden-activation">Dense · ReLU</strong><span id="hidden-input">128 hidden units</span></li>
+            <li class="trainable" id="architecture-second-hidden" hidden><strong>Dense · ReLU</strong>128 units · Fourier skip</li>
+            <li class="trainable"><strong>Dense · Linear</strong>4 RGBA logits</li>
+            <li><strong>Sigmoid</strong>Independent channels</li>
+            <li><strong>RGBA</strong>Color and coverage</li>
+            <li class="skip-path" id="architecture-input-skip" aria-label="Fourier ray features skip to the 128-unit hidden layer"><span>Fourier</span></li>
+            <li id="architecture-score-skip" class="skip-path score-skip-path" aria-label="Attention scores skip to the 128-unit hidden layer"><span>Scores</span></li>
+            <li id="architecture-second-skip" class="skip-path second-skip-path" aria-label="Fourier ray features also skip directly to the second 128-unit hidden layer" hidden></li>
+          </ol>
+
+          <figure class="attention-figure" id="attention-figure">
+            <figcaption>Attention scores · center ray</figcaption>
+            <div class="attention-matrix" id="attention" role="img" aria-label="Attention score matrix for the center ray"></div>
+          </figure>
+        </aside>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
