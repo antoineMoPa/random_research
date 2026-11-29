@@ -47,6 +47,7 @@
     .note { margin-top: 10px; line-height: 1.45; }
     .architecture {
       --extra-dense: 0;
+      --input-skip-row: calc(4 + var(--extra-dense));
       display: grid;
       grid-template-columns: 3.75rem minmax(0, 1fr) 3.75rem;
       row-gap: 24px;
@@ -57,6 +58,7 @@
       text-align: center;
     }
     .architecture.with-second-hidden { --extra-dense: 1; }
+    .architecture.with-input-skip-to-second { --input-skip-row: 4; }
     .architecture li:not(.skip-path) { grid-column: 2; position: relative; padding: 8px; border: 1px solid var(--line); border-radius: 7px; font-size: .78rem; background: #101117; }
     .architecture li:nth-child(1) { grid-row: calc(7 + var(--extra-dense)); }
     .architecture li:nth-child(2) { grid-row: calc(6 + var(--extra-dense)); }
@@ -80,7 +82,7 @@
     .architecture strong { display: block; margin-bottom: 4px; }
     .architecture .trainable { border-color: var(--accent); }
     .skip-path {
-      grid-area: calc(4 + var(--extra-dense)) / 3 / calc(8 + var(--extra-dense));
+      grid-area: var(--input-skip-row) / 3 / calc(8 + var(--extra-dense));
       position: relative;
       margin: 24px 18px 24px 0;
       border: 1px dashed var(--accent);
@@ -140,9 +142,11 @@
     .slider-label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 6px; }
     .architecture.without-attention li:first-child { grid-row: 6; }
     .architecture.without-attention .skip-path:not(.score-skip-path) { grid-row-end: 7; }
-    .attention-figure { margin-top: 12px; }
-    .attention-matrix { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-items: center; text-align: center; font-size: .8rem; }
-    .attention-matrix span { aspect-ratio: 1; border-radius: 3px; }
+    .layer-inspector summary { cursor: pointer; font-weight: 650; }
+    .layer-images { display: grid; gap: 12px; margin-top: 12px; }
+    .layer-strip { height: 22px; }
+    .layer-grid { height: clamp(48px, 12vw, 120px); }
+    .layer-matrix { width: min(100%, 11rem); aspect-ratio: 1; }
     .notes { display: grid; gap: 12px; line-height: 1.55; }
     #error { color: #ffaba6; margin-top: 14px; }
     @media (max-width: 780px) {
@@ -158,13 +162,14 @@
   <script type="importmap">
     {"imports":{"three":"../models/flying-cars/previews/vendor/three.module.js","three/addons/":"../models/flying-cars/previews/vendor/addons/"}}
   </script>
-  <script type="module" src="./lab.mjs"></script>
+  <!-- Bump the local module and worker URL versions together when their interfaces change. -->
+  <script type="module" src="./lab.mjs?v=10"></script>
 </head>
 <body>
   <main>
     <nav aria-label="Research home"><a href="../../../index.html">Random research</a></nav>
     <header>
-      <h1>Neural LOD experiment</h1>
+      <h1 id="experiment-title">Neural LOD experiment</h1>
       <p>Train an object’s distant appearance from camera rays. Compare the original mesh with the network’s RGBA prediction on a single camera-facing plane.</p>
     </header>
     <p id="error" role="alert" hidden></p>
@@ -212,13 +217,16 @@
           <section class="card" aria-labelledby="training-title">
             <h2 id="training-title">Training</h2>
             <label class="asset-field note">Network variant <select id="variant" aria-describedby="variant-detail" disabled></select></label>
+            <label class="asset-field note">Units per hidden layer <select id="hidden-size" aria-describedby="variant-detail" disabled></select></label>
+            <label class="asset-field note"><span id="attention-size-label">Attention matrix</span> <select id="attention-size" aria-describedby="variant-detail" disabled></select></label>
             <p class="muted note" id="variant-detail"></p>
             <div class="actions">
               <button id="train" class="primary" disabled>Start training</button>
               <button id="step" disabled>Train one batch</button>
               <button id="reset" disabled>Reset weights</button>
             </div>
-            <label class="field note"><span class="slider-label">Learning rate <output id="rate-value">0.0020</output></span><input id="rate" type="range" min="0.0002" max="0.008" step="0.0002" value="0.002" disabled></label>
+            <label class="field note"><span class="slider-label">Learning rate <output id="rate-value">0.002</output></span><input id="rate" type="range" min="-5" max="-0.5" step="0.01" value="-2.70" aria-valuetext="0.002" disabled></label>
+            <label class="field note"><span class="slider-label">Hidden dropout <output id="dropout-rate-value">0%</output></span><input id="dropout-rate" type="range" min="0" max="50" step="1" value="0" aria-valuetext="0%" disabled></label>
             <label class="asset-field note">Training camera angles
               <select id="view-count" disabled>
                 <option value="192">192</option>
@@ -245,37 +253,42 @@
               <div><dt class="muted">GLB ÷ weights</dt><dd id="size-ratio">—</dd></div>
               <div><dt class="muted" title="Peak signal-to-noise ratio of premultiplied RGBA inside the sphere">View PSNR</dt><dd id="psnr">—</dd></div>
             </dl>
-            <p class="muted">The ratio compares file bytes with raw weight bytes. The GLB stores geometry and materials, while the weights reproduce fixed-lighting views. PSNR compares the current render’s color and alpha to the mesh at the selected resolution.</p>
+            <dl class="metrics" aria-label="Per-channel mean absolute error">
+              <div><dt class="muted">Red MAE</dt><dd id="mae-r">—</dd></div>
+              <div><dt class="muted">Green MAE</dt><dd id="mae-g">—</dd></div>
+              <div><dt class="muted">Blue MAE</dt><dd id="mae-b">—</dd></div>
+              <div><dt class="muted">Alpha MAE</dt><dd id="mae-a">—</dd></div>
+            </dl>
+            <p class="muted">The ratio compares GLB file bytes with raw weight bytes. Image metrics compare premultiplied RGB and alpha inside the sphere at the selected resolution.</p>
           </section>
 
-          <section class="card notes" aria-labelledby="method-title">
-            <h2 id="method-title">From a camera ray to RGBA</h2>
-            <p>An orthographic ray enters the unit sphere at its near intersection. Its XYZ entry position distinguishes parallel rays, and its XYZ direction distinguishes views. Rays that miss the sphere stay transparent.</p>
-            <p>Each coordinate interpolates between 12 input bins for the baseline’s bilinear attention and residual mix. After LayerNorm, a 128-unit hidden layer receives the result, the attention scores, and an input skip. The default Fourier variant feeds sine and cosine features into that skip at the same weight count. The output head reads the hidden activations and predicts four independent RGBA channels.</p>
-            <p>The cube in the sketch is the proposed scene proxy. The preview uses fixed lighting and evaluates one ray per pixel in a WebGL fragment shader on a plane. Camera changes update shader uniforms. The 48-pixel switch simulates when an engine could swap the mesh for that plane.</p>
-          </section>
+          <details class="card layer-inspector" id="activation-images">
+            <summary>Layer images</summary>
+            <p class="muted note">Activations for the center ray. RGBA strips run from red through alpha.</p>
+            <div class="layer-images"></div>
+          </details>
+          <details class="card layer-inspector" id="weight-images">
+            <summary>Layer weights</summary>
+            <p class="muted note">Rows are output units and columns are inputs. Dense layers show bias in the last column. Dark is negative, mid-gray is zero, and light is positive. Large layers are sampled for display.</p>
+            <div class="layer-images"></div>
+          </details>
         </div>
 
         <aside class="card" aria-labelledby="architecture-title">
           <h2 id="architecture-title">Network architecture</h2>
-          <ol class="architecture" id="architecture" role="list" aria-label="Forward pass from ray to RGBA">
-            <li><strong>Sphere ray</strong>Position XYZ + direction XYZ</li>
-            <li class="trainable" id="architecture-attention"><strong>Matrix attention</strong>Bilinear scores and residual mix</li>
+          <ol class="architecture with-second-hidden with-input-skip-to-second" id="architecture" role="list" aria-label="Forward pass from ray to RGBA">
+            <li><strong>Image-plane ray</strong>(u, v) + direction XYZ</li>
+            <li class="trainable" id="architecture-attention"><strong>Matrix attention</strong><span id="attention-matrix-size">Bilinear scores and residual mix</span><span id="attention-value-mix" hidden><br><span>Softmax scores × ray values</span></span></li>
             <li><strong>LayerNorm</strong>Per coordinate slot</li>
-            <li class="trainable"><strong id="hidden-activation">Dense · ReLU</strong><span id="hidden-input">128 hidden units</span></li>
-            <li class="trainable" id="architecture-second-hidden" hidden><strong>Dense · ReLU</strong>128 units · Fourier skip</li>
+            <li class="trainable"><strong id="hidden-activation">Dense · Sigmoid</strong><span id="hidden-input">Hidden units</span></li>
+            <li class="trainable" id="architecture-second-hidden"><strong id="second-hidden-activation">Dense · Sigmoid</strong><span id="second-hidden-input">Encoded ray skip</span></li>
             <li class="trainable"><strong>Dense · Linear</strong>4 RGBA logits</li>
             <li><strong>Sigmoid</strong>Independent channels</li>
             <li><strong>RGBA</strong>Color and coverage</li>
-            <li class="skip-path" id="architecture-input-skip" aria-label="Fourier ray features skip to the 128-unit hidden layer"><span>Fourier</span></li>
-            <li id="architecture-score-skip" class="skip-path score-skip-path" aria-label="Attention scores skip to the 128-unit hidden layer"><span>Scores</span></li>
-            <li id="architecture-second-skip" class="skip-path second-skip-path" aria-label="Fourier ray features also skip directly to the second 128-unit hidden layer" hidden></li>
+            <li class="skip-path" id="architecture-input-skip" aria-label="Encoded ray input skips to the second hidden layer"><span>Input</span></li>
+            <li id="architecture-score-skip" class="skip-path score-skip-path" aria-label="Attention scores skip to the first hidden layer"><span>Scores</span></li>
+            <li id="architecture-second-skip" class="skip-path second-skip-path" aria-label="Fourier ray features also skip directly to the second hidden layer" hidden></li>
           </ol>
-
-          <figure class="attention-figure" id="attention-figure">
-            <figcaption>Attention scores · center ray</figcaption>
-            <div class="attention-matrix" id="attention" role="img" aria-label="Attention score matrix for the center ray"></div>
-          </figure>
         </aside>
       </div>
     </div>

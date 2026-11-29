@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neural LOD · View-count comparison</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #101117;
+      color: #f0f1f7;
+      --surface: #181a23;
+      --line: #303342;
+      --muted: #a8adbf;
+      --accent: #c8ff83;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1100px; margin: auto; padding: clamp(20px, 5vw, 60px); }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.055em; }
+    h2, p, figure, dl, dd { margin: 0; }
+    h2 { font-size: 1rem; }
+    header p { color: var(--muted); margin-top: 8px; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .muted, figcaption { color: var(--muted); font-size: .875rem; }
+    output, dd { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+    [hidden] { display: none !important; }
+    button, select { background: #252837; border: 1px solid var(--line); border-radius: 8px; color: inherit; font: inherit; }
+    button, select { padding: 7px 10px; }
+    button { cursor: pointer; font-size: .875rem; font-weight: 650; }
+    button.primary { background: var(--accent); color: #19210f; border-color: var(--accent); }
+    button:hover:enabled { filter: brightness(1.15); }
+    button:disabled, select:disabled { opacity: .5; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    select { font-size: .875rem; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+    canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; border-radius: 5px; background: #101117; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .field { display: grid; gap: 6px; }
+    .note { margin-top: 10px; line-height: 1.45; }
+    nav { margin-bottom: 16px; }
+    a { color: var(--accent); text-underline-offset: .16em; }
+    header p, .note { max-width: 74ch; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 24px; }
+    .previews { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+    .stage { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 8px; background: conic-gradient(#242633 25%, #1a1c25 0 50%, #242633 0 75%, #1a1c25 0) 0 0 / 24px 24px; }
+    .stage canvas { position: absolute; width: 100%; background: transparent; }
+    figcaption { margin-bottom: 6px; }
+    .settings { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin-top: 14px; }
+    .settings .rate-field { flex: 1 1 15rem; }
+    .settings output, .result dd { color: var(--accent); }
+    input[type=number] { width: 8rem; padding: 7px 10px; background: #252837; border: 1px solid var(--line); border-radius: 8px; color: inherit; font: inherit; }
+    .result { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; margin-top: 8px; font-size: .875rem; }
+    .result dd { font-variant-numeric: tabular-nums; }
+    .history { margin-top: 10px; overflow-x: auto; }
+    .history table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+    .history th, .history td { padding: 7px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+    #error { color: #ffaba6; margin-top: 14px; }
+    @media (max-width: 620px) {
+      main { padding: 16px; }
+      .previews { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .previews figure:first-child { grid-column: 1 / -1; width: min(100%, 260px); }
+      .previews figure:not(:first-child) figcaption { min-height: 2.6em; }
+      .result { grid-template-columns: 1fr; }
+      .result dd { margin-bottom: 5px; }
+    }
+  </style>
+  <script type="importmap">
+    {"imports":{"three":"../models/flying-cars/previews/vendor/three.module.js","three/addons/":"../models/flying-cars/previews/vendor/addons/"}}
+  </script>
+  <!-- Bump the local module and worker URL versions together when their interfaces change. -->
+  <script type="module" src="./single-view.mjs?v=10"></script>
+</head>
+<body>
+  <main>
+    <nav aria-label="Neural LOD experiment"><a href="./index.html?v=10">Neural LOD experiment</a></nav>
+    <header>
+      <h1>How many angles can the network fit?</h1>
+      <p>Compare sphere-entry and image-plane inputs on the same 192 × 192 hover van renders. Both models start with identical weights and sample the same pixels.</p>
+    </header>
+    <p id="error" role="alert" hidden></p>
+
+    <div class="workspace">
+      <section class="card" aria-labelledby="fit-title">
+        <h2 id="fit-title">Fit settings</h2>
+        <form id="fit">
+          <div class="settings">
+            <label class="field" for="view-count">Training angles
+              <select id="view-count" disabled>
+                <option value="1">1</option>
+                <option value="4">4</option>
+                <option value="16">16</option>
+                <option value="64">64</option>
+              </select>
+            </label>
+            <label class="field" for="hidden-size">Hidden units
+              <select id="hidden-size" disabled></select>
+            </label>
+            <label class="field" for="batches">Batches per model
+              <input id="batches" type="number" min="1" max="10000" step="1" value="1000" required disabled>
+            </label>
+            <label class="field rate-field" for="rate">Learning rate <output id="rate-value">0.002</output>
+              <input id="rate" type="range" min="-5" max="-0.5" step="0.01" value="-2.70" aria-valuetext="0.002" disabled>
+            </label>
+          </div>
+          <p class="muted note">One sigmoid hidden layer and a 24 × 24 attention matrix. The batch budget is total per model.</p>
+          <div class="actions">
+            <button class="primary" id="train" type="submit" disabled>Fit both models</button>
+            <button id="cancel" type="button" disabled>Cancel</button>
+          </div>
+        </form>
+        <p class="muted note" id="status" role="status">Loading hover van…</p>
+      </section>
+
+      <section class="card" aria-labelledby="results-title">
+        <h2 id="results-title">View comparison</h2>
+        <div class="settings">
+          <label class="field" for="preview-view">Preview angle <select id="preview-view" disabled></select></label>
+        </div>
+        <div class="previews">
+          <figure>
+            <figcaption id="target-caption">Training target · view 57</figcaption>
+            <div class="stage"><canvas id="target" width="192" height="192" role="img" aria-label="Captured hover van mesh target"></canvas></div>
+          </figure>
+          <figure>
+            <figcaption>Sphere-entry XYZ + direction XYZ</figcaption>
+            <div class="stage"><canvas id="sphere" width="192" height="192" role="img" aria-label="Prediction using sphere-entry rays" hidden></canvas></div>
+            <dl class="result">
+              <dt>Batches</dt><dd id="sphere-steps">0</dd>
+              <dt>Smoothed loss</dt><dd id="sphere-loss">—</dd>
+              <dt>PSNR</dt><dd id="sphere-psnr">—</dd>
+              <dt>Silhouette IoU</dt><dd id="sphere-iou">—</dd>
+              <dt>Covered RGB MAE</dt><dd id="sphere-color">—</dd>
+            </dl>
+          </figure>
+          <figure>
+            <figcaption id="plane-caption">Image-plane (u, v)</figcaption>
+            <div class="stage"><canvas id="plane" width="192" height="192" role="img" aria-label="Prediction using image-plane coordinates" hidden></canvas></div>
+            <dl class="result">
+              <dt>Batches</dt><dd id="plane-steps">0</dd>
+              <dt>Smoothed loss</dt><dd id="plane-loss">—</dd>
+              <dt>PSNR</dt><dd id="plane-psnr">—</dd>
+              <dt>Silhouette IoU</dt><dd id="plane-iou">—</dd>
+              <dt>Covered RGB MAE</dt><dd id="plane-color">—</dd>
+            </dl>
+          </figure>
+        </div>
+        <p class="muted note">With multiple angles, the image-plane model receives (u, v) and camera direction. PSNR compares premultiplied RGBA inside the sphere. Covered RGB MAE measures color error on the mesh’s covered pixels.</p>
+      </section>
+      <section class="card" aria-labelledby="history-title" id="history-section" hidden>
+        <h2 id="history-title">Mean PSNR across views</h2>
+        <p class="muted note">Each row scores the first four training angles, or the single angle in the one-view fit, and the same four held-out views.</p>
+        <div class="history">
+          <table aria-labelledby="history-title">
+            <thead>
+              <tr>
+                <th scope="col">Angles</th><th scope="col">Batches</th><th scope="col">Width</th><th scope="col">Rate</th>
+                <th scope="col">Sphere train</th><th scope="col">Sphere held-out</th>
+                <th scope="col">Plane train</th><th scope="col">Plane held-out</th>
+              </tr>
+            </thead>
+            <tbody id="run-history"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

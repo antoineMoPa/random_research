@@ -1,8 +1,13 @@
-import { assetGroups } from './assets.mjs';
-import { createShaderPreview } from './gpu-preview.mjs';
-import { createMeshRenderer } from './mesh.mjs';
-import { DEFAULT_VARIANT, VARIANTS, weightCount } from './network.mjs';
-import { CAPTURE_GRID, COMPONENTS, RAYS_PER_BATCH, orbitView, rayGrid } from './rays.mjs';
+import { assetGroups } from './assets.mjs?v=10';
+import { createShaderPreview } from './gpu-preview.mjs?v=10';
+import { createLayerInspector } from './layer-images.mjs?v=10';
+import { createMeshRenderer } from './mesh.mjs?v=10';
+import { measureRgba } from './quality.mjs?v=10';
+import {
+  ACTIVATION_NAME, ATTENTION_SIZES, CHAINED_ATTENTION_VARIANT, DEFAULT_ATTENTION_SIZE,
+  DEFAULT_HIDDEN_SIZE, DEFAULT_VARIANT, FIXED_ATTENTION_SIZE, HIDDEN_SIZES, TRANSFORMER_ATTENTION_VARIANT, VARIANTS, attentionShape, weightCount,
+} from './network.mjs?v=10';
+import { CAPTURE_GRID, COMPONENTS, RAY_ENCODING, RAYS_PER_BATCH, orbitView, rayGrid, trainingView } from './rays.mjs?v=10';
 
 const get = id => document.getElementById(id);
 const asset = get('asset');
@@ -12,11 +17,14 @@ const lodMesh = get('lod-mesh');
 const resolution = get('resolution');
 const viewCount = get('view-count');
 const variantSelect = get('variant');
+const hiddenSizeSelect = get('hidden-size');
+const attentionSizeSelect = get('attention-size');
 const yaw = get('yaw');
 const elevation = get('elevation');
 const size = get('size');
 const auto = get('auto');
 const rate = get('rate');
+const dropout = get('dropout-rate');
 const trainButton = get('train');
 const stepButton = get('step');
 const resetButton = get('reset');
@@ -29,10 +37,17 @@ const capture = new OffscreenCanvas(CAPTURE_GRID, CAPTURE_GRID);
 const captureContext = capture.getContext('2d', { willReadFrequently: true });
 const assets = new Map();
 const formatter = new Intl.NumberFormat();
+const rayEncoding = RAY_ENCODING.VIEW_PLANE;
+const chainedExperiment = new URLSearchParams(location.search).get('experiment') === CHAINED_ATTENTION_VARIANT;
+const startingVariant = chainedExperiment ? TRANSFORMER_ATTENTION_VARIANT : DEFAULT_VARIANT;
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`;
+const channelMetrics = ['r', 'g', 'b', 'a'].map(channel => get(`mae-${channel}`));
+const layerInspector = createLayerInspector(get('activation-images'), get('weight-images'));
 
 let mesh, shader, worker, activeAsset, view;
+let hiddenSize = DEFAULT_HIDDEN_SIZE;
+let attentionSize = VARIANTS[startingVariant].defaultAttentionSize ?? DEFAULT_ATTENTION_SIZE;
 let sourceBytes;
 let capturedViews = 0;
 let steps = 0;
@@ -49,8 +64,22 @@ let highestLoss = 0;
 let lastLoss;
 let qualityTimer;
 
-for (const [id, variant] of Object.entries(VARIANTS)) variantSelect.append(new Option(variant.name, id));
-variantSelect.value = DEFAULT_VARIANT;
+for (const [id, variant] of Object.entries(VARIANTS)) {
+  const comparisonVariant = id === CHAINED_ATTENTION_VARIANT || id === TRANSFORMER_ATTENTION_VARIANT;
+  if (comparisonVariant === chainedExperiment) variantSelect.append(new Option(variant.name, id));
+}
+variantSelect.value = startingVariant;
+if (chainedExperiment) {
+  const title = 'Neural LOD · Transformer attention';
+  document.title = title + ' · Random research';
+  get('experiment-title').textContent = title;
+}
+for (const size of HIDDEN_SIZES) hiddenSizeSelect.append(new Option(String(size), String(size)));
+hiddenSizeSelect.value = String(hiddenSize);
+for (const size of ATTENTION_SIZES) attentionSizeSelect.append(new Option(`${size} × ${size}`, String(size)));
+const smallMatrixOption = new Option('8 × 8', String(FIXED_ATTENTION_SIZE));
+attentionSizeSelect.prepend(smallMatrixOption);
+attentionSizeSelect.value = String(attentionSize);
 
 for (const [label, entries] of Object.entries(assetGroups)) {
   const group = document.createElement('optgroup');
@@ -60,32 +89,6 @@ for (const [label, entries] of Object.entries(assetGroups)) {
     group.append(new Option(model.name, model.id));
   }
   asset.append(group);
-}
-
-const attention = get('attention');
-const scoreCells = [];
-for (let row = -1; row < COMPONENTS.length; row++) {
-  for (let column = -1; column < COMPONENTS.length; column++) {
-    const header = row < 0 || column < 0;
-    const cell = document.createElement(header ? 'div' : 'span');
-    if (header) cell.textContent = COMPONENTS[row < 0 ? column : row] ?? '';
-    else scoreCells.push(cell);
-    attention.append(cell);
-  }
-}
-
-function drawAttention(scores) {
-  const limit = scores ? Math.max(1e-6, ...Array.from(scores, Math.abs)) : 1;
-  for (const [index, cell] of scoreCells.entries()) {
-    const value = scores?.[index] ?? 0;
-    const strength = Math.round(Math.abs(value) / limit * 100);
-    const hue = value >= 0 ? '#c8ff83' : '#ad8bfb';
-    cell.style.background = `color-mix(in srgb, ${hue} ${strength}%, #252837)`;
-    cell.title = `${COMPONENTS[Math.floor(index / COMPONENTS.length)]} × ${COMPONENTS[index % COMPONENTS.length]}: ${value.toFixed(4)}`;
-  }
-  attention.setAttribute('aria-label', scores
-    ? `Attention scores for the center ray, query rows by key columns: ${Array.from(scores, value => value.toFixed(3)).join(', ')}`
-    : 'Attention scores start at zero');
 }
 
 function reportError(error) {
@@ -99,10 +102,13 @@ function updateControls() {
   for (const control of [yaw, elevation, size, auto, resolution]) control.disabled = !activeAsset || loading;
   viewCount.disabled = !activeAsset || loading || baking || running;
   variantSelect.disabled = !activeAsset || !worker || loading || baking;
+  hiddenSizeSelect.disabled = variantSelect.disabled;
+  const variant = VARIANTS[variantSelect.value];
+  attentionSizeSelect.disabled = variantSelect.disabled || !variant.attention || Boolean(variant.fixedAttention);
   trainButton.disabled = loading || baking || !worker;
   stepButton.disabled = trainButton.disabled || running;
   resetButton.disabled = trainButton.disabled || (!running && !steps && !inFlight);
-  rate.disabled = loading || !worker;
+  rate.disabled = dropout.disabled = loading || !worker;
   trainButton.textContent = running ? 'Pause training' : steps ? 'Resume training' : 'Start training';
 }
 
@@ -128,29 +134,18 @@ function drawMetrics(loss) {
 function clearQuality() {
   clearTimeout(qualityTimer);
   get('iou').textContent = get('psnr').textContent = '—';
+  for (const metric of channelMetrics) metric.textContent = '—';
 }
 
 function measureQuality() {
   const size = prediction.width;
   const reference = targetContext.getImageData(0, 0, size, size).data;
-  const result = shader.readPixels();
-  const { pixels } = rayGrid(size);
-  let union = 0, overlap = 0, squaredError = 0;
-  for (const index of pixels) {
-    const targetPixel = index * 4;
-    const renderedPixel = ((size - 1 - Math.floor(index / size)) * size + index % size) * 4;
-    const expected = reference[targetPixel + 3], predicted = result[renderedPixel + 3];
-    union += expected >= 128 || predicted >= 128;
-    overlap += expected >= 128 && predicted >= 128;
-    squaredError += ((expected - predicted) / 255) ** 2;
-    for (let channel = 0; channel < 3; channel++) {
-      const error = (reference[targetPixel + channel] * expected - result[renderedPixel + channel] * predicted) / (255 * 255);
-      squaredError += error ** 2;
-    }
+  const { iou, psnr, rgbaMae } = measureRgba(reference, shader.readPixels(), size);
+  get('iou').textContent = iou === null ? '—' : `${(100 * iou).toFixed(1)}%`;
+  get('psnr').textContent = Number.isFinite(psnr) ? `${psnr.toFixed(1)} dB` : '∞ dB';
+  for (const [channel, metric] of channelMetrics.entries()) {
+    metric.textContent = `${(100 * rgbaMae[channel]).toFixed(1)}%`;
   }
-  get('iou').textContent = union ? `${(100 * overlap / union).toFixed(1)}%` : '—';
-  const meanSquare = squaredError / (4 * pixels.length);
-  get('psnr').textContent = meanSquare > 0 ? `${(-10 * Math.log10(meanSquare)).toFixed(1)} dB` : '∞ dB';
 }
 
 function renderNeuralView() {
@@ -227,29 +222,46 @@ function resetLoss() {
 }
 
 function inspectCenterRay() {
-  if (!steps || !VARIANTS[variantSelect.value].attention) return;
-  const { direction } = view;
-  drawAttention(shader.inspect([...direction.map(value => -value), ...direction]));
+  layerInspector.setRay([0, 0, 0, ...view.direction]);
 }
 
 function describeVariant() {
   const variant = VARIANTS[variantSelect.value];
-  get('variant-detail').textContent = `${variant.detail} Switching variants resets weights and keeps the captured views.`;
+  get('variant-detail').textContent = `${variant.detail} Changing the network settings resets weights and keeps the captured views.`;
   const diagram = get('architecture');
   diagram.classList.toggle('without-attention', !variant.attention);
   diagram.classList.toggle('with-second-hidden', Boolean(variant.secondHidden));
-  for (const id of ['attention-figure', 'architecture-attention', 'architecture-score-skip']) {
+  diagram.classList.toggle('with-input-skip-to-second', Boolean(variant.inputSkipToSecond));
+  for (const id of ['architecture-attention', 'architecture-score-skip']) {
     get(id).hidden = !variant.attention;
   }
+  const coordinates = COMPONENTS.length;
+  const { count, size } = attentionShape(variant, attentionSize);
+  smallMatrixOption.hidden = !chainedExperiment && !variant.fixedAttention;
+  attentionSizeSelect.value = String(size);
+  get('attention-size-label').textContent = variant.projectedAttention ? 'Attention width' : 'Attention matrix';
+  for (const option of attentionSizeSelect.options) {
+    option.textContent = variant.projectedAttention ? option.value : option.value + ' × ' + option.value;
+  }
+  const matrixLabel = variant.projectedAttention ? size + ' channels · Learned Q, K, V and output' : size + ' × ' + size + ' weights';
+  const heads = count > 1 ? count + ' heads · ' + matrixLabel + ' per head' : matrixLabel;
+  get('attention-matrix-size').textContent = heads + ' · ' + coordinates + ' × ' + coordinates + ' ray scores';
+  const valueMix = get('attention-value-mix');
+  valueMix.hidden = !variant.scaledAttention;
+  valueMix.lastElementChild.textContent = variant.projectedAttention ? 'Softmax scores × projected values' : 'Softmax scores × ray values';
   get('architecture-second-hidden').hidden = !variant.secondHidden;
-  get('architecture-second-skip').hidden = !variant.secondHidden;
-  get('hidden-activation').textContent = variant.sigmoid ? 'Dense · Sigmoid' : 'Dense · ReLU';
-  get('hidden-input').textContent = variant.raySkip ? '128 units · also receives the raw ray' : '128 hidden units';
+  get('architecture-second-skip').hidden = !variant.secondHidden || !variant.fourier;
+  const activationLabel = `Dense · ${ACTIVATION_NAME[variant.activation]}`;
+  get('hidden-activation').textContent = activationLabel;
+  get('second-hidden-activation').textContent = activationLabel;
+  get('hidden-input').textContent = variant.raySkip ? `${hiddenSize} units · also receives the raw ray` : `${hiddenSize} hidden units`;
+  get('second-hidden-input').textContent = `${hiddenSize} units · ${variant.inputSkipToSecond ? 'Encoded ray skip' : 'Fourier skip'}`;
   const inputSkip = get('architecture-input-skip');
   inputSkip.firstElementChild.textContent = variant.fourier ? 'Fourier' : 'Input';
-  inputSkip.setAttribute('aria-label', `${variant.fourier ? 'Fourier ray features' : 'Encoded ray input'} skip to the 128-unit hidden layer`);
+  const skipLayer = variant.inputSkipToSecond ? 'second' : 'first';
+  inputSkip.setAttribute('aria-label', `${variant.fourier ? 'Fourier ray features' : 'Encoded ray input'} skip to the ${skipLayer} hidden layer`);
   if (sourceBytes) {
-    const bytes = weightCount(variant) * Float32Array.BYTES_PER_ELEMENT;
+    const bytes = weightCount(variant, hiddenSize, attentionSize) * Float32Array.BYTES_PER_ELEMENT;
     get('weight-bytes').textContent = kib(bytes);
     get('size-ratio').textContent = `${(sourceBytes / bytes).toFixed(1)}×`;
   }
@@ -264,8 +276,13 @@ function requestSnapshot() {
   worker.postMessage({ type: 'snapshot', revision });
 }
 
+function resetWorkerModel() {
+  layerInspector.reset(VARIANTS[variantSelect.value], hiddenSize, attentionSize);
+  worker.postMessage({ type: 'reset', variant: variantSelect.value, hiddenSize, attentionSize, rayEncoding });
+}
+
 function initWorker() {
-  const current = new Worker(new URL('./training.mjs', import.meta.url), { type: 'module' });
+  const current = new Worker(new URL('./training.mjs?v=10', import.meta.url), { type: 'module' });
   current.onmessage = ({ data }) => {
     if (worker !== current) return;
     inFlight = false;
@@ -273,6 +290,7 @@ function initWorker() {
       steps = data.steps;
       if (data.weights) {
         shader.upload(data.weights, VARIANTS[variantSelect.value]);
+        layerInspector.setWeights(data.weights);
         renderNeuralView();
         inspectCenterRay();
       }
@@ -302,8 +320,9 @@ function initWorker() {
   };
   worker = current;
   inFlight = refreshPending = false;
-  worker.postMessage({ type: 'reset', variant: variantSelect.value });
+  resetWorkerModel();
   sendRate();
+  sendDropout();
 }
 
 function drawView() {
@@ -329,8 +348,19 @@ function updateFootprint() {
 }
 
 function sendRate() {
-  get('rate-value').textContent = Number(rate.value).toFixed(4);
-  worker?.postMessage({ type: 'rate', value: Number(rate.value) });
+  const value = 10 ** Number(rate.value);
+  const display = Number(value.toPrecision(3)).toString();
+  get('rate-value').textContent = display;
+  rate.setAttribute('aria-valuetext', display);
+  worker?.postMessage({ type: 'rate', value });
+}
+
+function sendDropout() {
+  const percent = Number(dropout.value);
+  const display = `${percent}%`;
+  get('dropout-rate-value').textContent = display;
+  dropout.setAttribute('aria-valuetext', display);
+  worker?.postMessage({ type: 'dropout', value: percent / 100 });
 }
 
 async function selectAsset(id) {
@@ -370,7 +400,6 @@ function resetDataset() {
   capturedViews = steps = 0;
   resetLoss();
   clearQuality();
-  drawAttention();
   drawMetrics();
   get('views').textContent = `0 / ${viewCount.value}`;
   describeDataset();
@@ -379,7 +408,7 @@ function resetDataset() {
 
 function describeDataset() {
   const candidates = formatter.format(rayGrid(CAPTURE_GRID).pixels.length * Number(viewCount.value));
-  get('ray-count').textContent = `One ${CAPTURE_GRID} × ${CAPTURE_GRID} mesh render per camera angle. ${candidates} sphere-entry rays available, sampled ${RAYS_PER_BATCH} at a time. Changing the angle count clears training.`;
+  get('ray-count').textContent = `One ${CAPTURE_GRID} × ${CAPTURE_GRID} mesh render per camera angle. ${candidates} rays cross the proxy sphere, sampled ${RAYS_PER_BATCH} at a time. Changing the angle count clears training.`;
 }
 
 async function prepareViews() {
@@ -392,9 +421,7 @@ async function prepareViews() {
     for (let index = capturedViews; index < total; index++) {
       if (index % 3 === 0) await nextFrame();
       if (!worker) return false;
-      const azimuth = (index * 137.50776405003785) % 360;
-      const altitude = Math.asin(1 - 2 * (index + 0.5) / total) * 180 / Math.PI;
-      const sample = orbitView(azimuth, altitude);
+      const sample = trainingView(index, total);
       mesh.draw(captureContext, CAPTURE_GRID, sample.direction);
       const buffer = captureContext.getImageData(0, 0, CAPTURE_GRID, CAPTURE_GRID).data.buffer;
       worker.postMessage({ type: 'addView', view: sample, buffer }, [buffer]);
@@ -442,11 +469,10 @@ function resetTraining(message) {
   resetLoss();
   clearQuality();
   refreshPending = false;
-  worker.postMessage({ type: 'reset', variant: variantSelect.value });
+  resetWorkerModel();
   status.textContent = message;
   drawPrediction();
   drawMetrics();
-  drawAttention();
   updateControls();
 }
 
@@ -454,6 +480,27 @@ resetButton.addEventListener('click', () => resetTraining('Weights reset.'));
 variantSelect.addEventListener('change', () => {
   describeVariant();
   resetTraining('Variant changed. Ready to train.');
+});
+hiddenSizeSelect.addEventListener('change', () => {
+  const width = Number(hiddenSizeSelect.value);
+  try {
+    const nextShader = createShaderPreview(prediction, width, rayEncoding);
+    shader.dispose();
+    shader = nextShader;
+  } catch (error) {
+    hiddenSizeSelect.value = String(hiddenSize);
+    reportError(error);
+    return;
+  }
+  hiddenSize = width;
+  get('error').hidden = true;
+  describeVariant();
+  resetTraining('Hidden width changed. Ready to train.');
+});
+attentionSizeSelect.addEventListener('change', () => {
+  attentionSize = Number(attentionSizeSelect.value);
+  describeVariant();
+  resetTraining('Attention matrix changed. Ready to train.');
 });
 
 asset.addEventListener('change', () => selectAsset(asset.value));
@@ -472,6 +519,7 @@ resolution.addEventListener('change', scheduleView);
 size.addEventListener('input', updateFootprint);
 auto.addEventListener('change', drawPrediction);
 rate.addEventListener('input', sendRate);
+dropout.addEventListener('input', sendDropout);
 
 let drag;
 for (const stage of document.querySelectorAll('.orbit-stage')) {
@@ -490,12 +538,11 @@ for (const stage of document.querySelectorAll('.orbit-stage')) {
   stage.addEventListener('lostpointercapture', () => { drag = undefined; });
 }
 
-drawAttention();
 describeVariant();
 describeDataset();
 new ResizeObserver(drawLoss).observe(chart);
 try {
-  shader = createShaderPreview(prediction);
+  shader = createShaderPreview(prediction, hiddenSize, rayEncoding);
   mesh = createMeshRenderer();
   selectAsset(asset.value);
   setInterval(() => { if (running && !inFlight) requestSnapshot(); }, 550);

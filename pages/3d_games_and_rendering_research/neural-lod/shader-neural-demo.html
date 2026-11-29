@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neural LOD · Transformer block</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #151813; color: #eff5e9; }
+    main { max-width: 58rem; margin: auto; padding: 2rem 1rem; }
+    a { color: #c4e8a7; }
+    h1 { font-size: clamp(1.65rem, 5vw, 2.6rem); line-height: 1.12; margin: 1rem 0 .5rem; }
+    .previews { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .8rem; margin-block: 1.25rem; }
+    figure { margin: 0; }
+    figcaption { margin-bottom: .4rem; }
+    canvas { display: block; width: 100%; height: auto; background: #222a20; border-radius: .45rem; touch-action: none; }
+    .controls { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+    .sliders { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; margin-block: 1rem; }
+    .rate { max-width: 27rem; margin: 1rem 0; }
+    .rate label { display: flex; justify-content: space-between; gap: .75rem; }
+    .sliders input, .rate input { display: block; width: 100%; accent-color: #c4e8a7; }
+    button { font: inherit; padding: .45rem .75rem; }
+    [hidden] { display: none; }
+    #status { color: #c2cabb; }
+    #error { color: #ffbcb1; }
+  </style>
+  <script type="importmap">
+    {"imports":{"three":"../models/flying-cars/previews/vendor/three.module.js","three/addons/":"../models/flying-cars/previews/vendor/addons/"}}
+  </script>
+  <script type="module" src="./shader-neural-demo.mjs?v=2"></script>
+</head>
+<body>
+  <main>
+    <nav aria-label="Research pages"><a href="./shader-neural-api.html">TypeScript API</a></nav>
+    <h1>Neural LOD · Transformer block</h1>
+    <p>Train a Transformer to render a park bench from camera rays. Drag either view to orbit.</p>
+    <div class="previews">
+      <figure><figcaption>Target mesh</figcaption><canvas id="target" width="128" height="128" aria-label="Target mesh"></canvas></figure>
+      <figure><figcaption>Shader prediction</figcaption><canvas id="prediction" width="128" height="128" aria-label="Transformer prediction"></canvas></figure>
+    </div>
+    <div class="sliders">
+      <label>Orbit <input id="yaw" type="range" min="-180" max="180" value="32" disabled></label>
+      <label>Elevation <input id="pitch" type="range" min="-85" max="85" value="14" disabled></label>
+    </div>
+    <div class="controls">
+      <button id="train" disabled>Start training</button>
+      <button id="step" disabled>Train one batch</button>
+      <button id="reset" disabled>Reset weights</button>
+      <span>Batch <output id="batches">0</output></span>
+      <span>Loss <output id="loss">—</output></span>
+    </div>
+    <div class="rate">
+      <label for="rate">Learning rate <output id="rate-value" for="rate">0.001</output></label>
+      <input id="rate" type="range" min="-5" max="-0.5" step="0.01" value="-3" aria-valuetext="0.001" disabled>
+    </div>
+    <p id="status" role="status">Loading the park bench…</p>
+    <p id="error" role="alert" hidden></p>
+  </main>
+</body>
+</html>

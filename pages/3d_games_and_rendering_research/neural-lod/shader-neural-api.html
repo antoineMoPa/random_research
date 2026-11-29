@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shader neural networks · TypeScript API proposal</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+      --background: light-dark(#f5f5f1, #161714);
+      --foreground: light-dark(#1e241a, #eef0e8);
+      --muted: light-dark(#505a4a, #bac2b3);
+      --surface: light-dark(#ffffff, #20231d);
+      --line: light-dark(#ccd2c5, #454d3e);
+      --accent: light-dark(#315830, #bcdf9e);
+      font: 16px/1.6 system-ui, sans-serif;
+    }
+    body { margin: 0; background: var(--background); color: var(--foreground); }
+    main { max-width: 62rem; margin: auto; padding: 3.5rem 1.25rem; }
+    header { max-width: 46rem; margin-bottom: 2.5rem; }
+    h1, h2 { line-height: 1.16; }
+    h1 { font-size: clamp(2.15rem, 6vw, 3.5rem); margin: 0; letter-spacing: -.035em; }
+    h2 { font-size: clamp(1.4rem, 4vw, 1.85rem); margin: 0 0 .7rem; }
+    p { margin: .65rem 0; }
+    a { color: var(--accent); text-underline-offset: .19em; }
+    header p, .note { color: var(--muted); }
+    section { border-top: 1px solid var(--line); padding: 1.5rem 0; }
+    pre { background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; overflow: auto; padding: 1rem; margin: 1rem 0; }
+    code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
+    pre code { line-height: 1.55; }
+    pre:focus-visible { outline: 2px solid var(--accent); }
+    dl { margin: 1rem 0 0; }
+    dt { font-weight: 650; color: var(--accent); margin-top: .9rem; }
+    dd { margin: .2rem 0 0; }
+    @media (max-width: 38rem) { main { padding-top: 2rem; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Shader neural networks</h1>
+      <p>TypeScript API proposal for composing trainable networks and running them in WebGL 2. The builder follows the <code>glFilters()</code> pattern. Add layers in order, then compile the chain for repeated use.</p>
+      <p><a href="./shader-neural-demo.html?v=2">Try the Transformer block demo</a></p>
+      <p><a href="https://antoinemopa.github.io/webgl-filters/api/">glFilters API reference</a></p>
+    </header>
+
+    <section aria-labelledby="basic">
+      <h2 id="basic">Build and apply a model</h2>
+      <pre tabindex="0" aria-label="TypeScript example for building and applying a model"><code>import { glNeural, dense, relu, sigmoid, type TensorBatch } from "./shader-neural";
+
+const model = glNeural({ inputShape: [6] })
+  .addLayer(dense({ units: 64 }))
+  .addLayer(relu())
+  .addLayer(dense({ units: 4 }))
+  .addLayer(sigmoid())
+  .compile({ gl, seed: 42 });
+
+const rays: TensorBatch&lt;[6]&gt; = { data: rayData, shape: [rayCount, 6] };
+const result = model.apply(rays);</code></pre>
+      <p>Each layer consumes the previous layer’s output. Here <code>rayData</code> is a <code>Float32Array</code>. A batch of shape <code>[N, 6]</code> produces a tensor of shape <code>[N, 4]</code>. The result stays on the GPU until you call <code>result.read()</code>. Release the result with <code>result.dispose()</code> and the model with <code>model.dispose()</code>.</p>
+    </section>
+
+    <section aria-labelledby="lod">
+      <h2 id="lod">Wire the Neural LOD model</h2>
+      <pre tabindex="0" aria-label="TypeScript example for ray attention and skip connections"><code>import {
+  glNeural, rayBins, selfAttention, addFrom, layerNorm, flatten,
+  concatFrom, dense, sigmoid, dropout,
+} from "./shader-neural";
+
+const lod = glNeural({ inputShape: [6] })
+  .addLayer(rayBins({ bins: 12 }))
+  .save("encodedRay")
+  .addLayer(selfAttention({ heads: 1, headWidth: 24 }), {
+    save: { scores: "attentionScores" },
+  })
+  .addLayer(addFrom("encodedRay"))
+  .addLayer(layerNorm())
+  .addLayer(flatten())
+  .addLayer(concatFrom("attentionScores"))
+  .addLayer(dense({ units: 256 }), { id: "hidden1" })
+  .addLayer(sigmoid())
+  .addLayer(dropout({ rate: 0.1 }))
+  .addLayer(concatFrom("encodedRay"))
+  .addLayer(dense({ units: 256 }), { id: "hidden2" })
+  .addLayer(sigmoid())
+  .addLayer(dropout({ rate: 0.1 }))
+  .addLayer(dense({ units: 4 }), { id: "rgba" })
+  .addLayer(sigmoid())
+  .compile({ gl, seed: 42 });</code></pre>
+      <p><code>.save()</code> names the current output and keeps the chain moving. The attention block can also expose its scaled scores before softmax. <code>addFrom()</code> requires a matching shape. <code>concatFrom()</code> appends the saved tensor’s flattened features to the current vector. The score map feeds the first dense layer and the encoded ray feeds the second.</p>
+      <p><code>selfAttention()</code> owns the learned query, key, value and output projections. The output projection returns the input feature width so the residual addition lines up. Use <code>transformer({ heads, headWidth, feedForwardWidth })</code> when you want the attention and feed-forward sublayers with both residual and LayerNorm pairs in one block. <code>compile()</code> checks shapes, saved tensor names and layer IDs before building shaders.</p>
+    </section>
+
+    <section aria-labelledby="training">
+      <h2 id="training">Train in batches and render from camera uniforms</h2>
+      <pre tabindex="0" aria-label="TypeScript example for training, rendering and cleanup"><code>import { adam, rgbaLoss } from "./shader-neural";
+
+const trainer = lod.createTrainer({
+  loss: rgbaLoss(),
+  optimizer: adam({ learningRate: 0.002 }),
+});
+
+const preview = lod.compileRayPass({
+  inputGLSL: rayInputGLSL,
+  uniforms: { cameraRight: "vec3", cameraUp: "vec3", direction: "vec3" },
+});
+
+const { loss, step } = await trainer.step({ inputs: rays, targets: rgba });
+preview.draw({ cameraRight, cameraUp, direction });
+const checkpoint = lod.snapshot();
+
+preview.dispose();
+trainer.dispose();
+lod.dispose();</code></pre>
+      <dl>
+        <dt>Training</dt>
+        <dd>The first backend runs forward and backward in a worker using the same graph and initial weights as WebGL inference. <code>step()</code> accepts two tensors with a leading batch dimension. It applies one batch and publishes updated weights before it resolves. The page owns sampling, scheduling and the loss graph. Dropout applies during training.</dd>
+        <dt>Ray preview</dt>
+        <dd>The demo supplies a GLSL function <code>bool modelInput(out float ray[6])</code>. It writes the per-pixel ray or returns <code>false</code> for transparent pixels. TypeScript infers the arguments to <code>draw()</code> from the uniform declarations. The compiler embeds the model in the fragment pass. Orbiting updates camera uniforms and redraws with the current weights.</dd>
+        <dt>Inspection and checkpoints</dt>
+        <dd><code>lod.inspect(rays, { taps: ["attentionScores"] })</code> evaluates saved activations on the CPU with the current weights. <code>snapshot()</code> returns model weights by layer ID and shape. <code>loadWeights(checkpoint)</code> validates both before upload. Load weights before creating a trainer so the worker starts from the same checkpoint. A weight snapshot omits Adam’s moments and the training step.</dd>
+      </dl>
+    </section>
+
+    <section aria-labelledby="first-cut">
+      <h2 id="first-cut">First implementation</h2>
+      <p>Build the chain builder, tensor shape checks, dense layers, activations, skip connections and the worker trainer first. Then add attention, the ray fragment pass and weight inspection. Use Neural LOD as the first consumer and compare losses and RGBA outputs against the current implementation on the same batches with equivalent weights.</p>
+      <p class="note">The proposed first release uses WebGL for inference and a worker for training. A GPU training backend can implement the same batch interface once the graph and layer contracts are exercised by the demo.</p>
+    </section>
+  </main>
+</body>
+</html>
