@@ -2,6 +2,7 @@ export const CAPTURE_GRID = 192;
 export const RAYS_PER_BATCH = 64;
 export const FRAME_RADIUS = 1.08;
 export const COMPONENTS = ['Px', 'Py', 'Pz', 'Dx', 'Dy', 'Dz'];
+export const RAY_ENCODING = { SPHERE_ENTRY: 0, IMAGE_PLANE: 1, VIEW_PLANE: 2 };
 
 const grids = new Map();
 export function rayGrid(size) {
@@ -33,6 +34,12 @@ export function orbitView(yaw, elevation) {
   };
 }
 
+export function trainingView(index, total) {
+  const azimuth = (index * 137.50776405003785) % 360;
+  const altitude = Math.asin(1 - 2 * (index + 0.5) / total) * 180 / Math.PI;
+  return orbitView(azimuth, altitude);
+}
+
 export function writeEntryRay(ray, offset, { direction, right, up }, offsets, pixel) {
   const index = pixel * 3;
   const x = offsets[index], y = offsets[index + 1], depth = offsets[index + 2];
@@ -42,4 +49,16 @@ export function writeEntryRay(ray, offset, { direction, right, up }, offsets, pi
     ray[offset + axis] = x * right[axis] + y * up[axis] - depth * direction[axis];
     ray[offset + 3 + axis] = direction[axis];
   }
+}
+
+export function writeImagePlaneRay(ray, offset, _view, offsets, pixel) {
+  const index = pixel * 3;
+  ray[offset] = offsets[index];
+  ray[offset + 1] = offsets[index + 1];
+  ray.fill(0, offset + 2, offset + COMPONENTS.length);
+}
+
+export function writeViewPlaneRay(ray, offset, view, offsets, pixel) {
+  writeImagePlaneRay(ray, offset, view, offsets, pixel);
+  ray.set(view.direction, offset + 3);
 }

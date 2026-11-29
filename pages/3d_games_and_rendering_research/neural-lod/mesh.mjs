@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { FRAME_RADIUS } from './rays.mjs';
+import { FRAME_RADIUS } from './rays.mjs?v=10';
 
 // The hover van's authored tilt is also corrected in its catalog preview.
 const hoverVanRotation = new THREE.Quaternion(
