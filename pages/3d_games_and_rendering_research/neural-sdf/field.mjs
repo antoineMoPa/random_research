@@ -1,4 +1,4 @@
-import { frameRadius } from './mesh-rays.mjs?v=3';
+import { frameRadius } from './mesh-rays.mjs?v=4';
 
 export const REFERENCE_SLICE_SIDE = 128;
 export const DISTANCE_BAND = 0.18;
@@ -21,6 +21,24 @@ function viewGap(x, y, z, { side, right, up, direction, depths }) {
   return depth - dot(x, y, z, direction);
 }
 
+function writeTarget(data, sample, distance, capture, pixel) {
+  const offset = sample * 5;
+  data[offset] = distance;
+  for (let channel = 0; channel < 4; channel++) {
+    data[offset + channel + 1] = capture.rgba[pixel + channel] / 255;
+  }
+}
+
+// Exact surface samples keep held-out color metrics independent of field offsets.
+export function sampleSurfacePoints({ inputs, targets }, captures, rng) {
+  for (let i = 0; i < targets.shape[0]; i++) {
+    const capture = captures[Math.floor(rng() * captures.length)];
+    const pixel = capture.hits[Math.floor(rng() * capture.hits.length)];
+    inputs.data.set(capture.positions.subarray(pixel, pixel + 3), i * 3);
+    writeTarget(targets.data, i, 0, capture, pixel);
+  }
+}
+
 export function samplePoints({ inputs, targets }, captures, rng) {
   for (let i = 0; i < targets.shape[0]; i++) {
     if (i % 16 === 15) {
@@ -29,7 +47,7 @@ export function samplePoints({ inputs, targets }, captures, rng) {
       const clearance = 0.08;
       if (captures.some(capture => viewGap(...point, capture) > clearance)) {
         inputs.data.set(point, i * 3);
-        targets.data[i] = clearance;
+        targets.data.set([clearance, 0, 0, 0, 0], i * 5);
         continue;
       }
     }
@@ -59,7 +77,7 @@ export function samplePoints({ inputs, targets }, captures, rng) {
       const seenFree = captures.some(view => view !== capture && viewGap(x, y, z, view) > visibilityMargin);
       target = seenFree ? offset : -0.65 * offset;
     }
-    targets.data[i] = target;
+    writeTarget(targets.data, i, target, capture, pixel);
   }
 }
 

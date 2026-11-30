@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Shader neural GPU residency checks</title>
+<pre id="result">Running…</pre>
+<script type="module">
+import { adam, dense, glNeural, mse, uploadTensor } from '../dist/index.js';
+
+const check = (condition, message) => { if (!condition) throw new Error(message); };
+const close = (actual, expected, message, tolerance = 2e-4) => {
+  check(actual.length === expected.length, message + ': length');
+  actual.forEach((value, i) => check(Math.abs(value - expected[i]) < tolerance, `${message}: ${i}: ${value} vs ${expected[i]}`));
+};
+const throws = (run, message) => { let caught = false; try { run(); } catch { caught = true; } check(caught, message); };
+try {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  check(gl, 'WebGL 2 required');
+  let reads = 0, uploads = 0;
+  const readPixels = gl.readPixels.bind(gl), texSubImage2D = gl.texSubImage2D.bind(gl);
+  gl.readPixels = (...args) => { reads++; return readPixels(...args); };
+  gl.texSubImage2D = (...args) => { if (ArrayBuffer.isView(args.at(-1))) uploads++; return texSubImage2D(...args); };
+  const graph = () => glNeural({ inputShape: [3] }).addLayer(dense({ units: 5 }));
+  const inputs = { shape: [3, 3], data: Float32Array.of(.2, -.3, .4, -.7, .5, .6, .9, -.1, -.8) };
+  const targets = { shape: [3, 5], data: Float32Array.from({ length: 15 }, (_, i) => (i - 7) / 10) };
+  const cpu = graph().compileCpu({ loss: mse(), optimizer: adam(), seed: 123 });
+  const gpu = graph().compileGpu({ gl, loss: mse(), optimizer: adam(), batchCapacity: 3, seed: 123 });
+  const inference = graph().compile({ gl, seed: 123 });
+  const inputTexture = uploadTensor(gl, inputs), targetTexture = uploadTensor(gl, targets);
+  const expected = cpu.predict(inputs).data;
+  reads = uploads = 0;
+  const first = gpu.apply(inputTexture);
+  check(reads === 0 && uploads === 0, 'GPU apply must not transfer tensor data through CPU');
+  check(first.width === 2 && first.height === 3 && first.gl === gl, 'Packed output metadata');
+  close(first.read(), expected, 'GPU apply numeric result and row padding');
+  close(inference.apply(inputs).read(), expected, 'CPU-input inference compatibility');
+  reads = uploads = 0;
+  const second = inference.apply(inputTexture);
+  check(reads === 0 && uploads === 0, 'GPU-input inference must not transfer tensor data');
+  close(second.read(), expected, 'Inference reads packed GPU input');
+
+  const chainedGraph = () => glNeural({ inputShape: [5] }).addLayer(dense({ units: 2 }));
+  const chain = chainedGraph().compileGpu({ gl, loss: mse(), optimizer: adam(), batchCapacity: 3, seed: 42 });
+  const chainCpu = chainedGraph().compileCpu({ loss: mse(), optimizer: adam(), seed: 42 });
+  reads = uploads = 0;
+  const chained = chain.apply(first);
+  check(reads === 0 && uploads === 0, 'Chained inference must stay GPU-resident');
+  close(chained.read(), chainCpu.predict({ shape: [3, 5], data: expected }).data, 'Chained GPU inference');
+
+  reads = uploads = 0;
+  gpu.step(inputTexture, targetTexture);
+  check(reads === 0 && uploads === 0, 'GPU-input training must not transfer tensor data');
+  cpu.step({ inputs, targets });
+  const cpuWeights = cpu.snapshot(), gpuWeights = gpu.snapshot();
+  cpuWeights.parameters.forEach((p, i) => close(gpuWeights.parameters[i].data, p.data, 'GPU training equals CPU Adam', 5e-4));
+  close(first.read(), expected, 'Owned inference snapshot survives subsequent training');
+
+  reads = uploads = 0;
+  const metrics = gpu.measure(inputTexture, targetTexture);
+  check(reads === 0 && uploads === 0, 'GPU metrics reduction must not read or upload batches');
+  const actual = gpu.predict(inputs).data;
+  const expectedMae = Array.from({ length: 5 }, (_, c) => [0, 1, 2].reduce((sum, row) => sum + Math.abs(actual[row * 5 + c] - targets.data[row * 5 + c]), 0) / 3);
+  close(metrics.read(), expectedMae, 'GPU mean absolute errors');
+  check(metrics.width === 2 && metrics.height === 1, 'Metrics contain only reduced scalars');
+
+  throws(() => gpu.apply({ ...inputTexture, gl: document.createElement('canvas').getContext('webgl2') }), 'Reject another context');
+  throws(() => gpu.apply({ ...inputTexture, shape: [3, 4] }), 'Reject wrong shape');
+  throws(() => gpu.apply({ ...inputTexture, width: 0 }), 'Reject undersized texture');
+  throws(() => gpu.measure(inputTexture, { ...targetTexture, shape: [2, 5] }), 'Reject mismatched metric counts');
+  throws(() => uploadTensor(gl, { shape: [1, 3], data: Float32Array.of(NaN, 0, 0) }), 'Reject invalid CPU data');
+  first.dispose(); throws(() => first.texture, 'Reject disposed texture access');
+  metrics.dispose(); second.dispose(); chained.dispose(); inputTexture.dispose(); targetTexture.dispose();
+  gpu.dispose(); inference.dispose(); chain.dispose();
+  check(gl.getError() === gl.NO_ERROR, 'No WebGL errors');
+  document.querySelector('#result').textContent = 'PASS: packed GPU inference, chaining, GPU-input training, Adam parity, snapshot lifetime, scalar metrics, CPU compatibility, and validation.';
+  document.body.dataset.state = 'passed';
+} catch (error) {
+  document.querySelector('#result').textContent = error.stack;
+  document.body.dataset.state = 'failed';
+}
+</script>

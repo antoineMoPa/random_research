@@ -117,10 +117,7 @@ export function createLayerImages(activationDetails, weightDetails) {
     position: 'Learned coordinate features',
     features: 'Attention residual output',
     hidden1: 'Hidden activation',
-    output: 'Signed distance',
-    'color-coordinates': 'Appearance position and direction',
-    'color-hidden1': 'Appearance hidden activation',
-    'color-output': 'Ray red, green, blue, alpha',
+    output: 'Signed distance, red, green, blue, alpha',
   };
   const weightNames = {
     position: 'Coordinate projection',
@@ -129,15 +126,13 @@ export function createLayerImages(activationDetails, weightDetails) {
     'qkv.attention.value': 'Value projection',
     'qkv.attention.output': 'Attention output projection',
     hidden1: 'Hidden 1',
-    field: 'Distance output',
-    'color-hidden1': 'Appearance hidden 1',
-    'color-field': 'RGBA appearance output',
+    field: 'Distance and RGBA output',
   };
   return {
     activations(values) {
       for (const [key, { shape, data }] of Object.entries(values)) {
         drawActivation(activationNames[key], data, shape.at(-1), {
-          positive: ['position', 'hidden1', 'color-hidden1', 'color-output'].includes(key),
+          positive: ['position', 'hidden1'].includes(key),
         });
       }
     },

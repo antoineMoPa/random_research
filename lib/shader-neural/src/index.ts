@@ -3,13 +3,16 @@ import { createGpuTraining } from './gpu-training.js';
 import { batchSize, createReference, type Adam, type Loss } from './reference.js';
 import { createWebGL, type RayPassOptions, type UniformKind } from './webgl.js';
 import { type Request, type Response } from './trainer-worker.js';
+import { type TensorInput } from './gpu-tensor.js';
 
 export {
   addFrom, bilinearAttention, concatFrom, dense, dropout, flatten, fourierFeatures, from, layerNorm, rayBins, relu,
   selfAttention, sigmoid, softmax, transformer,
 } from './graph.js';
 export type { Layer, Shape, TensorBatch } from './graph.js';
-export type { DrawUniforms, GpuTensor, RayPassOptions, UniformKind } from './webgl.js';
+export type { DrawUniforms, GpuTensor, GpuTensorView, TensorInput, RayPassOptions, UniformKind } from './webgl.js';
+
+export { uploadTensor } from './gpu-tensor.js';
 
 export const mse = (): Loss => 'mse';
 export const rgbaLoss = (): Loss => 'rgba';
@@ -191,7 +194,7 @@ export function glNeural({ inputShape }: { inputShape: Shape }) {
 
       return {
         weightCount: graph.weightCount,
-        apply(input: TensorBatch) {
+        apply(input: TensorInput) {
           ensureAlive();
           return gpu.apply(input, parameters);
         },

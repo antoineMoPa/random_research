@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Neural SDF GPU supervision checks</title>
+<pre id="result">Running…</pre>
+<script type="module">
+import { createGpuSamples } from '../gpu-samples.mjs?v=1';
+const check = (value, message) => { if (!value) throw new Error(message); };
+const close = (a, b, message) => check(Math.abs(a - b) < 2e-5, `${message}: ${a} vs ${b}`);
+try {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  check(gl.getExtension('EXT_color_buffer_float'), 'Float render targets required');
+  const side = 8, count = 64;
+  const framebuffer = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  const resources = [];
+  for (const [attachment, color] of [[0, [.2, .4, .6, .8]], [1, [0, 0, 0, 1]]]) {
+    const texture = gl.createTexture(); resources.push(texture);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, attachment ? gl.RGBA32F : gl.RGBA8, side, side);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + attachment, gl.TEXTURE_2D, texture, 0);
+  }
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.clearBufferfv(gl.COLOR, 0, Float32Array.of(.2, .4, .6, .8));
+  gl.clearBufferfv(gl.COLOR, 1, Float32Array.of(0, 0, 0, 1));
+  const mesh = { captureGpu: () => ({ framebuffer, side }) };
+  const sampler = createGpuSamples(gl, mesh, count, side);
+  const camera = { right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1] };
+  let reads = 0, uploads = 0;
+  const read = gl.readPixels.bind(gl), upload = gl.texSubImage2D.bind(gl);
+  gl.readPixels = (...args) => { reads++; return read(...args); };
+  gl.texSubImage2D = (...args) => { uploads++; return upload(...args); };
+  const readView = view => {
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, view.texture, 0);
+    const data = new Float32Array(view.width * view.height * 4);
+    gl.readPixels(0, 0, view.width, view.height, gl.RGBA, gl.FLOAT, data);
+    gl.deleteFramebuffer(fbo);
+    return data;
+  };
+  sampler.capture(camera);
+  const first = sampler.sample(72);
+  check(reads === 0 && uploads === 0, 'Capture and sample must stay on GPU');
+  const points = readView(first.inputs), targets = readView(first.targets);
+  let surface = 0, inside = 0, outside = 0, anchors = 0;
+  for (let row = 0; row < count; row++) {
+    const base = row * 8, kind = row % 8;
+    const [x, y, z] = points.slice(base, base + 3);
+    check([x, y, z].every(value => Number.isFinite(value) && Math.abs(value) <= 1), 'Finite positions inside cube');
+    const d = targets[base];
+    check(Number.isFinite(d), 'Finite distance');
+    if (row % 16 === 15 && targets[base + 4] === 0) {
+      close(d, .08, 'Empty anchor distance');
+      close(targets[base + 1], 0, 'Empty anchor red'); anchors++;
+      continue;
+    }
+    close(x, 0, 'Ray sample X'); close(y, 0, 'Ray sample Y');
+    for (let c = 0; c < 3; c++) close(targets[base + c + 1], [.2, .4, .6][c], 'RGBA concatenation');
+    close(targets[base + 4], .8, 'Alpha in second packed texel');
+    if (kind < 2) { close(d, 0, 'Surface target'); close(z, 0, 'Surface XYZ'); surface++; }
+    else if (kind < 4) { close(d, -z, 'Front distance'); check(z < 0 && d > 0, 'Front sign'); outside++; }
+    else if (kind < 7) { close(d, -.65 * z, 'Weak interior target'); check(z > 0 && d < 0, 'Interior sign'); inside++; }
+    else { close(d, Math.min(.18, -z), 'Far free-space distance'); outside++; }
+  }
+  sampler.sample(72);
+  const repeat = readView(first.targets);
+  check(repeat.every((value, i) => value === targets[i]), 'Same seed is deterministic');
+  sampler.sample(73);
+  check(readView(first.inputs).some((value, i) => value !== points[i]), 'New seed changes samples');
+  for (let i = 0; i < 25; i++) sampler.capture(camera);
+  reads = uploads = 0;
+  sampler.sample(99);
+  check(reads === 0 && uploads === 0, 'Rolling ring buffer remains GPU-only');
+  check(readView(first.targets).every(Number.isFinite), 'Ring buffer produces finite targets');
+  check(surface && inside && outside, 'All supervision strata represented');
+  sampler.dispose(); resources.forEach(texture => gl.deleteTexture(texture)); gl.deleteFramebuffer(framebuffer);
+  check(gl.getError() === gl.NO_ERROR, 'No WebGL errors');
+  document.querySelector('#result').textContent = `PASS: GPU-only capture ring and sampling, packed XYZ/distance/RGBA, deterministic seeds, signs, bounds, and empty anchors (${anchors}).`;
+  document.body.dataset.state = 'passed';
+} catch (error) {
+  document.querySelector('#result').textContent = error.stack;
+  document.body.dataset.state = 'failed';
+}
+</script>

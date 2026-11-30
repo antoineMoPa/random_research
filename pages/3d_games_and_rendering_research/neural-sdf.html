@@ -78,14 +78,14 @@
       }
     }
   </script>
-  <script type="module" src="./neural-sdf/lab.mjs?v=18"></script>
+  <script type="module" src="./neural-sdf/lab.mjs?v=23"></script>
 </head>
 <body>
   <main>
     <header>
       <a href="../../">← Random research</a>
       <h1>Neural SDF for the hover van</h1>
-      <p class="muted">Learn a signed field and view-dependent RGBA from depth and color renders of the hover van.</p>
+      <p class="muted">Learn signed distance and RGBA together in one network from depth and color renders of the hover van.</p>
     </header>
 
     <section class="card" aria-label="Distance field preview">
@@ -103,8 +103,8 @@
       <div class="controls">
         <label>View
           <select id="mode">
-            <option value="color">Colored surface</option>
-            <option value="surface">Zero surface</option>
+            <option value="color">Colored density</option>
+            <option value="surface">Density</option>
             <option value="slice">XY slice</option>
           </select>
         </label>
@@ -145,18 +145,19 @@
               <output id="rate-value" class="value">0.002</output>
             </label>
           </div>
-          <p id="attention-width-help" class="muted">Network settings apply to both networks. Changing them resets training.</p>
+          <p id="attention-width-help" class="muted">Changing network settings resets training.</p>
+          <p class="muted">Loss and held-out errors refresh about once per 0.8 seconds; the chart records sampled batches. Activations and weights are read only while their panels are open.</p>
           <p id="status" class="muted" role="status">Loading the hover van mesh…</p>
           <p id="error" role="alert" hidden></p>
           <dl class="metrics">
             <div><dt>Batches</dt><dd><output id="batches">0</output></dd></div>
-            <div><dt>Field training MSE</dt><dd><output id="loss">—</output></dd></div>
+            <div><dt>Distance + RGBA training MSE</dt><dd><output id="loss">—</output></dd></div>
             <div><dt>Held-out ray-target MAE</dt><dd><output id="error-mae">—</output></dd></div>
             <div><dt>Held-out RGB MAE</dt><dd><output id="color-mae">—</output></dd></div>
             <div><dt>Held-out alpha MAE</dt><dd><output id="alpha-mae">—</output></dd></div>
           </dl>
-          <canvas class="loss-chart" id="loss-chart" width="640" height="150" role="img" aria-label="Training loss by batch"></canvas>
-          <p class="muted">Training adds fresh random-angle mesh renders. First hits mark the surface, samples in front mark free space, and samples just behind supply weak interior targets unless another view sees free space. The preview traces the learned field directly and refines each crossing with the same network.</p>
+          <canvas class="loss-chart" id="loss-chart" width="640" height="150" role="img" aria-label="Sampled training loss by batch"></canvas>
+          <p class="muted">Training adds fresh random-angle mesh renders and samples their textures directly on the GPU. First hits mark the surface, samples in front mark free space, and samples just behind supply weak interior targets unless another view sees free space. Each target combines distance and the captured RGBA; surface colors extend along their sampled rays. One XYZ network predicts all five values. The preview converts distance to density with a Laplace CDF (width 0.02, density scale 50), multiplies density by predicted material alpha, and composites up to 32 evenly spaced samples inside the bounding box, stopping when transmittance falls below 1%.</p>
         </section>
         <section class="card details" aria-labelledby="model-size-title">
           <h2 id="model-size-title">Model size</h2>
@@ -170,7 +171,7 @@
         </section>
         <details class="card layer-inspector" id="activation-images">
           <summary>Layer images</summary>
-          <p class="muted">Distance activations at the center of the selected Z slice, plus appearance activations from a held-out ray.</p>
+          <p class="muted">Shared network activations at the center of the selected Z slice, including distance and RGBA outputs.</p>
           <div class="layer-images"></div>
         </details>
         <details class="card layer-inspector" id="weight-images">
@@ -185,13 +186,7 @@
           <li><strong>XYZ position</strong><span>Continuous XYZ with learned features per axis</span></li>
           <li class="trainable"><strong>Q/K/V attention</strong><span id="attention-architecture"></span></li>
           <li class="trainable"><strong id="field-hidden-title">Dense + ReLU</strong><span id="field-hidden-size">64 units</span></li>
-          <li class="trainable"><strong>Linear output</strong><span>Signed distance</span></li>
-        </ol>
-        <h3>Ray appearance</h3>
-        <ol class="architecture">
-          <li><strong>Surface XYZ and ray direction</strong><span>Continuous position and direction</span></li>
-          <li class="trainable"><strong id="appearance-hidden-title">Dense + ReLU</strong><span id="appearance-hidden-size">64 units</span></li>
-          <li class="trainable"><strong>Sigmoid output</strong><span>Red, green, blue, and alpha</span></li>
+          <li class="trainable"><strong>Linear output</strong><span>Signed distance + red, green, blue, alpha (5 values)</span></li>
         </ol>
       </aside>
     </div>

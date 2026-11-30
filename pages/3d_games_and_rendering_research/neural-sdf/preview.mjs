@@ -1,56 +1,25 @@
 import { trackWebGLContext } from '../../../lib/webgl-context-log.mjs?v=3';
 import { createFullscreenTriangle, fullscreenVertex } from '../../../lib/shader-neural/dist/fullscreen.js?v=1';
-import { DISTANCE_BAND, REFERENCE_SLICE_SIDE } from './field.mjs?v=7';
-import { background, createProgram, frameRadius, orbitCamera } from './mesh-rays.mjs?v=3';
+import { DISTANCE_BAND, REFERENCE_SLICE_SIDE } from './field.mjs?v=9';
+import { background, createProgram, frameRadius, orbitCamera } from './mesh-rays.mjs?v=4';
 
 const geometrySource = `
-float distanceAt(vec3 point) {
+void fieldAt(vec3 point, out float result[5]) {
   float inputs[3] = float[](point.x, point.y, point.z);
-  float result[1];
   surfaceEvaluate(inputs, result);
-  return result[0];
 }
 
 vec2 viewPoint() {
   return ((gl_FragCoord.xy - vec2(left, 0.0)) / viewport * 2.0 - 1.0) * ${frameRadius};
 }
 
-bool surfaceHit(out vec3 surface) {
-  vec2 screen = viewPoint();
-  vec3 origin = screen.x * right + screen.y * up - 3.0 * forward;
-  vec3 safeDirection = mix(vec3(1e-6), forward, greaterThan(abs(forward), vec3(1e-6)));
-  vec3 a = (-1.0 - origin) / safeDirection;
-  vec3 b = (1.0 - origin) / safeDirection;
-  vec3 near = min(a, b);
-  vec3 far = max(a, b);
-  float t = max(near.x, max(near.y, near.z));
-  float end = min(far.x, min(far.y, far.z));
-  if (t >= end) return false;
-
-  float value = distanceAt(origin + t * forward);
-  for (int i = 0; i < 192 && t < end; ++i) {
-    // The ray targets only approximate distance. Cap the trace step before checking the sign.
-    float next = min(t + clamp(abs(value), 0.018, 0.12), end);
-    float nextValue = distanceAt(origin + next * forward);
-    if (value > 0.0 && nextValue <= 0.0) {
-      for (int j = 0; j < 5; ++j) {
-        float middle = 0.5 * (t + next);
-        float middleValue = distanceAt(origin + middle * forward);
-        if (middleValue > 0.0) {
-          t = middle;
-          value = middleValue;
-        } else {
-          next = middle;
-          nextValue = middleValue;
-        }
-      }
-      surface = origin + mix(t, next, value / (value - nextValue)) * forward;
-      return true;
-    }
-    t = next;
-    value = nextValue;
-  }
-  return false;
+// VolSDF: a Laplace CDF of negative distance, scaled to volume density.
+float densityAt(float distance) {
+  const float beta = 0.02;
+  float occupancy = distance >= 0.0
+    ? 0.5 * exp(-distance / beta)
+    : 1.0 - 0.5 * exp(distance / beta);
+  return occupancy / beta;
 }`;
 
 const backgroundGLSL = 'vec3(' + background.join(', ') + ')';
@@ -66,7 +35,7 @@ uniform vec2 viewport;
 uniform float left;
 uniform vec3 right, up, forward;
 uniform float sliceDepth;
-uniform bool slice;
+uniform bool slice, colored;
 out vec4 pixel;
 ${evaluator.source}
 ${geometrySource}
@@ -76,41 +45,41 @@ void main() {
   if (slice) {
     vec2 screen = viewPoint();
     if (max(abs(screen.x), abs(screen.y)) > 1.0) return;
-    float distance = distanceAt(vec3(screen, sliceDepth));
-    pixel = sliceColor(distance);
+    float result[5];
+    fieldAt(vec3(screen, sliceDepth), result);
+    pixel = sliceColor(result[0]);
     return;
   }
 
-  vec3 q;
-  if (!surfaceHit(q)) return;
-  vec2 d = vec2(0.002, 0.0);
-  vec3 gradient = vec3(distanceAt(q + d.xyy) - distanceAt(q - d.xyy),
-    distanceAt(q + d.yxy) - distanceAt(q - d.yxy), distanceAt(q + d.yyx) - distanceAt(q - d.yyx));
-  vec3 normal = length(gradient) > 1e-5 ? normalize(gradient) : -forward;
-  float light = 0.36 + 0.50 * max(0.0, dot(normal, normalize(vec3(-0.4, 0.8, 0.6))))
-    + 0.14 * max(0.0, -dot(normal, forward));
-  pixel = vec4(vec3(0.66, 0.88, 0.79) * light, 1.0);
-}`;
+  vec2 screen = viewPoint();
+  vec3 origin = screen.x * right + screen.y * up - 3.0 * forward;
+  vec3 safeDirection = mix(vec3(1e-6), forward, greaterThan(abs(forward), vec3(1e-6)));
+  vec3 a = (-1.0 - origin) / safeDirection;
+  vec3 b = (1.0 - origin) / safeDirection;
+  vec3 near = min(a, b);
+  vec3 far = max(a, b);
+  float entry = max(near.x, max(near.y, near.z));
+  float end = min(far.x, min(far.y, far.z));
+  if (entry >= end) return;
 
-export function createAppearancePass(model, evaluator) {
-  return model.compileRayPass({
-    evaluator,
-    uniforms: { viewport: 'vec2', left: 'float', right: 'vec3', up: 'vec3', forward: 'vec3' },
-    inputGLSL: geometrySource + `
-      bool modelInput(out float ray[6]) {
-        vec3 point;
-        if (!surfaceHit(point)) return false;
-        ray[0] = point.x;
-        ray[1] = point.y;
-        ray[2] = point.z;
-        ray[3] = forward.x;
-        ray[4] = forward.y;
-        ray[5] = forward.z;
-        return true;
-      }
-    `,
-  });
-}
+  float stepLength = (end - entry) / 32.0;
+  float transmittance = 1.0;
+  vec3 accumulated = vec3(0.0);
+  for (int i = 0; i < 32; ++i) {
+    float t = entry + (float(i) + 0.5) * stepLength;
+    if (t >= end || transmittance < 0.01) break;
+    float result[5];
+    fieldAt(origin + t * forward, result);
+    float materialAlpha = clamp(result[4], 0.0, 1.0);
+    float density = densityAt(result[0]) * materialAlpha;
+    float alpha = 1.0 - exp(-density * stepLength);
+    vec3 color = colored ? clamp(vec3(result[1], result[2], result[3]), 0.0, 1.0)
+      : vec3(0.66, 0.88, 0.79);
+    accumulated += transmittance * alpha * color;
+    transmittance *= 1.0 - alpha;
+  }
+  pixel = vec4(accumulated + transmittance * ${backgroundGLSL}, 1.0);
+}`;
 
 export function createFieldPreview(canvas) {
   const gl = trackWebGLContext(canvas.getContext('webgl2', { alpha: false, antialias: true, preserveDrawingBuffer: true }),
@@ -119,7 +88,7 @@ export function createFieldPreview(canvas) {
   const { vao } = createFullscreenTriangle(gl);
   function fieldProgram(evaluator) {
     const program = createProgram(gl, fullscreenVertex, fragmentSource(evaluator));
-    const uniforms = Object.fromEntries(['viewport', 'left', 'right', 'up', 'forward', 'sliceDepth', 'slice']
+    const uniforms = Object.fromEntries(['viewport', 'left', 'right', 'up', 'forward', 'sliceDepth', 'slice', 'colored']
       .map(name => [name, gl.getUniformLocation(program, name)]));
     const weights = gl.getUniformLocation(program, evaluator.weightsUniform);
     return { program, uniforms, weights };
@@ -162,7 +131,7 @@ void main() {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  function drawField(camera, viewport, left, slice, depth, texture) {
+  function drawField(camera, viewport, left, mode, depth, texture) {
     const { program, uniforms, weights } = learnedProgram;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.DEPTH_TEST);
@@ -176,7 +145,8 @@ void main() {
     gl.uniform3fv(uniforms.right, camera.right);
     gl.uniform3fv(uniforms.up, camera.up);
     gl.uniform3fv(uniforms.forward, camera.forward);
-    gl.uniform1i(uniforms.slice, slice);
+    gl.uniform1i(uniforms.slice, mode === 'slice');
+    gl.uniform1i(uniforms.colored, mode === 'color');
     gl.uniform1f(uniforms.sliceDepth, depth);
     gl.uniform2fv(uniforms.viewport, viewport);
     gl.uniform1f(uniforms.left, left);
@@ -195,7 +165,7 @@ void main() {
       if (learnedProgram) gl.deleteProgram(learnedProgram.program);
       learnedProgram = fieldProgram(evaluator);
     },
-    draw(yaw, pitch, mode, depth, mesh, weights, appearance) {
+    draw(yaw, pitch, mode, depth, mesh, weights) {
       const camera = orbitCamera(yaw, pitch);
       const width = canvas.width / 2;
       const height = canvas.height;
@@ -204,7 +174,7 @@ void main() {
       if (slice) drawReference(viewport);
       else mesh.draw(camera, width, height, mode === 'color');
 
-      if (!weights || mode === 'color') {
+      if (!weights) {
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(width, 0, width, height);
         gl.clearColor(...background, 1);
@@ -212,12 +182,7 @@ void main() {
         gl.disable(gl.SCISSOR_TEST);
       }
       if (!weights) return;
-      if (mode === 'color') {
-        appearance.draw({ ...camera, viewport, left: width },
-          { viewport: [width, 0, width, height], evaluatorWeights: weights, blend: true });
-      } else {
-        drawField(camera, viewport, width, slice, depth, weights);
-      }
+      drawField(camera, viewport, width, mode, depth, weights);
     },
   };
 }

@@ -99,8 +99,10 @@ export function createMeshRays(gl, { triangles, normals, triangleColors }, captu
   const framebuffer = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
   gl.activeTexture(gl.TEXTURE0);
+  const captures = [];
   for (const [index, format] of [gl.RGBA8, gl.RGBA32F].entries()) {
     const texture = gl.createTexture();
+    captures.push(texture);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texStorage2D(gl.TEXTURE_2D, 1, format, captureSide, captureSide);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + index, gl.TEXTURE_2D, texture, 0);
@@ -144,6 +146,11 @@ export function createMeshRays(gl, { triangles, normals, triangleColors }, captu
   return {
     draw(camera, width, height, colored) {
       render(camera, [0, 0, width, height], false, colored);
+    },
+    captureGpu(camera) {
+      render(camera, [0, 0, captureSide, captureSide], true, true);
+      // Borrowed attachments, overwritten by the next capture. Copy on GPU to retain a view.
+      return { framebuffer, side: captureSide, colors: captures[0], positions: captures[1] };
     },
     capture(camera) {
       render(camera, [0, 0, captureSide, captureSide], true, true);
