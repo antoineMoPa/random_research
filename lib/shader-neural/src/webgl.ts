@@ -1,6 +1,6 @@
 import { type Graph, type Shape, type TensorBatch } from './graph.js';
 import { batchSize } from './reference.js';
-import { createFullscreenTriangle, fullscreenVertex } from './fullscreen.js';
+import { createFullscreenTriangle, fullscreenVertex } from './screen-triangle.js';
 import { tensorBatchSize, type TensorInput, type GpuTensor } from './gpu-tensor.js';
 export type { GpuTensor, GpuTensorView, TensorInput } from './gpu-tensor.js';
 

@@ -1,5 +1,5 @@
 import { initialWeights, type Graph, type TensorBatch } from './graph.js';
-import { createFullscreenTriangle, fullscreenVertex } from './fullscreen.js';
+import { createFullscreenTriangle, fullscreenVertex } from './screen-triangle.js';
 import { backwardKernel, floatLiteral, forwardKernel, parameterKernels } from './gpu-kernels.js';
 import { batchSize, type Adam, type Loss } from './reference.js';
 import { createGpuTensor, tensorBatchSize, type TensorInput, type GpuTensor } from './gpu-tensor.js';
