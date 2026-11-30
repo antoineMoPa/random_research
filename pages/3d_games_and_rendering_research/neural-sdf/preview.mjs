@@ -1,5 +1,5 @@
 import { trackWebGLContext } from '../../../lib/webgl-context-log.mjs?v=3';
-import { createFullscreenTriangle, fullscreenVertex } from '../../../lib/shader-neural/dist/fullscreen.js?v=1';
+import { createFullscreenTriangle, fullscreenVertex } from '../../../lib/shader-neural/dist/screen-triangle.js?v=1';
 import { DISTANCE_BAND, REFERENCE_SLICE_SIDE } from './field.mjs?v=10';
 import { background, createProgram, frameRadius, orbitCamera } from './mesh-rays.mjs?v=5';
 

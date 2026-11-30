@@ -1,4 +1,4 @@
-import { createFullscreenTriangle, fullscreenVertex } from '../../../lib/shader-neural/dist/fullscreen.js?v=1';
+import { createFullscreenTriangle, fullscreenVertex } from '../../../lib/shader-neural/dist/screen-triangle.js?v=1';
 import { createProgram, frameRadius } from './mesh-rays.mjs?v=5';
 import { DISTANCE_BAND } from './field.mjs?v=10';
 
