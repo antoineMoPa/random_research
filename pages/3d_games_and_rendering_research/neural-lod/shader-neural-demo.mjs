@@ -1,8 +1,9 @@
+import { trackWebGLContext } from '../../../lib/webgl-context-log.mjs?v=3';
 import {
   adam, concatFrom, dense, flatten, glNeural, rayBins, rgbaLoss, sigmoid, transformer,
-} from '../../../lib/shader-neural/dist/index.js?v=2';
+} from '../../../lib/shader-neural/dist/index.js?v=6';
 import { assetGroups } from './assets.mjs?v=10';
-import { createMeshRenderer } from './mesh.mjs?v=10';
+import { createMeshRenderer } from './mesh.mjs?v=13';
 import { FRAME_RADIUS, RAYS_PER_BATCH, orbitView, rayGrid, trainingView, writeViewPlaneRay } from './rays.mjs?v=10';
 
 const get = id => document.getElementById(id);
@@ -18,11 +19,13 @@ const status = get('status');
 const errorMessage = get('error');
 const renderSize = prediction.width;
 const targetContext = target.getContext('2d');
-const gl = prediction.getContext('webgl2', { alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true });
+const gl = trackWebGLContext(prediction.getContext('webgl2', {
+  alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true,
+}), 'Transformer block preview');
 const captures = [];
 const inputs = { shape: [RAYS_PER_BATCH, 6], data: new Float32Array(RAYS_PER_BATCH * 6) };
 const targets = { shape: [RAYS_PER_BATCH, 4], data: new Float32Array(RAYS_PER_BATCH * 4) };
-let mesh, model, trainer, preview, initialWeights;
+let mesh, model, preview;
 let running = false;
 let pending = false;
 let ready = false;
@@ -75,12 +78,19 @@ async function train(single = false) {
   updateControls();
   try {
     do {
-      fillBatch();
-      const metrics = await trainer.step({ inputs, targets });
-      batches = metrics.step;
+      const count = single ? 1 : 4;
+      for (let index = 0; index < count; index++) {
+        fillBatch();
+        batches = model.step(inputs, targets, { measureLoss: index === count - 1 });
+      }
+      const done = model.fence();
+      while (!done()) await new Promise(resolve => setTimeout(resolve, 0));
+      if (!ready) return;
+      const loss = model.readLoss();
+      if (!Number.isFinite(loss)) throw new Error('WebGL training produced a non-finite loss.');
       get('batches').value = batches;
-      get('loss').value = metrics.loss.toFixed(4);
-      if (single || !running || batches % 16 === 1) queueDraw();
+      get('loss').value = loss.toFixed(4);
+      if (single || !running || batches % 16 === 0) queueDraw();
     } while (running && !single);
   } catch (error) {
     report(error);
@@ -94,16 +104,12 @@ function learningRate() {
   return 10 ** Number(rate.value);
 }
 
-function createTrainer() {
-  return model.createTrainer({ loss: rgbaLoss(), optimizer: adam({ learningRate: learningRate() }) });
-}
-
 rate.addEventListener('input', () => {
   const value = learningRate();
   const display = String(Number(value.toPrecision(3)));
   get('rate-value').value = display;
   rate.setAttribute('aria-valuetext', display);
-  try { trainer.setLearningRate(value); } catch (error) { report(error); }
+  try { model.setLearningRate(value); } catch (error) { report(error); }
 });
 
 trainButton.addEventListener('click', () => {
@@ -115,9 +121,7 @@ trainButton.addEventListener('click', () => {
 stepButton.addEventListener('click', () => { void train(true); });
 resetButton.addEventListener('click', () => {
   try {
-    trainer.dispose();
-    model.loadWeights(initialWeights);
-    trainer = createTrainer();
+    model.reset();
     batches = 0;
     get('batches').value = '0';
     get('loss').value = '—';
@@ -159,7 +163,8 @@ async function init() {
     .addLayer(sigmoid())
     .addLayer(dense({ units: 4 }), { id: 'rgba' })
     .addLayer(sigmoid())
-    .compile({ gl, seed: 42 });
+    .compileGpu({ gl, seed: 42, batchCapacity: RAYS_PER_BATCH,
+      loss: rgbaLoss(), optimizer: adam({ learningRate: learningRate() }) });
 
   preview = model.compileRayPass({
     uniforms: { direction: 'vec3', gridSize: 'float', frameRadius: 'float' },
@@ -172,9 +177,7 @@ async function init() {
       '}',
     ].join('\n'),
   });
-  initialWeights = model.snapshot();
-  trainer = createTrainer();
-  mesh = createMeshRenderer();
+  mesh = createMeshRenderer('Transformer block source mesh');
   const asset = Object.values(assetGroups).flat().find(entry => entry.id === 'bench');
   mesh.activate((await mesh.load(asset)).model);
 
@@ -198,7 +201,6 @@ window.addEventListener('pagehide', event => {
   if (event.persisted) return;
   running = ready = false;
   if (frame !== undefined) cancelAnimationFrame(frame);
-  preview?.dispose();
   model?.dispose();
 });
 init().catch(report);

@@ -1,12 +1,15 @@
+import { logWebGLResources } from '../../../lib/webgl-context-log.mjs?v=3';
+import { createSharedAttentionPreview, isAttentionComparison } from './attention-model.mjs?v=24';
 import { assetGroups } from './assets.mjs?v=10';
-import { createShaderPreview } from './gpu-preview.mjs?v=10';
-import { createLayerInspector } from './layer-images.mjs?v=10';
-import { createMeshRenderer } from './mesh.mjs?v=10';
+import { createLayerInspector } from './layer-images.mjs?v=13';
+import { createMeshRenderer } from './mesh.mjs?v=19';
+import { createRaySamples } from './ray-samples.mjs?v=1';
+import { WebGLPixelReadError } from './readback.mjs?v=3';
 import { measureRgba } from './quality.mjs?v=10';
 import {
   ACTIVATION_NAME, ATTENTION_SIZES, CHAINED_ATTENTION_VARIANT, DEFAULT_ATTENTION_SIZE,
-  DEFAULT_HIDDEN_SIZE, DEFAULT_VARIANT, FIXED_ATTENTION_SIZE, HIDDEN_SIZES, TRANSFORMER_ATTENTION_VARIANT, VARIANTS, attentionShape, weightCount,
-} from './network.mjs?v=10';
+  DEFAULT_HIDDEN_SIZE, HIDDEN_SIZES, TRANSFORMER_ATTENTION_VARIANT, VARIANTS, attentionShape,
+} from './network.mjs?v=11';
 import { CAPTURE_GRID, COMPONENTS, RAY_ENCODING, RAYS_PER_BATCH, orbitView, rayGrid, trainingView } from './rays.mjs?v=10';
 
 const get = id => document.getElementById(id);
@@ -15,6 +18,7 @@ const target = get('target');
 const prediction = get('prediction');
 const lodMesh = get('lod-mesh');
 const resolution = get('resolution');
+const maxRenderSize = Math.max(...Array.from(resolution.options, option => Number(option.value)));
 const viewCount = get('view-count');
 const variantSelect = get('variant');
 const hiddenSizeSelect = get('hidden-size');
@@ -31,21 +35,25 @@ const resetButton = get('reset');
 const status = get('status');
 const chart = get('loss-chart');
 const plot = chart.getContext('2d');
-const targetContext = target.getContext('2d');
+const targetContext = target.getContext('2d', { willReadFrequently: true });
 const lodContext = lodMesh.getContext('2d');
 const capture = new OffscreenCanvas(CAPTURE_GRID, CAPTURE_GRID);
 const captureContext = capture.getContext('2d', { willReadFrequently: true });
 const assets = new Map();
+const samples = createRaySamples();
 const formatter = new Intl.NumberFormat();
 const rayEncoding = RAY_ENCODING.VIEW_PLANE;
 const chainedExperiment = new URLSearchParams(location.search).get('experiment') === CHAINED_ATTENTION_VARIANT;
-const startingVariant = chainedExperiment ? TRANSFORMER_ATTENTION_VARIANT : DEFAULT_VARIANT;
+const startingVariant = TRANSFORMER_ATTENTION_VARIANT;
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`;
 const channelMetrics = ['r', 'g', 'b', 'a'].map(channel => get(`mae-${channel}`));
 const layerInspector = createLayerInspector(get('activation-images'), get('weight-images'));
 
-let mesh, shader, worker, activeAsset, view;
+let mesh, shader, activeAsset, view;
+let trainingFrame, trainingFence;
+let contextLost = false;
+let activeVariant = startingVariant;
 let hiddenSize = DEFAULT_HIDDEN_SIZE;
 let attentionSize = VARIANTS[startingVariant].defaultAttentionSize ?? DEFAULT_ATTENTION_SIZE;
 let sourceBytes;
@@ -54,19 +62,27 @@ let steps = 0;
 let running = false;
 let loading = false;
 let baking = false;
+let captureTurn = false;
 let revision = 0;
 let inFlight = false;
 let refreshPending = false;
+let lastSnapshot = -Infinity;
 let viewFrame;
 let lossHistory = [];
 let lossStride = 1;
 let highestLoss = 0;
 let lastLoss;
-let qualityTimer;
+let previewInFlight = false;
+let previewTicket;
+let previewRequested = false;
+let previewReady = false;
+let previewDuration = 0;
+let previewReadRetries = 0;
+let meshReadRetries = 0;
 
 for (const [id, variant] of Object.entries(VARIANTS)) {
-  const comparisonVariant = id === CHAINED_ATTENTION_VARIANT || id === TRANSFORMER_ATTENTION_VARIANT;
-  if (comparisonVariant === chainedExperiment) variantSelect.append(new Option(variant.name, id));
+  const available = chainedExperiment ? isAttentionComparison(id) : id !== CHAINED_ATTENTION_VARIANT;
+  if (available) variantSelect.append(new Option(variant.name, id));
 }
 variantSelect.value = startingVariant;
 if (chainedExperiment) {
@@ -77,8 +93,6 @@ if (chainedExperiment) {
 for (const size of HIDDEN_SIZES) hiddenSizeSelect.append(new Option(String(size), String(size)));
 hiddenSizeSelect.value = String(hiddenSize);
 for (const size of ATTENTION_SIZES) attentionSizeSelect.append(new Option(`${size} × ${size}`, String(size)));
-const smallMatrixOption = new Option('8 × 8', String(FIXED_ATTENTION_SIZE));
-attentionSizeSelect.prepend(smallMatrixOption);
 attentionSizeSelect.value = String(attentionSize);
 
 for (const [label, entries] of Object.entries(assetGroups)) {
@@ -98,25 +112,28 @@ function reportError(error) {
 }
 
 function updateControls() {
-  asset.disabled = !mesh || loading || baking;
-  for (const control of [yaw, elevation, size, auto, resolution]) control.disabled = !activeAsset || loading;
-  viewCount.disabled = !activeAsset || loading || baking || running;
-  variantSelect.disabled = !activeAsset || !worker || loading || baking;
+  asset.disabled = !mesh || contextLost || loading || baking;
+  for (const control of [yaw, elevation, size, auto, resolution]) control.disabled = !activeAsset || loading || contextLost;
+  viewCount.disabled = !activeAsset || loading || baking || running || contextLost;
+  const canConfigure = activeAsset && shader && !loading && !contextLost;
+  variantSelect.disabled = !canConfigure || baking;
   hiddenSizeSelect.disabled = variantSelect.disabled;
   const variant = VARIANTS[variantSelect.value];
-  attentionSizeSelect.disabled = variantSelect.disabled || !variant.attention || Boolean(variant.fixedAttention);
-  trainButton.disabled = loading || baking || !worker;
-  stepButton.disabled = trainButton.disabled || running;
-  resetButton.disabled = trainButton.disabled || (!running && !steps && !inFlight);
-  rate.disabled = dropout.disabled = loading || !worker;
+  attentionSizeSelect.disabled = !canConfigure || !variant.attention;
+  trainButton.disabled = loading || (baking && !running) || !shader || contextLost;
+  stepButton.disabled = trainButton.disabled || running || inFlight;
+  resetButton.disabled = trainButton.disabled || baking || (!running && !steps && !inFlight);
+  rate.disabled = dropout.disabled = loading || !shader || contextLost;
   trainButton.textContent = running ? 'Pause training' : steps ? 'Resume training' : 'Start training';
 }
 
 function drawPrediction() {
-  const showMesh = auto.checked && (Number(size.value) >= 48 || !steps);
+  const showMesh = auto.checked && (Number(size.value) >= 48 || !previewReady);
   lodMesh.hidden = !showMesh;
-  prediction.hidden = showMesh || !steps;
-  get('empty').hidden = showMesh || Boolean(steps);
+  prediction.hidden = showMesh || !previewReady;
+  const empty = get('empty');
+  empty.hidden = showMesh || previewReady;
+  empty.textContent = steps ? 'Waiting for a prediction' : 'Train to see a prediction';
   get('prediction-caption').textContent = auto.checked
     ? (showMesh ? 'LOD output · mesh' : 'LOD output · neural')
     : 'Neural prediction';
@@ -132,15 +149,16 @@ function drawMetrics(loss) {
 }
 
 function clearQuality() {
-  clearTimeout(qualityTimer);
+  previewRequested = false;
+  previewReady = false;
   get('iou').textContent = get('psnr').textContent = '—';
   for (const metric of channelMetrics) metric.textContent = '—';
 }
 
-function measureQuality() {
+function measureQuality(pixels) {
   const size = prediction.width;
   const reference = targetContext.getImageData(0, 0, size, size).data;
-  const { iou, psnr, rgbaMae } = measureRgba(reference, shader.readPixels(), size);
+  const { iou, psnr, rgbaMae } = measureRgba(reference, pixels, size);
   get('iou').textContent = iou === null ? '—' : `${(100 * iou).toFixed(1)}%`;
   get('psnr').textContent = Number.isFinite(psnr) ? `${psnr.toFixed(1)} dB` : '∞ dB';
   for (const [channel, metric] of channelMetrics.entries()) {
@@ -149,10 +167,72 @@ function measureQuality() {
 }
 
 function renderNeuralView() {
-  if (!steps) return;
-  shader.draw(view, target.width);
-  clearTimeout(qualityTimer);
-  qualityTimer = setTimeout(measureQuality, 180);
+  if (!steps || !view || contextLost) return;
+  if (previewInFlight) {
+    previewRequested = true;
+    return;
+  }
+  const currentShader = shader;
+  const camera = view;
+  const size = target.width;
+  const drawRevision = revision;
+  const started = performance.now();
+  const tileSize = Math.min(128, size);
+  let x = 0, y = 0;
+  previewRequested = false;
+  function previewError(error) {
+    previewInFlight = false;
+    if (error instanceof WebGLPixelReadError && !contextLost && previewReadRetries++ < 2) {
+      requestAnimationFrame(renderNeuralView);
+    } else {
+      stopTraining(error);
+    }
+  }
+  try {
+    previewInFlight = true;
+    const ticket = previewTicket = {};
+    let ready;
+    function drawTile() {
+      currentShader.draw(camera, size, [x, y, Math.min(tileSize, size - x), Math.min(tileSize, size - y)]);
+      if (x + tileSize >= size && y + tileSize >= size) currentShader.queueRead();
+      ready = currentShader.fence();
+      requestAnimationFrame(finish);
+    }
+    function finish() {
+      if (ticket !== previewTicket) return;
+      try {
+        if (!ready()) {
+          requestAnimationFrame(finish);
+          return;
+        }
+        if (shader === currentShader && revision === drawRevision && steps) {
+          x += tileSize;
+          if (x >= size) {
+            x = 0;
+            y += tileSize;
+          }
+          if (y < size) {
+            drawTile();
+            return;
+          }
+          previewDuration = performance.now() - started;
+        }
+        previewInFlight = false;
+        if (steps && revision === drawRevision && shader === currentShader && camera === view && size === target.width) {
+          measureQuality(currentShader.present());
+          previewReady = true;
+          drawPrediction();
+          previewReadRetries = 0;
+        }
+        if (previewRequested) renderNeuralView();
+      } catch (error) {
+        previewError(error);
+      }
+    }
+    drawTile();
+  } catch (error) {
+    previewError(error);
+  }
 }
 
 function recordLosses(losses) {
@@ -237,7 +317,6 @@ function describeVariant() {
   }
   const coordinates = COMPONENTS.length;
   const { count, size } = attentionShape(variant, attentionSize);
-  smallMatrixOption.hidden = !chainedExperiment && !variant.fixedAttention;
   attentionSizeSelect.value = String(size);
   get('attention-size-label').textContent = variant.projectedAttention ? 'Attention width' : 'Attention matrix';
   for (const option of attentionSizeSelect.options) {
@@ -261,82 +340,123 @@ function describeVariant() {
   const skipLayer = variant.inputSkipToSecond ? 'second' : 'first';
   inputSkip.setAttribute('aria-label', `${variant.fourier ? 'Fourier ray features' : 'Encoded ray input'} skip to the ${skipLayer} hidden layer`);
   if (sourceBytes) {
-    const bytes = weightCount(variant, hiddenSize, attentionSize) * Float32Array.BYTES_PER_ELEMENT;
+    const count = shader.weightCount;
+    const bytes = count * Float32Array.BYTES_PER_ELEMENT;
     get('weight-bytes').textContent = kib(bytes);
     get('size-ratio').textContent = `${(sourceBytes / bytes).toFixed(1)}×`;
   }
 }
 
+function submitBatch() {
+  const { inputs, targets } = samples.batch();
+  shader.model.step(inputs, targets, { dropoutRate: Number(dropout.value) / 100, measureLoss: true });
+}
+
+function scheduleTraining() {
+  if (!running || contextLost || trainingFrame !== undefined) return;
+  trainingFrame = requestAnimationFrame(() => {
+    trainingFrame = undefined;
+    if (!running || contextLost) return;
+    try {
+      if (!captureTurn && viewFrame === undefined && !previewInFlight && !inFlight && (!trainingFence || trainingFence())) {
+        for (let i = 0; i < 2; i++) submitBatch();
+        trainingFence = shader.model.fence();
+        if (!steps) requestSnapshot();
+      }
+      scheduleTraining();
+    } catch (error) {
+      stopTraining(error);
+    }
+  });
+}
+
+function stopTraining(error) {
+  running = false;
+  inFlight = refreshPending = false;
+  status.textContent = 'Training stopped.';
+  reportError(error);
+  updateControls();
+}
+
 function requestSnapshot() {
+  if (!shader || contextLost) return;
   if (inFlight) {
     refreshPending = true;
     return;
   }
   inFlight = true;
-  worker.postMessage({ type: 'snapshot', revision });
-}
-
-function resetWorkerModel() {
-  layerInspector.reset(VARIANTS[variantSelect.value], hiddenSize, attentionSize);
-  worker.postMessage({ type: 'reset', variant: variantSelect.value, hiddenSize, attentionSize, rayEncoding });
-}
-
-function initWorker() {
-  const current = new Worker(new URL('./training.mjs?v=10', import.meta.url), { type: 'module' });
-  current.onmessage = ({ data }) => {
-    if (worker !== current) return;
-    inFlight = false;
-    if (data.revision === revision) {
-      steps = data.steps;
-      if (data.weights) {
-        shader.upload(data.weights, VARIANTS[variantSelect.value]);
-        layerInspector.setWeights(data.weights);
-        renderNeuralView();
-        inspectCenterRay();
+  lastSnapshot = performance.now();
+  const current = shader;
+  const snapshotRevision = revision;
+  function collect() {
+    if (shader !== current || revision !== snapshotRevision || contextLost) return;
+    try {
+      if (previewInFlight) {
+        requestAnimationFrame(collect);
+        return;
       }
-      drawPrediction();
-      drawMetrics(data.loss);
-      if (data.losses.length) {
-        recordLosses(data.losses);
-        lastLoss = data.loss;
+      if (trainingFence && !trainingFence()) {
+        requestAnimationFrame(collect);
+        return;
+      }
+      trainingFence = undefined;
+      inFlight = false;
+      const losses = current.model.drainLosses().map(batchLoss => {
+        if (!Number.isFinite(batchLoss)) throw new Error('WebGL training produced a non-finite loss.');
+        lastLoss = lastLoss === undefined ? batchLoss : lastLoss * 0.95 + batchLoss * 0.05;
+        return lastLoss;
+      });
+      steps = current.model.stepCount;
+      if (losses.length) {
+        layerInspector.refreshWeights();
+        inspectCenterRay();
+        renderNeuralView();
+        recordLosses(losses);
         drawLoss();
       }
+      drawPrediction();
+      drawMetrics(lastLoss);
+      updateControls();
+      if (refreshPending) {
+        refreshPending = false;
+        requestSnapshot();
+      }
+    } catch (error) {
+      stopTraining(error);
     }
-    updateControls();
-    if (refreshPending) {
-      refreshPending = false;
-      requestSnapshot();
-    }
-  };
-  current.onerror = event => {
-    if (worker !== current) return;
-    current.terminate();
-    worker = undefined;
-    running = false;
-    inFlight = refreshPending = false;
-    status.textContent = 'Training stopped.';
-    reportError(event.message || 'Could not start the training worker.');
-    updateControls();
-  };
-  worker = current;
-  inFlight = refreshPending = false;
-  resetWorkerModel();
+  }
+  requestAnimationFrame(collect);
+}
+
+function resetModel() {
+  shader.model.reset();
+  samples.reset(rayEncoding);
+  layerInspector.reset(VARIANTS[activeVariant], hiddenSize, attentionSize, shader.inspection);
   sendRate();
   sendDropout();
 }
 
 function drawView() {
   viewFrame = undefined;
-  if (!activeAsset || loading) return;
-  get('yaw-value').textContent = `${yaw.value}°`;
-  get('elevation-value').textContent = `${elevation.value}°`;
-  view = orbitView(Number(yaw.value), Number(elevation.value));
-  const pixels = Number(resolution.value);
-  if (target.width !== pixels) target.width = target.height = pixels;
-  mesh.draw(targetContext, target.width, view.direction);
-  inspectCenterRay();
-  renderNeuralView();
-  drawPrediction();
+  if (!activeAsset || loading || contextLost) return;
+  try {
+    if (previewInFlight || (trainingFence && !trainingFence())) {
+      scheduleView();
+      return;
+    }
+    get('yaw-value').textContent = `${yaw.value}°`;
+    get('elevation-value').textContent = `${elevation.value}°`;
+    view = orbitView(Number(yaw.value), Number(elevation.value));
+    const pixels = Number(resolution.value);
+    mesh.draw(targetContext, pixels, view.direction);
+    meshReadRetries = 0;
+    inspectCenterRay();
+    renderNeuralView();
+    drawPrediction();
+  } catch (error) {
+    if (error instanceof WebGLPixelReadError && !contextLost && meshReadRetries++ < 2) scheduleView();
+    else stopTraining(error);
+  }
 }
 
 function updateFootprint() {
@@ -352,7 +472,7 @@ function sendRate() {
   const display = Number(value.toPrecision(3)).toString();
   get('rate-value').textContent = display;
   rate.setAttribute('aria-valuetext', display);
-  worker?.postMessage({ type: 'rate', value });
+  shader?.model.setLearningRate(value);
 }
 
 function sendDropout() {
@@ -360,15 +480,13 @@ function sendDropout() {
   const display = `${percent}%`;
   get('dropout-rate-value').textContent = display;
   dropout.setAttribute('aria-valuetext', display);
-  worker?.postMessage({ type: 'dropout', value: percent / 100 });
 }
 
 async function selectAsset(id) {
-  if (loading || baking) return;
+  if (loading || baking || contextLost) return;
   const model = assets.get(id);
   loading = true;
   running = false;
-  worker?.postMessage({ type: 'pause' });
   updateControls();
   get('error').hidden = true;
   status.textContent = `Loading ${model.name}…`;
@@ -391,19 +509,21 @@ async function selectAsset(id) {
     updateControls();
     drawView();
     updateFootprint();
+    logWebGLResources(mesh.gl, 'source mesh ready');
   }
 }
 
 function resetDataset() {
-  worker?.terminate();
-  worker = undefined;
+  samples.clear();
+  running = inFlight = refreshPending = false;
+  revision++;
   capturedViews = steps = 0;
   resetLoss();
   clearQuality();
   drawMetrics();
   get('views').textContent = `0 / ${viewCount.value}`;
   describeDataset();
-  initWorker();
+  resetModel();
 }
 
 function describeDataset() {
@@ -411,22 +531,44 @@ function describeDataset() {
   get('ray-count').textContent = `One ${CAPTURE_GRID} × ${CAPTURE_GRID} mesh render per camera angle. ${candidates} rays cross the proxy sphere, sampled ${RAYS_PER_BATCH} at a time. Changing the angle count clears training.`;
 }
 
-async function prepareViews() {
+async function prepareViews(onReady) {
   const total = Number(viewCount.value);
+  const captureRevision = revision;
+  const initialViews = Math.min(12, total);
+  if (capturedViews >= initialViews) onReady?.();
   if (capturedViews === total) return true;
+  // Spread the first training views across elevations, then fill the gaps.
+  const order = [];
+  const stride = Math.ceil(total / initialViews);
+  for (let offset = 0; offset < stride; offset++) {
+    for (let index = offset; index < total; index += stride) order.push(index);
+  }
   baking = true;
   updateControls();
-  status.textContent = 'Rasterizing training views…';
+  if (capturedViews < initialViews || !onReady) status.textContent = 'Rasterizing training views…';
   try {
-    for (let index = capturedViews; index < total; index++) {
-      if (index % 3 === 0) await nextFrame();
-      if (!worker) return false;
-      const sample = trainingView(index, total);
-      mesh.draw(captureContext, CAPTURE_GRID, sample.direction);
+    let readRetries = 0;
+    while (capturedViews < total) {
+      await nextFrame();
+      captureTurn = true;
+      while (revision === captureRevision && !contextLost &&
+          (previewInFlight || viewFrame !== undefined || (trainingFence && !trainingFence()))) await nextFrame();
+      if (contextLost || revision !== captureRevision || (onReady && !running)) return false;
+      const sample = trainingView(order[capturedViews], total);
+      try {
+        mesh.draw(captureContext, CAPTURE_GRID, sample.direction);
+      } catch (error) {
+        if (!(error instanceof WebGLPixelReadError) || readRetries++ >= 2) throw error;
+        continue;
+      } finally {
+        captureTurn = false;
+      }
+      readRetries = 0;
       const buffer = captureContext.getImageData(0, 0, CAPTURE_GRID, CAPTURE_GRID).data.buffer;
-      worker.postMessage({ type: 'addView', view: sample, buffer }, [buffer]);
-      capturedViews = index + 1;
+      samples.addView(buffer, sample);
+      capturedViews++;
       get('views').textContent = `${capturedViews} / ${total}`;
+      if (capturedViews === initialViews) onReady?.();
     }
     return true;
   } catch (error) {
@@ -434,6 +576,7 @@ async function prepareViews() {
     reportError(error);
     return false;
   } finally {
+    captureTurn = false;
     baking = false;
     updateControls();
   }
@@ -442,34 +585,50 @@ async function prepareViews() {
 trainButton.addEventListener('click', async () => {
   if (running) {
     running = false;
-    worker.postMessage({ type: 'pause' });
     status.textContent = 'Training paused.';
-  } else {
-    if (!await prepareViews()) return;
-    running = true;
-    worker.postMessage({ type: 'play' });
-    status.textContent = 'Training on captured rays.';
+    logWebGLResources(mesh.gl, 'training paused');
+    requestSnapshot();
+    updateControls();
+    return;
   }
-  requestSnapshot();
+  get('error').hidden = true;
+  running = true;
+  const complete = await prepareViews(() => {
+    scheduleTraining();
+    status.textContent = capturedViews === Number(viewCount.value)
+      ? 'Training on captured rays.' : 'Training on captured rays while rasterizing more views…';
+    requestSnapshot();
+  });
+  if (complete && running) {
+    status.textContent = 'Training on captured rays.';
+  } else if (running) {
+    running = false;
+  }
   updateControls();
 });
 
 stepButton.addEventListener('click', async () => {
   if (!await prepareViews()) return;
-  worker.postMessage({ type: 'step' });
-  status.textContent = 'Single-batch training.';
-  requestSnapshot();
-  updateControls();
+  try {
+    submitBatch();
+    trainingFence = shader.model.fence();
+    status.textContent = 'Single-batch training.';
+    requestSnapshot();
+    updateControls();
+  } catch (error) {
+    stopTraining(error);
+  }
 });
 
 function resetTraining(message) {
   running = false;
+  previewReadRetries = meshReadRetries = 0;
   steps = 0;
   revision++;
   resetLoss();
   clearQuality();
-  refreshPending = false;
-  resetWorkerModel();
+  inFlight = refreshPending = false;
+  resetModel();
   status.textContent = message;
   drawPrediction();
   drawMetrics();
@@ -477,30 +636,42 @@ function resetTraining(message) {
 }
 
 resetButton.addEventListener('click', () => resetTraining('Weights reset.'));
-variantSelect.addEventListener('change', () => {
-  describeVariant();
-  resetTraining('Variant changed. Ready to train.');
-});
-hiddenSizeSelect.addEventListener('change', () => {
-  const width = Number(hiddenSizeSelect.value);
-  try {
-    const nextShader = createShaderPreview(prediction, width, rayEncoding);
-    shader.dispose();
-    shader = nextShader;
-  } catch (error) {
-    hiddenSizeSelect.value = String(hiddenSize);
-    reportError(error);
-    return;
+function createPreview(variant, width, attentionWidth) {
+  return createSharedAttentionPreview(mesh.gl, prediction, variant, width, attentionWidth, rayEncoding, maxRenderSize);
+}
+
+function updateArchitecture(variant, width, attentionWidth, message) {
+  if (variant !== activeVariant || width !== hiddenSize || attentionWidth !== attentionSize) {
+    try {
+      const nextShader = createPreview(variant, width, attentionWidth);
+      shader.dispose();
+      trainingFence = undefined;
+      shader = nextShader;
+    } catch (error) {
+      variantSelect.value = activeVariant;
+      hiddenSizeSelect.value = String(hiddenSize);
+      attentionSizeSelect.value = String(attentionSize);
+      reportError(error);
+      return;
+    }
   }
+  activeVariant = variant;
   hiddenSize = width;
+  attentionSize = attentionWidth;
   get('error').hidden = true;
   describeVariant();
-  resetTraining('Hidden width changed. Ready to train.');
+  resetTraining(message);
+  logWebGLResources(mesh.gl, 'model ready');
+}
+
+variantSelect.addEventListener('change', () => {
+  updateArchitecture(variantSelect.value, hiddenSize, attentionSize, 'Variant changed. Ready to train.');
+});
+hiddenSizeSelect.addEventListener('change', () => {
+  updateArchitecture(activeVariant, Number(hiddenSizeSelect.value), attentionSize, 'Hidden width changed. Ready to train.');
 });
 attentionSizeSelect.addEventListener('change', () => {
-  attentionSize = Number(attentionSizeSelect.value);
-  describeVariant();
-  resetTraining('Attention matrix changed. Ready to train.');
+  updateArchitecture(activeVariant, hiddenSize, Number(attentionSizeSelect.value), 'Attention matrix changed. Ready to train.');
 });
 
 asset.addEventListener('change', () => selectAsset(asset.value));
@@ -542,10 +713,38 @@ describeVariant();
 describeDataset();
 new ResizeObserver(drawLoss).observe(chart);
 try {
-  shader = createShaderPreview(prediction, hiddenSize, rayEncoding);
-  mesh = createMeshRenderer();
+  mesh = createMeshRenderer('Neural LOD shared mesh, prediction, and training', maxRenderSize);
+  shader = createPreview(activeVariant, hiddenSize, attentionSize);
+  mesh.gl.canvas.addEventListener('webglcontextlost', () => {
+    contextLost = true;
+    revision++;
+    trainingFence = previewTicket = undefined;
+    previewInFlight = previewRequested = false;
+    stopTraining('WebGL context lost. The last rendered views are still available.');
+  });
+  mesh.gl.canvas.addEventListener('webglcontextrestored', () => {
+    try {
+      mesh.refreshEnvironment();
+      shader = createPreview(activeVariant, hiddenSize, attentionSize);
+      contextLost = false;
+      get('error').hidden = true;
+      resetTraining('WebGL restored. Ready to train from captured views.');
+      drawView();
+      logWebGLResources(mesh.gl, 'restored scene ready');
+    } catch (error) {
+      contextLost = true;
+      stopTraining(error);
+    }
+  });
   selectAsset(asset.value);
-  setInterval(() => { if (running && !inFlight) requestSnapshot(); }, 550);
+  setInterval(() => {
+    // Mesh capture and preview rendering share the GPU.
+    const interval = Math.max(baking ? 2500 : 550, previewDuration * 3);
+    if (running && !inFlight && performance.now() - lastSnapshot >= interval) requestSnapshot();
+  }, 550);
+  setInterval(() => {
+    if (running && !contextLost) logWebGLResources(mesh.gl, 'training at batch ' + steps);
+  }, 5000);
 } catch (error) {
   status.textContent = 'The experiment needs WebGL 2 for the mesh and neural renders.';
   reportError(error);

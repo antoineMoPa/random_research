@@ -1,0 +1,641 @@
+import { initialWeights, type Graph, type TensorBatch } from './graph.js';
+import { createFullscreenTriangle, fullscreenVertex } from './fullscreen.js';
+import { backwardKernel, floatLiteral, forwardKernel, parameterKernels } from './gpu-kernels.js';
+import { batchSize, type Adam, type Loss } from './reference.js';
+import { evaluationSource, type DrawUniforms, type RayPassOptions, type UniformKind } from './webgl.js';
+
+const header = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
+type Texture = { texture: WebGLTexture; width: number; height: number; staging?: Float32Array };
+const trainingUniforms = ['batch', 'stepIndex', 'dropoutRate', 'eta', 'firstCorrection', 'secondCorrection'] as const;
+type TrainingUniforms = Record<(typeof trainingUniforms)[number], WebGLUniformLocation | null>;
+type Pass = { program: WebGLProgram; samplers: [string, WebGLUniformLocation][]; uniforms: TrainingUniforms };
+export type Volume = {
+  texture: WebGLTexture; weights: WebGLTexture; readonly side: number;
+  refresh(side?: number): void; drawSlice(slice: number): void; dispose(): void;
+};
+type Evaluator = { source: string; weightsUniform: string };
+
+export function createGpuTraining(graph: Graph, gl: WebGL2RenderingContext, seed: number, capacity: number, loss: Loss, optimizer: Adam) {
+  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('WebGL training requires EXT_color_buffer_float');
+  const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+  const { nodes, output, parameters, weightCount } = graph;
+  const features = nodes[0].size;
+  const channels = nodes[output].size;
+  if (!Number.isSafeInteger(capacity) || capacity < 1 || Math.max(capacity, ...nodes.map(node => node.size)) > maxSize) {
+    throw new Error('Invalid WebGL training batch capacity');
+  }
+  if (loss === 'rgba' && (nodes[output].kind !== 'sigmoid' || channels !== 4 || nodes[output].shape.length !== 1)) {
+    throw new Error('RGBA loss expects four sigmoid outputs');
+  }
+  const stride = Math.min(256, maxSize, Math.max(weightCount, 1));
+  const weightRows = Math.max(1, Math.ceil(weightCount / stride));
+  if (weightRows > maxSize) throw new Error('Model parameters exceed WebGL texture capacity');
+
+  const release = new Set<() => void>();
+  const framebuffer = gl.createFramebuffer();
+  if (!framebuffer) throw new Error('Could not allocate the WebGL training framebuffer');
+  let triangle: ReturnType<typeof createFullscreenTriangle>;
+  try {
+    triangle = createFullscreenTriangle(gl);
+  } catch (error) {
+    gl.deleteFramebuffer(framebuffer);
+    throw error;
+  }
+  release.add(() => gl.deleteFramebuffer(framebuffer));
+  release.add(triangle.dispose);
+  let disposed = false;
+  let steps = 0;
+  let batch = capacity;
+  let dropoutRate = -1;
+  let learningRate = optimizer.learningRate;
+  const lossCapacity = Math.min(2048, maxSize);
+  let measured = 0;
+  let drained = 0;
+
+  const alive = () => {
+    if (disposed) throw new Error('WebGL trainer has been disposed');
+    if (gl.isContextLost()) throw new Error('WebGL context was lost');
+  };
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const run of release) run();
+    release.clear();
+  };
+
+  function compile(fragment: string, names: string[] = []): Pass {
+    alive();
+    const program = gl.createProgram();
+    if (!program) throw new Error('Could not allocate a WebGL program');
+    const shaders: WebGLShader[] = [];
+    try {
+      for (const [kind, source] of [[gl.VERTEX_SHADER, fullscreenVertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+        const shader = gl.createShader(kind);
+        if (!shader) throw new Error('Could not allocate a WebGL shader');
+        shaders.push(shader);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) || 'WebGL shader failed');
+        gl.attachShader(program, shader);
+      }
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'WebGL program failed');
+    } catch (error) {
+      gl.deleteProgram(program);
+      throw error;
+    } finally {
+      shaders.forEach(shader => gl.deleteShader(shader));
+    }
+    release.add(() => gl.deleteProgram(program));
+    const samplers: Pass['samplers'] = [];
+    for (const name of names) {
+      const location = gl.getUniformLocation(program, name);
+      if (location !== null) samplers.push([name, location]);
+    }
+    const uniforms = Object.fromEntries(trainingUniforms.map(name => [name, gl.getUniformLocation(program, name)])) as TrainingUniforms;
+    return { program, samplers, uniforms };
+  }
+
+  function texture(width: number, height: number): Texture {
+    const texture = gl.createTexture();
+    if (!texture) throw new Error('Could not allocate a WebGL texture');
+    release.add(() => gl.deleteTexture(texture));
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    return { texture, width, height };
+  }
+
+  function write(target: Texture, pixels: Float32Array, height = target.height) {
+    gl.bindTexture(gl.TEXTURE_2D, target.texture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, target.width, height, gl.RGBA, gl.FLOAT, pixels);
+  }
+
+  function bindTarget(target: Texture | null, height = target?.height ?? gl.drawingBufferHeight) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target ? framebuffer : null);
+    if (target) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+    gl.viewport(0, 0, target?.width ?? gl.drawingBufferWidth, height);
+  }
+
+  function readPixels(target: Texture, height = target.height, x = 0, width = target.width) {
+    alive();
+    const previous = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    const previousDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    try {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      if (status !== gl.FRAMEBUFFER_COMPLETE) {
+        throw new Error('The WebGL training readback framebuffer is incomplete (0x' + status.toString(16) + ')');
+      }
+      const values = new Float32Array(width * height * 4);
+      gl.readPixels(x, 0, width, height, gl.RGBA, gl.FLOAT, values);
+      return values;
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, previousDraw);
+      if (previous !== previousDraw) gl.bindFramebuffer(gl.READ_FRAMEBUFFER, previous);
+    }
+  }
+
+  const read = (kind: string, tensor: number, column: string, row = 'row') =>
+    `sampleValue(${kind}${tensor}, ${column}, ${row})`;
+  const value = (tensor: number, column: string) => read('v', tensor, column);
+  const delta = (tensor: number, column: string) => read('g', tensor, column);
+  const kernels = `
+    uniform highp sampler2D neuralWeights;
+    uniform int batch, stepIndex;
+    uniform float dropoutRate;
+    float sampleValue(sampler2D source, int i, int row) { return texelFetch(source, ivec2(i, row), 0).r; }
+    vec4 weightState(int i) { return texelFetch(neuralWeights, ivec2(i % ${stride}, i / ${stride}), 0); }
+    float weight(int i) { return weightState(i).r; }
+    float mask(int i, int row, int node, float configuredRate) {
+      float rate = dropoutRate < 0.0 ? configuredRate : dropoutRate;
+      if (rate <= 0.0) return 1.0;
+      uint x = uint(i + 1) * 747796405u ^ uint(row + 1) * 2891336453u ^
+        uint(node + 1) * 277803737u ^ uint(stepIndex) * 1013904223u ^ ${seed >>> 0}u;
+      x ^= x >> 16u; x *= 2246822519u; x ^= x >> 13u; x *= 3266489917u; x ^= x >> 16u;
+      return float(x >> 8u) * (1.0 / 16777216.0) >= rate ? 1.0 / (1.0 - rate) : 0.0;
+    }
+  `;
+
+  function compute(source: string) {
+    const names = [...new Set(source.match(/\b(?:[vg]\d+|targetData|lossData)\b/g) ?? [])];
+    const uniforms = names.map(name => `uniform highp sampler2D ${name};`).join('\n');
+    return compile(header + kernels + uniforms + '\nout vec4 pixel;\n' + source, ['neuralWeights', ...names]);
+  }
+
+  const scalar = (body: string, functions = '') => compute(`
+    ${functions}
+    float calculate(int i, int row) { ${body} }
+    void main() { pixel = vec4(calculate(int(gl_FragCoord.x), int(gl_FragCoord.y)), 0.0, 0.0, 1.0); }
+  `);
+
+  try {
+    const values: Texture[] = [];
+    for (const node of nodes) {
+      values.push(node.kind === 'flatten' ? values[node.inputs[0]] : texture(node.size, capacity));
+    }
+    const gradients = nodes.map(node => texture(node.size, capacity));
+    const target = texture(channels, capacity);
+    const lossTexture = texture(channels, capacity);
+    const reducedLoss = texture(lossCapacity, 1);
+    let state = texture(stride, weightRows);
+    let nextState = texture(stride, weightRows);
+    const initial = initialWeights(graph, seed);
+    const initialState = new Float32Array(stride * weightRows * 4);
+    initial.forEach((weight, index) => { initialState[index * 4] = weight; });
+
+    function prepare(pass: Pass, bindings: Record<string, WebGLTexture> = {}) {
+      gl.useProgram(pass.program);
+      gl.bindVertexArray(triangle.vao);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DITHER);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.RASTERIZER_DISCARD);
+      gl.colorMask(true, true, true, true);
+      for (const [index, [name, location]] of pass.samplers.entries()) {
+        gl.activeTexture(gl.TEXTURE0 + index);
+        const texture = bindings[name] ?? (name === 'neuralWeights' ? state.texture :
+          name === 'targetData' ? target.texture : name === 'lossData' ? lossTexture.texture :
+            (name[0] === 'v' ? values : gradients)[Number(name.slice(1))].texture);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.uniform1i(location, index);
+      }
+    }
+
+    function execute(pass: Pass, target: Texture, height = batch, column?: number) {
+      bindTarget(target, height);
+      if (column !== undefined) gl.viewport(column, 0, 1, 1);
+      prepare(pass);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.uniform1i(pass.uniforms.batch, batch);
+      gl.uniform1i(pass.uniforms.stepIndex, steps);
+      gl.uniform1f(pass.uniforms.dropoutRate, dropoutRate);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    const forward = nodes.flatMap((node, index) => node.kind === 'input' || node.kind === 'flatten' ? [] :
+      [{ pass: scalar(forwardKernel(node, nodes, value, index)), target: values[index] }]);
+    const lossInput = loss === 'rgba' ? nodes[output].inputs[0] : output;
+    const error = `(${value(output, 'i')} - sampleValue(targetData, i, row))`;
+    const alpha = 'sampleValue(targetData, 3, row)';
+    const seedGradient = scalar(loss === 'rgba'
+      ? `float prediction = ${value(output, 'i')};
+        return i == 3 ? ${error} : ${alpha} * ${error} * prediction * (1.0 - prediction);`
+      : `return 2.0 * ${error} / float(${channels});`);
+    const lossTerms = scalar(loss === 'rgba'
+      ? `float logit = ${value(lossInput, 'i')};
+        return i == 3 ? max(logit, 0.0) - ${alpha} * logit + log(1.0 + exp(-abs(logit))) :
+          0.5 * ${alpha} * ${error} * ${error};`
+      : `return ${error} * ${error} / float(${channels});`);
+    const reduceLoss = scalar(`
+      float total = 0.0;
+      for (int b = 0; b < batch; ++b)
+        for (int j = 0; j < ${channels}; ++j) total += sampleValue(lossData, j, b);
+      return total / float(batch);
+    `);
+
+    const parents = nodes.map(() => [] as { child: number; input: number }[]);
+    const used = new Set<number>();
+    function reach(index: number) {
+      if (used.has(index)) return;
+      used.add(index);
+      nodes[index].inputs.forEach((source, input) => {
+        parents[source].push({ child: index, input });
+        reach(source);
+      });
+    }
+    reach(lossInput);
+    const backward = new Map<number, Pass>();
+    for (const index of [...used].sort((a, b) => b - a)) {
+      if (index === lossInput || index === 0) continue;
+      const contributions = parents[index].map(({ child, input }, position) =>
+        `float edge${position}(int i, int row) { ${backwardKernel(child, input, graph, value, delta)} }`);
+      backward.set(index, scalar('return ' + contributions.map((_, i) => `edge${i}(i, row)`).join(' + ') + ';',
+        contributions.join('\n')));
+    }
+
+    const parameterPasses = parameterKernels(graph, (node, col) => read('v', node, col, 'b'),
+      (node, col) => read('g', node, col, 'b')).map(parameter => ({
+        ...parameter, pass: compute(`
+          uniform float eta, firstCorrection, secondCorrection;
+          float parameterGradient(int i) { ${parameter.source} }
+          void main() {
+            int p = int(gl_FragCoord.y) * ${stride} + int(gl_FragCoord.x);
+            vec4 before = weightState(p);
+            float g = parameterGradient(p - ${parameter.offset});
+            float m = ${floatLiteral(optimizer.beta1)} * before.g + ${floatLiteral(1 - optimizer.beta1)} * g;
+            float v = ${floatLiteral(optimizer.beta2)} * before.b + ${floatLiteral(1 - optimizer.beta2)} * g * g;
+            float after = before.r - eta * (m / firstCorrection) /
+              (sqrt(v / secondCorrection) + ${floatLiteral(optimizer.epsilon)});
+            pixel = vec4(after, m, v, 1.0);
+          }
+        `),
+      }));
+    if (parameterPasses.reduce((sum, parameter) => sum + parameter.size, 0) !== weightCount ||
+        nodes.some((node, index) => !used.has(index) && (node.kind === 'dense' || (node.kind === 'layerNorm' && node.gain !== null)))) {
+      throw new Error('Unsupported WebGL parameter graph');
+    }
+
+    function drawRange(start: number, size: number) {
+      let remaining = size;
+      let row = Math.floor(start / stride);
+      const column = start % stride;
+      if (column) {
+        const length = Math.min(remaining, stride - column);
+        gl.scissor(column, row++, length, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        remaining -= length;
+      }
+      const rows = Math.floor(remaining / stride);
+      if (rows) {
+        gl.scissor(0, row, stride, rows);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        row += rows;
+        remaining -= rows * stride;
+      }
+      if (remaining) {
+        gl.scissor(0, row, remaining, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+    }
+
+    function drawInput(input: TensorBatch, target: Texture, count: number) {
+      const staging = target.staging ??= new Float32Array(target.width * target.height * 4);
+      const pixels = staging.subarray(0, input.data.length * 4);
+      input.data.forEach((sample, index) => { pixels[index * 4] = sample; });
+      write(target, pixels, count);
+    }
+
+    let packedStep = -1;
+    function reset() {
+      alive();
+      write(state, initialState);
+      steps = 0;
+      packedStep = -1;
+      measured = drained = 0;
+    }
+    reset();
+
+    const packedRows = Math.max(1, Math.ceil(weightCount / (stride * 4)));
+    let packedState: Texture | undefined;
+    let packPass: Pass | undefined;
+    const evaluation = evaluationSource(graph, stride);
+    function inferenceWeights() {
+      packedState ??= texture(stride, packedRows);
+      packPass ??= compile(header + kernels + `
+        out vec4 pixel;
+        void main() {
+          int i = 4 * (int(gl_FragCoord.x) + int(gl_FragCoord.y) * ${stride});
+          pixel = vec4(i < ${weightCount} ? weight(i) : 0.0,
+            i + 1 < ${weightCount} ? weight(i + 1) : 0.0,
+            i + 2 < ${weightCount} ? weight(i + 2) : 0.0,
+            i + 3 < ${weightCount} ? weight(i + 3) : 0.0);
+        }
+      `, ['neuralWeights']);
+      if (packedStep !== steps) {
+        execute(packPass, packedState, packedRows);
+        packedStep = steps;
+      }
+      return packedState;
+    }
+    function buildInference(body: string) {
+      return compile(header + evaluation + '\n' + body, ['neuralWeights']);
+    }
+
+    return {
+      weightCount,
+      get stepCount() { return steps; },
+      reset,
+      dispose,
+      setLearningRate(rate: number) {
+        if (!Number.isFinite(rate) || rate <= 0) throw new Error('Learning rate must be positive');
+        learningRate = rate;
+      },
+      step(inputs: TensorBatch, targets: TensorBatch, overrides: { dropoutRate?: number; measureLoss?: boolean } = {}) {
+        alive();
+        batch = batchSize(graph, inputs, 0);
+        if (batch > capacity || batchSize(graph, targets, output) !== batch) throw new Error('Invalid WebGL training batch size');
+        if (!inputs.data.every(Number.isFinite) || !targets.data.every(Number.isFinite)) throw new Error('Training tensors must be finite');
+        if (loss === 'rgba' && !targets.data.every(value => value >= 0 && value <= 1)) throw new Error('RGBA targets must be in [0, 1]');
+        dropoutRate = overrides.dropoutRate ?? -1;
+        if (overrides.dropoutRate !== undefined &&
+            (!Number.isFinite(dropoutRate) || dropoutRate < 0 || dropoutRate >= 1)) throw new Error('Dropout rate must be in [0, 1)');
+        steps++;
+        drawInput(inputs, values[0], batch);
+        drawInput(targets, target, batch);
+        forward.forEach(({ pass, target }) => execute(pass, target));
+        if (overrides.measureLoss) {
+          execute(lossTerms, lossTexture);
+          execute(reduceLoss, reducedLoss, 1, measured++ % lossCapacity);
+        }
+        execute(seedGradient, gradients[lossInput]);
+        for (const [index, pass] of backward) execute(pass, gradients[index]);
+
+        bindTarget(nextState);
+        gl.enable(gl.SCISSOR_TEST);
+        const first = 1 - optimizer.beta1 ** steps;
+        const second = 1 - optimizer.beta2 ** steps;
+        for (const { pass, offset, size } of parameterPasses) {
+          prepare(pass);
+          gl.uniform1i(pass.uniforms.batch, batch);
+          gl.uniform1f(pass.uniforms.eta, learningRate);
+          gl.uniform1f(pass.uniforms.firstCorrection, first);
+          gl.uniform1f(pass.uniforms.secondCorrection, second);
+          drawRange(offset, size);
+        }
+        gl.disable(gl.SCISSOR_TEST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        [state, nextState] = [nextState, state];
+        return steps;
+      },
+      readLoss() {
+        alive();
+        if (!measured) return undefined;
+        return readPixels(reducedLoss, 1, (measured - 1) % lossCapacity, 1)[0];
+      },
+      drainLosses() {
+        alive();
+        const first = Math.max(drained, measured - lossCapacity);
+        if (first === measured) return [];
+        const pixels = readPixels(reducedLoss, 1);
+        drained = measured;
+        return Array.from({ length: measured - first }, (_, i) => pixels[((first + i) % lossCapacity) * 4]);
+      },
+      fence() {
+        alive();
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (!sync) throw new Error('Could not fence the WebGL training queue');
+        gl.flush();
+        const cleanup = () => gl.deleteSync(sync);
+        release.add(cleanup);
+        const deadline = performance.now() + 10000;
+        return () => {
+          if (!release.has(cleanup)) return true;
+          const result = gl.clientWaitSync(sync, gl.SYNC_FLUSH_COMMANDS_BIT, 0);
+          if (result === gl.TIMEOUT_EXPIRED && !gl.isContextLost() && performance.now() < deadline) return false;
+          release.delete(cleanup);
+          cleanup();
+          if (gl.isContextLost()) throw new Error('WebGL context was lost');
+          if (result === gl.TIMEOUT_EXPIRED) throw new Error('WebGL work did not complete within ten seconds');
+          if (result === gl.WAIT_FAILED) throw new Error('WebGL training queue failed');
+          return true;
+        };
+      },
+      snapshot() {
+        alive();
+        const data = readPixels(state);
+        return { parameters: parameters.map(({ name, shape, offset, size }) => ({
+          name, shape: [...shape], data: Float32Array.from({ length: size }, (_, i) => data[(offset + i) * 4]),
+        })) };
+      },
+      inspect(input: TensorBatch, { taps = Object.keys(graph.taps) }: { taps?: string[] } = {}) {
+        alive();
+        const count = batchSize(graph, input, 0);
+        if (count > capacity) throw new Error('Inspection exceeds WebGL batch capacity');
+        for (const name of taps) if (!Object.hasOwn(graph.taps, name)) throw new Error('Unknown saved tensor ' + name);
+        dropoutRate = 0;
+        drawInput(input, values[0], count);
+        forward.forEach(({ pass, target }) => execute(pass, target, count));
+        return Object.fromEntries(taps.map(name => {
+          const index = graph.taps[name];
+          const pixels = readPixels(values[index], count);
+          return [name, { shape: [count, ...nodes[index].shape],
+            data: Float32Array.from({ length: pixels.length / 4 }, (_, i) => pixels[i * 4]) }];
+        }));
+      },
+      predict(input: TensorBatch): TensorBatch {
+        alive();
+        const count = batchSize(graph, input, 0);
+        if (count > capacity) throw new Error('Prediction exceeds WebGL batch capacity');
+        dropoutRate = 0;
+        drawInput(input, values[0], count);
+        forward.forEach(({ pass, target }) => execute(pass, target, count));
+        const pixels = readPixels(values[output], count);
+        return { shape: [count, ...nodes[output].shape],
+          data: Float32Array.from({ length: count * channels }, (_, i) => pixels[i * 4]) };
+      },
+      evaluator(prefix: string): Evaluator {
+        if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(prefix)) throw new Error('Invalid evaluator prefix');
+        const names = { neuralWeights: prefix + 'Weights', evaluate: prefix + 'Evaluate',
+          weight: prefix + 'Weight', weightGroup: prefix + 'WeightGroup' };
+        const source = evaluation.replace(/\b(neuralWeights|evaluate|weight|weightGroup)\b/g,
+          name => names[name as keyof typeof names]);
+        return { source, weightsUniform: names.neuralWeights };
+      },
+      compileRayPass<const U extends Record<string, UniformKind>>({ inputGLSL, uniforms, volumeSampler, evaluator }: RayPassOptions<U> & {
+        volumeSampler?: string;
+        evaluator?: Evaluator;
+      }) {
+        alive();
+        if (channels !== 4) throw new Error('Ray rendering needs four outputs');
+        const declarations = Object.entries(uniforms);
+        for (const [name, kind] of declarations) {
+          if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(name) || !['float', 'int', 'vec2', 'vec3', 'vec4'].includes(kind)) {
+            throw new Error('Invalid ray pass uniform ' + name);
+          }
+        }
+        if (volumeSampler && (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(volumeSampler) || Object.hasOwn(uniforms, volumeSampler))) {
+          throw new Error('Invalid ray pass volume sampler');
+        }
+        const volumeDeclaration = volumeSampler ? `uniform highp sampler3D ${volumeSampler};\n` : '';
+        const pass = buildInference(declarations.map(([name, kind]) => `uniform ${kind} ${name};`).join('\n') + '\n' +
+          volumeDeclaration + (evaluator?.source ?? '') + '\n' + inputGLSL + `
+          out vec4 pixel;
+          void main() {
+            float inputValues[${features}], result[4];
+            if (!modelInput(inputValues)) { pixel = vec4(0.0); return; }
+            evaluate(inputValues, result);
+            pixel = vec4(result[0], result[1], result[2], result[3]);
+          }
+        `);
+        const locations = declarations.map(([name, kind]) => ({ name, kind, location: gl.getUniformLocation(pass.program, name) }));
+        const volumeLocation = volumeSampler ? gl.getUniformLocation(pass.program, volumeSampler) : null;
+        const evaluatorLocation = evaluator ? gl.getUniformLocation(pass.program, evaluator.weightsUniform) : null;
+        return {
+          draw(values: DrawUniforms<U>, options: {
+            viewport?: readonly [number, number, number, number]; volume?: WebGLTexture; blend?: boolean;
+            evaluatorWeights?: WebGLTexture;
+            scissor?: readonly [number, number, number, number];
+            target?: { framebuffer: WebGLFramebuffer; width: number; height: number };
+          } = {}) {
+            alive();
+            if (volumeSampler && !options.volume) throw new Error('The ray pass needs a volume texture');
+            if (evaluator && !options.evaluatorWeights) throw new Error('The ray pass needs evaluator weights');
+            const weights = inferenceWeights();
+            if (options.target) {
+              gl.bindFramebuffer(gl.FRAMEBUFFER, options.target.framebuffer);
+              gl.viewport(0, 0, options.target.width, options.target.height);
+            } else {
+              bindTarget(null);
+            }
+            prepare(pass, { neuralWeights: weights.texture });
+            gl.disable(gl.SCISSOR_TEST);
+            if (options.viewport) gl.viewport(...options.viewport);
+            if (options.scissor) {
+              gl.enable(gl.SCISSOR_TEST);
+              gl.scissor(...options.scissor);
+            }
+            if (volumeLocation) {
+              gl.activeTexture(gl.TEXTURE1);
+              gl.bindTexture(gl.TEXTURE_3D, options.volume!);
+              gl.uniform1i(volumeLocation, 1);
+            }
+            if (evaluatorLocation) {
+              gl.activeTexture(gl.TEXTURE2);
+              gl.bindTexture(gl.TEXTURE_2D, options.evaluatorWeights!);
+              gl.uniform1i(evaluatorLocation, 2);
+            }
+            if (options.blend) {
+              gl.enable(gl.BLEND);
+              gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            }
+            for (const { name, kind, location } of locations) {
+              const data = values[name] as number | readonly number[];
+              if (typeof data === 'number') {
+                if (kind === 'int') gl.uniform1i(location, data);
+                else gl.uniform1f(location, data);
+              } else if (kind === 'vec2') gl.uniform2f(location, data[0], data[1]);
+              else if (kind === 'vec3') gl.uniform3f(location, data[0], data[1], data[2]);
+              else gl.uniform4f(location, data[0], data[1], data[2], data[3]);
+            }
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (options.scissor) gl.disable(gl.SCISSOR_TEST);
+            if (options.blend) gl.disable(gl.BLEND);
+          },
+        };
+      },
+      compileVolumeSampler(outputGLSL: string, { format = 'rgba8' }: { format?: 'rgba8' | 'r16f' } = {}) {
+        alive();
+        if (features !== 3) throw new Error('Volume sampling needs three inputs');
+        const pass = buildInference(`
+          uniform float side, layer;
+          ${outputGLSL}
+          out vec4 pixel;
+          void main() {
+            vec3 point = vec3(gl_FragCoord.xy, layer + 0.5) * (2.0 / side) - 1.0;
+            float inputValues[3] = float[](point.x, point.y, point.z);
+            float result[${channels}];
+            evaluate(inputValues, result);
+            pixel = volumePixel(result);
+          }
+        `);
+        const sideUniform = gl.getUniformLocation(pass.program, 'side');
+        const layerUniform = gl.getUniformLocation(pass.program, 'layer');
+        return (initialSide: number): Volume => {
+          alive();
+          const maxSide = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) as number;
+          const texture = gl.createTexture();
+          if (!texture) throw new Error('Could not allocate a WebGL volume');
+          gl.bindTexture(gl.TEXTURE_3D, texture);
+          gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          for (const parameter of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) {
+            gl.texParameteri(gl.TEXTURE_3D, parameter, gl.CLAMP_TO_EDGE);
+          }
+          const weights = gl.createTexture();
+          if (!weights) {
+            gl.deleteTexture(texture);
+            throw new Error('Could not allocate a WebGL volume model snapshot');
+          }
+          gl.bindTexture(gl.TEXTURE_2D, weights);
+          gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, stride, packedRows);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          let side = 0;
+          function dispose() {
+            if (!release.delete(dispose)) return;
+            gl.deleteTexture(texture);
+            gl.deleteTexture(weights);
+          }
+          function refresh(size = side) {
+            alive();
+            if (!release.has(dispose)) throw new Error('Volume was disposed');
+            if (!Number.isSafeInteger(size) || size < 1 || size > maxSide) throw new Error('Invalid WebGL volume size');
+            if (size !== side) {
+              const distanceOnly = format === 'r16f';
+              gl.bindTexture(gl.TEXTURE_3D, texture);
+              gl.texImage3D(gl.TEXTURE_3D, 0, distanceOnly ? gl.R16F : gl.RGBA8, size, size, size, 0,
+                distanceOnly ? gl.RED : gl.RGBA, distanceOnly ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+              side = size;
+            }
+            // Freeze the weights on the GPU so training can continue between volume slices.
+            bindTarget(inferenceWeights());
+            gl.bindTexture(gl.TEXTURE_2D, weights);
+            gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, stride, packedRows);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          }
+          release.add(dispose);
+          try {
+            refresh(initialSide);
+          } catch (error) {
+            dispose();
+            throw error;
+          }
+          return {
+            texture, weights, get side() { return side; }, refresh, dispose,
+            drawSlice(slice: number) {
+              alive();
+              if (!release.has(dispose)) throw new Error('Volume was disposed');
+              gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+              gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, texture, 0, slice);
+              gl.viewport(0, 0, side, side);
+              prepare(pass, { neuralWeights: weights });
+              gl.disable(gl.SCISSOR_TEST);
+              gl.uniform1f(sideUniform, side);
+              gl.uniform1f(layerUniform, slice);
+              gl.drawArrays(gl.TRIANGLES, 0, 3);
+              gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            },
+          };
+        };
+      },
+    };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}

@@ -1,14 +1,16 @@
+import { trackWebGLContext } from '../../../lib/webgl-context-log.mjs?v=3';
 import {
   ACTIVATION, ATTENTION_SIZES, BINS, DEFAULT_HIDDEN_SIZE, FOURIER_AMPLITUDE,
-  FOURIER_DIRECTION_BANDS, FOURIER_POSITION_BANDS, PARALLEL_ATTENTION,
-} from './network.mjs?v=10';
+  FOURIER_DIRECTION_BANDS, FOURIER_POSITION_BANDS, PARALLEL_ATTENTION_HEADS, attentionShape,
+} from './network.mjs?v=11';
 import { COMPONENTS, FRAME_RADIUS, RAY_ENCODING } from './rays.mjs?v=10';
 
 const slots = COMPONENTS.length;
 const features = slots * BINS;
-const maxAttentionGroups = Math.max(...ATTENTION_SIZES) / 4;
+const maxAttentionSize = Math.max(...ATTENTION_SIZES);
+const maxAttentionGroups = maxAttentionSize / 4;
 const scoresPerHead = slots * slots;
-const maxScoreGroups = PARALLEL_ATTENTION.count * scoresPerHead / 4;
+const maxScoreGroups = PARALLEL_ATTENTION_HEADS * scoresPerHead / 4;
 const hiddenBiasColumn = features / 4;
 const hiddenRayColumn = hiddenBiasColumn + 1;
 const rawColumn = hiddenRayColumn + Math.ceil(slots / 4);
@@ -19,7 +21,7 @@ function shaderLayout(hiddenSize) {
   const textureWidth = Math.max(scoreColumn + maxScoreGroups, secondBiasColumn + 1);
   const outputRow = hiddenSize;
   const attentionRow = outputRow + Math.ceil(hiddenSize / textureWidth);
-  const biasRow = attentionRow + Math.max(4 * BINS, PARALLEL_ATTENTION.count * PARALLEL_ATTENTION.size, ...ATTENTION_SIZES);
+  const biasRow = attentionRow + Math.max(4 * BINS, PARALLEL_ATTENTION_HEADS * maxAttentionSize);
   const secondRow = biasRow + 1;
   const textureHeight = secondRow + hiddenSize;
   return { textureWidth, outputRow, attentionRow, biasRow, secondRow, secondSkipColumn, secondBiasColumn, textureHeight };
@@ -312,9 +314,9 @@ export function createShaderPreview(canvas, hiddenSize = DEFAULT_HIDDEN_SIZE, ra
   const {
     textureWidth, textureHeight, outputRow, attentionRow, biasRow, secondRow, secondSkipColumn, secondBiasColumn,
   } = layout;
-  const gl = canvas.getContext('webgl2', {
+  const gl = trackWebGLContext(canvas.getContext('webgl2', {
     alpha: true, premultipliedAlpha: false, antialias: false, depth: false, preserveDrawingBuffer: true,
-  });
+  }), `Neural LOD legacy preview (${canvas.id || 'canvas'})`);
   if (!gl) throw new Error('WebGL 2 is required for the neural preview.');
 
   function compile(type, source) {
@@ -357,7 +359,7 @@ export function createShaderPreview(canvas, hiddenSize = DEFAULT_HIDDEN_SIZE, ra
   function upload(weights, variant) {
     bind();
     const attention = weights.attention;
-    const heads = variant.fixedAttention?.count ?? Number(variant.attention);
+    const { count: heads } = attentionShape(variant);
     const attentionSize = variant.projectedAttention ? weights.query.length / BINS
       : attention ? Math.sqrt(attention.length / heads) : 0;
     const scores = heads * scoresPerHead;

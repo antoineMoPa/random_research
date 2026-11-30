@@ -1,7 +1,8 @@
+import { reportWebGLContextEvent } from '../../../lib/webgl-context-log.mjs?v=3';
 import { assetGroups } from './assets.mjs?v=10';
-import { createShaderPreview } from './gpu-preview.mjs?v=10';
-import { createMeshRenderer } from './mesh.mjs?v=10';
-import { DEFAULT_HIDDEN_SIZE, HIDDEN_SIZES, VARIANTS } from './network.mjs?v=10';
+import { createAttentionPreview } from './attention-model.mjs?v=18';
+import { createMeshRenderer } from './mesh.mjs?v=13';
+import { DEFAULT_HIDDEN_SIZE, HIDDEN_SIZES } from './network.mjs?v=11';
 import { measureRgba } from './quality.mjs?v=10';
 import { CAPTURE_GRID, RAY_ENCODING, trainingView } from './rays.mjs?v=10';
 
@@ -25,7 +26,6 @@ const firstView = 56;
 const cameras = Array.from({ length: 192 }, (_, index) => trainingView(index, 192));
 const captures = new Map();
 const attentionSize = 24;
-const variant = VARIANTS.sigmoid;
 const formatter = new Intl.NumberFormat();
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 let mesh;
@@ -180,17 +180,17 @@ function fail(current, problem) {
 }
 
 function startRun(current, id, encoding) {
-  const shader = createShaderPreview(get(id), current.hiddenSize, encoding);
-  const worker = new Worker(new URL('./training.mjs?v=10', import.meta.url), { type: 'module' });
+  const shader = createAttentionPreview(get(id), 'sigmoid', current.hiddenSize, attentionSize, encoding);
+  const worker = new Worker(new URL('./training.mjs?v=18', import.meta.url), { type: 'module', name: `Single-view ${id} training worker` });
   const run = { id, shader, worker, pending: false, finished: false };
   current.runs.push(run);
   worker.onmessage = ({ data }) => {
-    if (job !== current) return;
+    if (job !== current || reportWebGLContextEvent(data)) return;
     run.pending = false;
     get(`${id}-steps`).textContent = formatter.format(data.steps);
     get(`${id}-loss`).textContent = data.loss?.toFixed(4) ?? '—';
     if (!data.weights) return;
-    shader.upload(data.weights, variant);
+    shader.upload(data.weights);
     run.finished = true;
     worker.terminate();
     if (current.runs.every(item => item.finished)) evaluate(current).catch(problem => fail(current, problem));
@@ -267,7 +267,7 @@ rate.addEventListener('input', updateRate);
 updateRate();
 
 try {
-  const renderer = createMeshRenderer();
+  const renderer = createMeshRenderer('Single-view source mesh');
   renderer.activate((await renderer.load(hoverVan)).model);
   mesh = renderer;
   captureView(firstView);

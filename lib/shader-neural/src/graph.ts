@@ -4,24 +4,35 @@ export type TensorBatch<T extends Shape = Shape> = {
   shape: readonly [number, ...T];
 };
 
-type AttentionOptions = { heads?: number; headWidth: number };
+type AttentionOptions = { heads?: number; headWidth: number; bias?: boolean };
+type BilinearOptions = { coordinates: string; softmax?: boolean; valueScale?: number };
+type FourierOptions = { frequencies: number[][]; amplitude: number };
+type DenseOptions = { units: number; bias?: boolean; fanIn?: number; zeroWeights?: boolean };
+type LayerNormOptions = { epsilon?: number; affine?: boolean; scale?: number };
 export type Layer =
-  | { kind: 'dense'; units: number }
+  | ({ kind: 'dense' } & DenseOptions)
   | { kind: 'relu' | 'sigmoid' | 'flatten' }
-  | { kind: 'layerNorm'; epsilon: number }
+  | { kind: 'softmax' }
+  | ({ kind: 'layerNorm'; epsilon: number } & LayerNormOptions)
   | { kind: 'dropout'; rate: number }
   | { kind: 'rayBins'; bins: number }
-  | { kind: 'addFrom' | 'concatFrom'; name: string }
+  | { kind: 'addFrom' | 'concatFrom' | 'from'; name: string }
+  | ({ kind: 'bilinearAttention' } & BilinearOptions)
+  | ({ kind: 'fourierFeatures' } & FourierOptions)
   | { kind: 'selfAttention'; options: AttentionOptions }
   | { kind: 'transformer'; options: AttentionOptions & { feedForwardWidth: number } };
 
-export const dense = ({ units }: { units: number }): Layer => ({ kind: 'dense', units });
+export const dense = (options: DenseOptions): Layer => ({ ...options, kind: 'dense' });
 export const relu = (): Layer => ({ kind: 'relu' });
+export const softmax = (): Layer => ({ kind: 'softmax' });
+export const fourierFeatures = (options: FourierOptions): Layer => ({ ...options, kind: 'fourierFeatures' });
 export const sigmoid = (): Layer => ({ kind: 'sigmoid' });
 export const flatten = (): Layer => ({ kind: 'flatten' });
-export const layerNorm = ({ epsilon = 1e-5 } = {}): Layer => ({ kind: 'layerNorm', epsilon });
+export const layerNorm = ({ epsilon = 1e-5, ...options }: LayerNormOptions = {}): Layer => ({ ...options, kind: 'layerNorm', epsilon });
 export const dropout = ({ rate }: { rate: number }): Layer => ({ kind: 'dropout', rate });
 export const rayBins = ({ bins }: { bins: number }): Layer => ({ kind: 'rayBins', bins });
+export const from = (name: string): Layer => ({ kind: 'from', name });
+export const bilinearAttention = (options: BilinearOptions): Layer => ({ ...options, kind: 'bilinearAttention' });
 export const addFrom = (name: string): Layer => ({ kind: 'addFrom', name });
 export const concatFrom = (name: string): Layer => ({ kind: 'concatFrom', name });
 export const selfAttention = (options: AttentionOptions): Layer => ({ kind: 'selfAttention', options });
@@ -29,11 +40,12 @@ export const transformer = (options: AttentionOptions & { feedForwardWidth: numb
 
 type Op =
   | { kind: 'input' | 'relu' | 'sigmoid' | 'flatten' | 'add' | 'concat' }
-  | { kind: 'dense'; inputWidth: number; units: number; weights: number; bias: number }
-  | { kind: 'layerNorm'; width: number; epsilon: number; gain: number; bias: number }
+  | { kind: 'dense'; inputWidth: number; units: number; weights: number; bias: number | null }
+  | { kind: 'layerNorm'; width: number; epsilon: number; scale: number; gain: number | null; bias: number | null }
   | { kind: 'dropout'; rate: number }
   | { kind: 'rayBins'; bins: number }
-  | { kind: 'scores' | 'mix'; tokens: number; heads: number; headWidth: number }
+  | { kind: 'scores' | 'mix'; tokens: number; heads: number; headWidth: number; scale: number }
+  | ({ kind: 'fourierFeatures'; bands: number } & FourierOptions)
   | { kind: 'softmax'; width: number };
 
 export type Node = Op & { inputs: number[]; shape: Shape; size: number };
@@ -78,39 +90,57 @@ export function buildGraph(inputShape: Shape, entries: Entry[]): Graph {
     return offset;
   }
 
-  function denseNode(input: number, units: number, id: string) {
+  function denseNode(input: number, id: string, { units, bias = true, fanIn, zeroWeights = false }: DenseOptions) {
     dimension(units, 'Dense units');
     const shape = nodes[input].shape;
     const inputWidth = shape[shape.length - 1];
+    fanIn ??= inputWidth;
+    if (!Number.isFinite(fanIn) || fanIn <= 0) throw new Error('Dense fan-in must be positive');
     return node({
       kind: 'dense', inputWidth, units,
-      weights: parameter(id + '.weights', [units, inputWidth], { fanIn: inputWidth }),
-      bias: parameter(id + '.bias', [units]),
+      weights: parameter(id + '.weights', [units, inputWidth], zeroWeights ? {} : { fanIn }),
+      bias: bias ? parameter(id + '.bias', [units]) : null,
     }, [...shape.slice(0, -1), units], input);
   }
 
-  function normNode(input: number, epsilon: number, id: string) {
+  function normNode(input: number, id: string, { epsilon = 1e-5, affine = true, scale = 1 }: LayerNormOptions = {}) {
     if (!Number.isFinite(epsilon) || epsilon <= 0) throw new Error('LayerNorm epsilon must be positive');
+    if (!Number.isFinite(scale)) throw new Error('LayerNorm scale must be finite');
     const shape = nodes[input].shape;
     const width = shape[shape.length - 1];
     return node({
-      kind: 'layerNorm', width, epsilon,
-      gain: parameter(id + '.gain', [width], { fill: 1 }), bias: parameter(id + '.bias', [width]),
+      kind: 'layerNorm', width, epsilon, scale,
+      gain: affine ? parameter(id + '.gain', [width], { fill: 1 }) : null,
+      bias: affine ? parameter(id + '.bias', [width]) : null,
     }, shape, input);
   }
 
-  function attentionNode(input: number, { heads = 1, headWidth }: AttentionOptions, id: string) {
+  function attentionMix(query: number, key: number, value: number, heads: number, useSoftmax = true, valueScale = 1) {
+    const [tokens, keyWidth] = nodes[query].shape;
+    const scoreShape = [heads, tokens, tokens];
+    const headWidth = keyWidth / heads;
+    const scale = useSoftmax ? 1 / Math.sqrt(headWidth) : 1;
+    const scores = node({ kind: 'scores', heads, headWidth, tokens, scale }, scoreShape, query, key);
+    const probabilities = useSoftmax ? node({ kind: 'softmax', width: tokens }, scoreShape, scores) : scores;
+    const valueShape = nodes[value].shape;
+    const output = node({ kind: 'mix', heads, headWidth: valueShape[1] / heads, tokens, scale: valueScale }, valueShape, probabilities, value);
+    return { output, scores };
+  }
+
+  function attentionNode(input: number, { heads = 1, headWidth, bias = true }: AttentionOptions, id: string) {
     const shape = nodes[input].shape;
     if (shape.length !== 2) throw new Error('Attention expects [tokens, features]');
-    const [tokens, features] = shape;
     const width = dimension(heads, 'Attention heads') * dimension(headWidth, 'Attention head width');
-    const q = denseNode(input, width, id + '.query');
-    const k = denseNode(input, width, id + '.key');
-    const v = denseNode(input, width, id + '.value');
-    const scores = node({ kind: 'scores', heads, headWidth, tokens }, [heads, tokens, tokens], q, k);
-    const probabilities = node({ kind: 'softmax', width: tokens }, [heads, tokens, tokens], scores);
-    const mixed = node({ kind: 'mix', heads, headWidth, tokens }, [tokens, width], probabilities, v);
-    return { output: denseNode(mixed, features, id + '.output'), scores };
+    const q = denseNode(input, id + '.query', { units: width, bias });
+    const k = denseNode(input, id + '.key', { units: width, bias });
+    const v = denseNode(input, id + '.value', { units: width, bias });
+    const { output, scores } = attentionMix(q, k, v, heads);
+    return { output: denseNode(output, id + '.output', { units: shape[1], bias }), scores };
+  }
+
+  function savedTensor(name: string) {
+    if (!Object.hasOwn(taps, name)) throw new Error('Unknown saved tensor ' + name);
+    return taps[name];
   }
 
   function save(name: string, index: number) {
@@ -128,16 +158,16 @@ export function buildGraph(inputShape: Shape, entries: Entry[]): Graph {
     const id = options.id ?? 'layer' + index;
     if (!/^[a-zA-Z0-9_-]+$/.test(id) || ids.has(id)) throw new Error('Invalid or duplicate layer ID ' + id);
     ids.add(id);
-    if (options.save?.scores && layer.kind !== 'selfAttention' && layer.kind !== 'transformer') {
+    if (options.save?.scores && layer.kind !== 'selfAttention' && layer.kind !== 'transformer' && layer.kind !== 'bilinearAttention') {
       throw new Error('Only attention layers expose scores');
     }
     const { shape, size } = nodes[current];
     switch (layer.kind) {
       case 'dense':
-        current = denseNode(current, layer.units, id);
+        current = denseNode(current, id, layer);
         break;
       case 'layerNorm':
-        current = normNode(current, layer.epsilon, id);
+        current = normNode(current, id, layer);
         break;
       case 'dropout':
         if (!Number.isFinite(layer.rate) || layer.rate < 0 || layer.rate >= 1) throw new Error('Dropout rate must be in [0, 1)');
@@ -147,6 +177,20 @@ export function buildGraph(inputShape: Shape, entries: Entry[]): Graph {
         if (shape.length !== 1) throw new Error('rayBins expects a vector');
         current = node(layer, [size, dimension(layer.bins, 'Ray bins', 2)], current);
         break;
+      case 'softmax':
+        current = node({ kind: 'softmax', width: shape.at(-1)! }, shape, current);
+        break;
+      case 'fourierFeatures': {
+        const { frequencies, amplitude } = layer;
+        const bands = frequencies[0]?.length;
+        if (shape.length !== 1 || frequencies.length !== size || !bands || !Number.isFinite(amplitude) ||
+            frequencies.some(row => row.length !== bands || !row.every(Number.isFinite))) {
+          throw new Error('Fourier features need equal frequency counts for each input coordinate');
+        }
+        const radians = frequencies.map(row => row.map(value => value * Math.PI));
+        current = node({ kind: 'fourierFeatures', frequencies: radians, amplitude, bands }, [size, 2 * bands], current);
+        break;
+      }
       case 'flatten':
         current = node(layer, [size], current);
         break;
@@ -154,10 +198,12 @@ export function buildGraph(inputShape: Shape, entries: Entry[]): Graph {
       case 'sigmoid':
         current = node(layer, shape, current);
         break;
+      case 'from':
+        current = savedTensor(layer.name);
+        break;
       case 'addFrom':
       case 'concatFrom': {
-        const saved = taps[layer.name];
-        if (!Object.hasOwn(taps, layer.name)) throw new Error('Unknown saved tensor ' + layer.name);
+        const saved = savedTensor(layer.name);
         if (layer.kind === 'addFrom') {
           if (!shapeEquals(shape, nodes[saved].shape)) throw new Error('Residual shapes must match');
           current = node({ kind: 'add' }, shape, current, saved);
@@ -165,6 +211,20 @@ export function buildGraph(inputShape: Shape, entries: Entry[]): Graph {
           if (shape.length !== 1) throw new Error('Concatenate into a vector using flatten() first');
           current = node({ kind: 'concat' }, [size + nodes[saved].size], current, saved);
         }
+        break;
+      }
+      case 'bilinearAttention': {
+        const queries = savedTensor(layer.coordinates);
+        const queryShape = nodes[queries].shape;
+        if (shape.length !== 2 || queryShape.length !== 2 || shape[0] !== queryShape[0]) {
+          throw new Error('Bilinear attention expects matching coordinate and value token counts');
+        }
+        if (layer.valueScale !== undefined && !Number.isFinite(layer.valueScale)) throw new Error('Invalid attention value scale');
+        // Project keys so the score is qᵀ W k.
+        const keys = denseNode(queries, id + '.matrix', { units: queryShape[1], bias: false, zeroWeights: true });
+        const { output, scores } = attentionMix(queries, keys, current, 1, layer.softmax, layer.valueScale);
+        if (options.save?.scores) save(options.save.scores, scores);
+        current = output;
         break;
       }
       case 'selfAttention':
@@ -175,11 +235,11 @@ export function buildGraph(inputShape: Shape, entries: Entry[]): Graph {
           current = attention.output;
           break;
         }
-        const attended = normNode(node({ kind: 'add' }, shape, current, attention.output), 1e-5, id + '.attentionNorm');
-        let feed = denseNode(attended, layer.options.feedForwardWidth, id + '.feedForward.in');
+        const attended = normNode(node({ kind: 'add' }, shape, current, attention.output), id + '.attentionNorm');
+        let feed = denseNode(attended, id + '.feedForward.in', { units: layer.options.feedForwardWidth });
         feed = node({ kind: 'relu' }, nodes[feed].shape, feed);
-        feed = denseNode(feed, shape[1], id + '.feedForward.out');
-        current = normNode(node({ kind: 'add' }, shape, attended, feed), 1e-5, id + '.feedForwardNorm');
+        feed = denseNode(feed, id + '.feedForward.out', { units: shape[1] });
+        current = normNode(node({ kind: 'add' }, shape, attended, feed), id + '.feedForwardNorm');
         break;
       }
     }

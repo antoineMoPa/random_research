@@ -1,4 +1,4 @@
-import { ACTIVATION, ACTIVATION_NAME, BINS, attentionShape, createNetwork } from './network.mjs?v=10';
+import { ACTIVATION, ACTIVATION_NAME, BINS, attentionShape } from './network.mjs?v=11';
 import { COMPONENTS } from './rays.mjs?v=10';
 
 const raySlots = COMPONENTS.length;
@@ -57,22 +57,12 @@ function createImageList(container) {
 export function createLayerInspector(activationDetails, weightDetails) {
   const activations = createImageList(activationDetails.querySelector('.layer-images'));
   const weights = createImageList(weightDetails.querySelector('.layer-images'));
-  let configuration, ray, snapshot, inferenceModel, loadedSnapshot;
-
-  function modelForInspection() {
-    const { variant, hiddenSize, attentionSize } = configuration;
-    if (!inferenceModel) inferenceModel = createNetwork(variant, hiddenSize, attentionSize);
-    if (snapshot && snapshot !== loadedSnapshot) {
-      inferenceModel.loadWeights(snapshot);
-      loadedSnapshot = snapshot;
-    }
-    return inferenceModel;
-  }
+  let configuration, ray, snapshot;
 
   function drawActivations() {
     if (!activationDetails.open || !configuration || !ray) return;
     const { variant, hiddenSize } = configuration;
-    const { features, fourierFeatures, hiddenValues, secondValues, logits, rgba } = modelForInspection().inspectActivations(ray);
+    const { features, fourierFeatures, hiddenValues, secondValues, logits, rgba } = configuration.inspection.inspectActivations(ray);
     const label = ACTIVATION_NAME[variant.activation];
     const hiddenScale = {
       [ACTIVATION.RELU]: value => 255 * value / (1 + value),
@@ -94,10 +84,7 @@ export function createLayerInspector(activationDetails, weightDetails) {
   function drawWeights() {
     if (!weightDetails.open || !configuration) return;
     const { variant, hiddenSize, attentionSize } = configuration;
-    if (!snapshot) {
-      snapshot = modelForInspection().snapshot();
-      loadedSnapshot = snapshot;
-    }
+    snapshot ??= configuration.inspection.snapshot();
 
     function draw(label, key, columns, rows, options = {}) {
       weights.draw({
@@ -139,16 +126,16 @@ export function createLayerInspector(activationDetails, weightDetails) {
   weightDetails.addEventListener('toggle', drawWeights);
 
   return {
-    reset(variant, hiddenSize, attentionSize) {
-      configuration = { variant, hiddenSize, attentionSize };
-      snapshot = inferenceModel = loadedSnapshot = undefined;
+    reset(variant, hiddenSize, attentionSize, inspection) {
+      configuration = { variant, hiddenSize, attentionSize, inspection };
+      snapshot = undefined;
       activations.clear();
       weights.clear();
       drawActivations();
       drawWeights();
     },
-    setWeights(values) {
-      snapshot = values;
+    refreshWeights() {
+      snapshot = undefined;
       drawWeights();
     },
     setRay(value) {

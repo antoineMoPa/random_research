@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neural SDF for the hover van</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #101117;
+      color: #f0f1f7;
+      --surface: #181a23;
+      --line: #303342;
+      --muted: #a8adbf;
+      --accent: #c8ff83;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    main { max-width: 1020px; margin: auto; padding: clamp(18px, 5vw, 60px); }
+    h1 { margin: 0 0 8px; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.055em; }
+    h2 { margin: 0; font-size: 1rem; }
+    p, figure, dl, dd { margin: 0; }
+    a { color: var(--accent); }
+    header { margin-bottom: 24px; }
+    header a { display: inline-block; margin-bottom: 16px; }
+    .muted, dt, figcaption { color: var(--muted); font-size: .875rem; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; margin: 16px 0; padding: clamp(12px, 3vw, 22px); }
+    .preview-caption { display: grid; grid-template-columns: repeat(2, 1fr); text-align: center; gap: 4px; margin-bottom: 10px; }
+    .preview-caption output { font: inherit; color: var(--muted); }
+    .stage { position: relative; }
+    .stage canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; touch-action: none; }
+    .divider { position: absolute; inset: 0 auto 0 50%; border-left: 1px solid var(--line); pointer-events: none; }
+    .empty { position: absolute; inset: 0 0 0 50%; display: grid; place-items: center; pointer-events: none; text-align: center; padding: 8px; }
+    .controls, .actions, .sliders, .metrics, .legend { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center; }
+    .controls { margin-top: 15px; }
+    .actions, .metrics { margin-top: 14px; }
+    .details { display: grid; gap: 9px; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(225px, 29%); gap: 16px; align-items: start; }
+    .workspace .card { margin: 0 0 16px; }
+    .loss-chart { width: 100%; height: clamp(120px, 20vw, 180px); display: block; margin-top: 6px; }
+    summary { cursor: pointer; font-weight: 650; }
+    .layer-inspector p { margin-top: 8px; }
+    .layer-images { display: grid; gap: 12px; margin-top: 12px; }
+    .layer-images canvas { display: block; border: 1px solid var(--line); image-rendering: pixelated; margin-top: 4px; }
+    .layer-strip { width: 100%; height: 22px; }
+    .layer-grid { width: 100%; height: clamp(42px, 12vw, 120px); }
+    .layer-matrix { width: min(100%, 10rem); height: auto; }
+    .architecture { display: flex; flex-direction: column-reverse; gap: 16px; padding: 0; margin: 14px 0 0; list-style: none; text-align: center; }
+    .architecture li { position: relative; padding: 8px; border: 1px solid var(--line); border-radius: 7px; font-size: .8rem; background: #101117; }
+    .architecture li:not(:last-child)::after { content: '↑'; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); color: var(--muted); }
+    .architecture strong, .architecture span { display: block; }
+    .architecture span { color: var(--muted); margin-top: 3px; }
+    .architecture .trainable { border-color: var(--accent); }
+    @media (max-width: 700px) { .workspace { grid-template-columns: 1fr; gap: 0; } }
+    label { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: .875rem; }
+    output, dd { font: .95rem ui-monospace, monospace; font-variant-numeric: tabular-nums; color: #f0f1f7; }
+    .value { min-width: 4ch; }
+    button, select { background: #252837; border: 1px solid var(--line); border-radius: 8px; color: inherit; font: inherit; padding: 7px 10px; }
+    button { cursor: pointer; font-size: .875rem; font-weight: 650; }
+    button.primary { background: var(--accent); color: #19210f; border-color: var(--accent); }
+    button:disabled { opacity: .5; cursor: default; }
+    input[type="range"] { accent-color: var(--accent); max-width: 130px; margin: 0; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .legend { gap: 8px; }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .legend i { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; }
+    .negative { background: #45a1fa; }
+    .zero { background: #f7f7f7; }
+    .positive { background: #fc884a; }
+    #error { color: #ffaba6; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./models/flying-cars/previews/vendor/three.module.js",
+        "three/addons/": "./models/flying-cars/previews/vendor/addons/"
+      }
+    }
+  </script>
+  <script type="module" src="./neural-sdf/lab.mjs?v=14"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a href="../../">← Random research</a>
+      <h1>Neural SDF for the hover van</h1>
+      <p class="muted">Learn signed distance from XYZ points and RGBA from rays that hit the original mesh.</p>
+    </header>
+
+    <section class="card" aria-label="Distance field preview">
+      <figure>
+        <figcaption class="preview-caption">
+          <span id="reference-label">Source mesh</span>
+          <span>Learned field <output id="shown-resolution" hidden></output></span>
+        </figcaption>
+        <div class="stage">
+          <canvas id="fields" width="640" height="320" role="img" aria-label="The hover van source mesh and learned surface"></canvas>
+          <div class="divider" aria-hidden="true"></div>
+          <span id="empty" class="empty muted">Train to see the learned field</span>
+        </div>
+      </figure>
+      <div class="controls">
+        <label>View
+          <select id="mode">
+            <option value="color">Colored surface</option>
+            <option value="surface">Zero surface</option>
+            <option value="slice">XY slice</option>
+          </select>
+        </label>
+        <label>Learned surface resolution
+          <select id="surface-resolution" disabled>
+            <option value="64" selected>64³</option>
+            <option value="96">96³</option>
+            <option value="128">128³</option>
+          </select>
+        </label>
+        <div id="orbit" class="sliders">
+          <label>Orbit <input id="yaw" type="range" min="-180" max="180" value="139"></label>
+          <label>Elevation <input id="pitch" type="range" min="-85" max="85" value="20"></label>
+        </div>
+        <div id="slice-settings" class="sliders" hidden>
+          <label>Slice Z <input id="depth" type="range" min="-.95" max=".95" step=".01" value="0"><output id="depth-value" class="value">0.00</output></label>
+          <p class="legend muted">
+            <span><i class="negative"></i>Inside</span>
+            <span><i class="zero"></i>Surface</span>
+            <span><i class="positive"></i>Outside</span>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <div class="workspace">
+      <div>
+        <section class="card details" aria-labelledby="training-title">
+          <h2 id="training-title">Training</h2>
+          <div class="actions">
+            <button id="train" class="primary" disabled>Start training</button>
+            <button id="step" disabled>Train one batch</button>
+            <button id="reset" disabled>Reset weights</button>
+            <label>WebGL Adam learning rate
+              <input id="rate" type="range" min="-5" max="-1.3" step=".01" value="-2.70" disabled>
+              <output id="rate-value" class="value">0.002</output>
+            </label>
+          </div>
+          <p id="status" class="muted" role="status">Loading the hover van mesh…</p>
+          <p id="error" role="alert" hidden></p>
+          <dl class="metrics">
+            <div><dt>Batches</dt><dd><output id="batches">0</output></dd></div>
+            <div><dt>Distance training MSE</dt><dd><output id="loss">—</output></dd></div>
+            <div><dt>Held-out distance MAE</dt><dd><output id="error-mae">—</output></dd></div>
+            <div><dt>Held-out RGB MAE</dt><dd><output id="color-mae">—</output></dd></div>
+            <div><dt>Held-out alpha MAE</dt><dd><output id="alpha-mae">—</output></dd></div>
+          </dl>
+          <canvas class="loss-chart" id="loss-chart" width="640" height="150" role="img" aria-label="Training loss by batch"></canvas>
+          <p class="muted">Distance targets come from a 128³ mesh field, clipped to ±0.18 field units. The preview raymarches a floating-point guide grid and uses the network to refine each hit. Appearance targets use the shaded color and material opacity at the first mesh hit.</p>
+        </section>
+        <section class="card details" aria-labelledby="model-size-title">
+          <h2 id="model-size-title">Model size</h2>
+          <dl class="metrics">
+            <div><dt>Parameters</dt><dd><output id="model-parameters">—</output></dd></div>
+            <div><dt>FP32 weights</dt><dd><output id="model-weights">—</output></dd></div>
+            <div><dt>Source GLB</dt><dd><output id="model-source-size">—</output></dd></div>
+            <div><dt>GLB ÷ weights</dt><dd><output id="model-size-ratio">—</output></dd></div>
+          </dl>
+          <p class="muted">The ratio compares the source file with the raw model weights.</p>
+        </section>
+        <details class="card layer-inspector" id="activation-images">
+          <summary>Layer images</summary>
+          <p class="muted">Distance activations at the center of the selected Z slice, plus appearance activations from a held-out ray.</p>
+          <div class="layer-images"></div>
+        </details>
+        <details class="card layer-inspector" id="weight-images">
+          <summary>Layer weights</summary>
+          <p class="muted">Rows are output units, columns are inputs, and dense biases appear in the last column.</p>
+          <div class="layer-images"></div>
+        </details>
+      </div>
+      <aside class="card" aria-labelledby="architecture-title">
+        <h2 id="architecture-title">Network architecture</h2>
+        <ol class="architecture">
+          <li><strong>XYZ position</strong><span>16 interpolated bins per axis</span></li>
+          <li class="trainable"><strong>Q/K/V attention</strong><span>One head, width 8, with a residual</span></li>
+          <li><strong>LayerNorm</strong><span>Per coordinate, then flattened</span></li>
+          <li class="trainable"><strong>Dense + sigmoid</strong><span>64 units with an attention score skip</span></li>
+          <li class="trainable"><strong>Dense + sigmoid</strong><span>64 units with a binned XYZ skip</span></li>
+          <li class="trainable"><strong>Linear output</strong><span>Signed distance</span></li>
+        </ol>
+        <h3>Ray appearance</h3>
+        <ol class="architecture">
+          <li><strong>Surface XYZ and ray direction</strong><span>12 interpolated bins per coordinate</span></li>
+          <li class="trainable"><strong>Two dense layers + ReLU</strong><span>48 units each</span></li>
+          <li class="trainable"><strong>Sigmoid output</strong><span>Red, green, blue, and alpha</span></li>
+        </ol>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

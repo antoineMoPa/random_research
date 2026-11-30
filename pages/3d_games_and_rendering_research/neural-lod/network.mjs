@@ -1,7 +1,8 @@
 import { COMPONENTS } from './rays.mjs?v=10';
 
 export const BINS = 12;
-export const ATTENTION_SIZES = [12, 24, 48];
+const SMALLEST_ATTENTION_SIZE = 8;
+export const ATTENTION_SIZES = [SMALLEST_ATTENTION_SIZE, 12, 24, 48];
 export const DEFAULT_ATTENTION_SIZE = 24;
 export const HIDDEN_SIZES = [128, 256, 512];
 export const DEFAULT_HIDDEN_SIZE = 256;
@@ -18,8 +19,7 @@ export const ACTIVATION_NAME = {
 export const DEFAULT_VARIANT = 'sigmoid-parallel';
 export const CHAINED_ATTENTION_VARIANT = 'chained-attention';
 export const TRANSFORMER_ATTENTION_VARIANT = 'transformer-attention';
-export const FIXED_ATTENTION_SIZE = 8;
-export const PARALLEL_ATTENTION = { count: 3, size: FIXED_ATTENTION_SIZE };
+export const PARALLEL_ATTENTION_HEADS = 3;
 const SLOTS = COMPONENTS.length;
 const INPUT_SIZE = SLOTS * BINS;
 const SCORE_COUNT = SLOTS * SLOTS;
@@ -28,16 +28,17 @@ const attentionGain = 1 / SLOTS;
 const layerNormEpsilon = 0.00001;
 const layerNormGain = 1 / Math.sqrt(BINS);
 export const VARIANTS = {
-  'sigmoid-parallel': { name: '3 × 8×8 attention · Two sigmoid layers', attention: true, raySkip: false,
-    activation: ACTIVATION.SIGMOID, secondHidden: true, inputSkipToSecond: true, fixedAttention: PARALLEL_ATTENTION,
+  'sigmoid-parallel': { name: '3 parallel attention heads · Two sigmoid layers', attention: true, raySkip: false,
+    activation: ACTIVATION.SIGMOID, secondHidden: true, inputSkipToSecond: true, attentionHeads: PARALLEL_ATTENTION_HEADS,
+    defaultAttentionSize: SMALLEST_ATTENTION_SIZE,
     detail: 'Three independent score maps feed the first sigmoid layer. Their average drives the residual mix.' },
   [TRANSFORMER_ATTENTION_VARIANT]: { name: 'Transformer attention · Q/K/V', attention: true, raySkip: false,
     activation: ACTIVATION.SIGMOID, secondHidden: true, inputSkipToSecond: true, scaledAttention: true,
-    projectedAttention: true, defaultAttentionSize: FIXED_ATTENTION_SIZE,
+    projectedAttention: true, defaultAttentionSize: SMALLEST_ATTENTION_SIZE,
     detail: 'Learned query, key, value and output projections mix the ray coordinates before the residual and LayerNorm. The RGBA network keeps its score and encoded-ray skips.' },
   [CHAINED_ATTENTION_VARIANT]: { name: 'Chained attention · One matrix', attention: true, raySkip: false,
     activation: ACTIVATION.SIGMOID, secondHidden: true, inputSkipToSecond: true, scaledAttention: true,
-    defaultAttentionSize: FIXED_ATTENTION_SIZE,
+    defaultAttentionSize: SMALLEST_ATTENTION_SIZE,
     detail: 'One matrix produces scaled scores. Softmax across keys supplies the weights for a second multiplication with the original encoded ray values. The scaled scores also feed the first sigmoid layer.' },
   'sigmoid-deep': { name: 'Sigmoid · Two dense layers', attention: true, raySkip: false, activation: ACTIVATION.SIGMOID, secondHidden: true, inputSkipToSecond: true,
     detail: 'Attention scores feed the first sigmoid layer. The encoded ray skips to the second, just before the RGBA head.' },
@@ -59,8 +60,8 @@ export const VARIANTS = {
     detail: 'Replaces the hidden ReLU with sigmoid. The output channels still use sigmoid.' },
 };
 
-export function attentionShape(variant, size) {
-  return variant.fixedAttention ?? { count: variant.attention ? 1 : 0, size };
+export function attentionShape(variant, size = variant.defaultAttentionSize ?? DEFAULT_ATTENTION_SIZE) {
+  return { count: variant.attentionHeads ?? Number(variant.attention), size };
 }
 
 export function weightCount(variant, hiddenSize = DEFAULT_HIDDEN_SIZE,
