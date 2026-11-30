@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Neural SDF preview lifecycle checks</title>
+<canvas id="preview" width="128" height="64"></canvas>
+<pre id="result">Running…</pre>
+<script type="module">
+import { createTraining } from '../training.mjs?v=28';
+const check = (value, message) => { if (!value) throw new Error(message); };
+const delay = () => new Promise(resolve => setTimeout(resolve, 16));
+const live = {};
+const proto = WebGL2RenderingContext.prototype;
+for (const suffix of ['Texture', 'Framebuffer', 'Renderbuffer', 'Buffer', 'VertexArray', 'Program', 'Shader', 'Sync']) {
+  const name = suffix === 'Sync' ? 'fenceSync' : 'create' + suffix;
+  const create = proto[name], destroy = proto['delete' + suffix], handles = new WeakSet();
+  live[suffix] = 0;
+  proto[name] = function (...args) {
+    const result = create.apply(this, args);
+    if (result) { handles.add(result); live[suffix]++; }
+    return result;
+  };
+  proto['delete' + suffix] = function (handle) {
+    if (handle && handles.delete(handle)) live[suffix]--;
+    return destroy.call(this, handle);
+  };
+}
+let controller;
+try {
+  let failure, steps = 0, ready = false, learned = false, stages = 0, cacheFrames = 0, latestLayers, parameterCount;
+  const until = async predicate => {
+    const deadline = performance.now() + 30000;
+    while (!predicate()) {
+      if (failure) throw failure;
+      check(performance.now() < deadline, 'Operation timed out');
+      await delay();
+    }
+  };
+  controller = createTraining(document.querySelector('#preview'), {
+    onModel(data) { ready = true; steps = 0; learned = false; parameterCount = data.weightCount; },
+    onStage() { stages++; },
+    onDraw(value) { learned = value; if (value) cacheFrames++; },
+    onProgress(data) { steps = data.steps; },
+    onLayers(data) { latestLayers = data; }, onContextLost() {}, onError(error) { failure = error; },
+  });
+  controller.setMesh({
+    triangles: Float32Array.of(-.5, -.5, 0, .5, -.5, 0, 0, .5, 0),
+    normals: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1),
+    triangleColors: Uint8Array.of(51, 102, 153, 255),
+  });
+  await until(() => ready);
+  check(stages >= 2, 'Startup yields between source display, captures, and training setup');
+  const bake = async () => { controller.step(); await until(() => steps === 1 && learned); };
+  await bake();
+  const baseline = JSON.stringify(live);
+  for (const width of [128, 32, 64]) {
+    ready = false;
+    await controller.setArchitecture({ attentionWidth: 8, hiddenWidth: width, activation: 'relu' });
+    await until(() => ready);
+    await bake();
+    check(JSON.stringify(live) === baseline, 'Model rebuilds must not accumulate WebGL objects');
+  }
+  await controller.setArchitecture({ variant: 'chained', attentionHeads: 4, attentionWidth: 8, hiddenWidth: 64, activation: 'relu' });
+  controller.inspect({ depth: 0, activations: true, weights: true });
+  const secondQuery = latestLayers.weights.find(parameter => parameter.name === 'qkv2.attention.query.weights');
+  check(secondQuery?.shape.join(',') === '32,8', 'Four parallel heads each have eight query features');
+  check(parameterCount === 3989, 'Both chained blocks grow with the parallel head count');
+  check(latestLayers.activations.features2.shape.join(',') === '1,3,8', 'Second attention residual feeds the shared hidden layer');
+  await bake();
+  // Rebuild immediately after pausing in-flight training; stale fences must not access the replaced model.
+  controller.play(); controller.pause();
+  await controller.setArchitecture({ variant: 'single', attentionHeads: 1, attentionWidth: 8, hiddenWidth: 64, activation: 'relu' });
+  await bake();
+  check(!latestLayers.weights.some(parameter => parameter.name.startsWith('qkv2.')), 'Returning to single attention removes second-block parameters');
+  check(JSON.stringify(live) === baseline, 'Variant switches release their extra GPU resources');
+  // Coalesce a single step submitted during an older cache bake; the newer weights must follow.
+  const framesBefore = cacheFrames;
+  controller.step();
+  await until(() => steps === 2);
+  controller.step();
+  await until(() => steps === 3 && cacheFrames >= framesBefore + 2);
+  check(JSON.stringify(live) === baseline, 'Queued preview refreshes reuse their volumes');
+  // Interrupt a pending refresh: stale animation callbacks must not recreate resources.
+  controller.step();
+  await until(() => steps === 4);
+  controller.dispose(); controller = undefined;
+  await delay(); await delay();
+  check(Object.values(live).every(count => count === 0), 'All WebGL objects must be released: ' + JSON.stringify(live));
+  check(!failure, failure?.message);
+  document.querySelector('#result').textContent = 'PASS: staged startup, incremental cache, multi-head chained attention, in-flight model rebuilds, cancellation, and complete WebGL teardown.';
+  document.body.dataset.state = 'passed';
+} catch (error) {
+  controller?.dispose();
+  document.querySelector('#result').textContent = error.stack;
+  document.body.dataset.state = 'failed';
+}
+</script>

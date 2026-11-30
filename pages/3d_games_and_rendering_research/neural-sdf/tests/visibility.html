@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Neural SDF visibility checks</title>
+<canvas id="preview" width="128" height="64"></canvas>
+<pre id="result">Running…</pre>
+<script type="module">
+import { createTraining } from '../training.mjs?v=28';
+const check = (value, message) => { if (!value) throw new Error(message); };
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const originalHidden = Object.getOwnPropertyDescriptor(document, 'hidden');
+let controller;
+try {
+  let hidden = false, ready = false, failure, steps = 0, models = 0, draws = 0, waits = 0;
+  const transitions = [];
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  const proto = WebGL2RenderingContext.prototype, draw = proto.drawArrays, wait = proto.clientWaitSync;
+  proto.drawArrays = function (...args) { draws++; return draw.apply(this, args); };
+  proto.clientWaitSync = function (...args) { waits++; return wait.apply(this, args); };
+  const visibility = value => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); };
+  const until = async predicate => {
+    const deadline = performance.now() + 15000;
+    while (!predicate()) {
+      if (failure) throw failure;
+      check(performance.now() < deadline, 'Operation timed out');
+      await delay(16);
+    }
+  };
+  controller = createTraining(document.querySelector('#preview'), {
+    onModel() { ready = true; models++; },
+    onDraw() {}, onLayers() {}, onContextLost() {},
+    onProgress(data) { steps = data.steps; },
+    onVisibilityChange(value) { transitions.push(value); },
+    onError(error) { failure = error; },
+  });
+  controller.setMesh({
+    triangles: Float32Array.of(-.5, -.5, 0, .5, -.5, 0, 0, .5, 0),
+    normals: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1),
+    triangleColors: Uint8Array.of(51, 102, 153, 255),
+  });
+  await until(() => ready);
+  controller.play(); await until(() => steps > 2);
+  const before = steps;
+  visibility(true);
+  const hiddenDraws = draws, hiddenWaits = waits;
+  await delay(150);
+  check(draws === hiddenDraws && waits === hiddenWaits, 'Hidden page must not submit GPU work or wait commands');
+  visibility(false);
+  await until(() => steps > before);
+  check(models === 1, 'Visibility resume must preserve the model and optimizer');
+
+  visibility(true); controller.pause();
+  const pausedDraws = draws;
+  await delay(100);
+  check(draws === pausedDraws, 'Manual pause in a hidden page must not read metrics or render');
+  visibility(false); await delay(200);
+  const pausedSteps = steps;
+  await delay(150);
+  check(steps === pausedSteps, 'Manual pause remains paused after visibility resume');
+  check(models === 1, 'Manual pause must not rebuild weights');
+
+  visibility(true); controller.step();
+  const singleDraws = draws;
+  await delay(100);
+  check(draws === singleDraws && steps === pausedSteps, 'Hidden single step waits without submitting work');
+  visibility(false);
+  await until(() => steps === pausedSteps + 1);
+  await delay(150);
+  check(steps === pausedSteps + 1 && models === 1, 'Queued single step completes exactly once without resetting weights');
+  check(transitions.join(',') === 'true,false,true,false,true,false', 'Visibility events reach the UI');
+  check(!failure, failure?.message);
+  document.querySelector('#result').textContent = 'PASS: hidden-page GPU suspension, automatic resume, preserved model, manual pause, and queued single step.';
+  document.body.dataset.state = 'passed';
+} catch (error) {
+  document.querySelector('#result').textContent = error.stack;
+  document.body.dataset.state = 'failed';
+} finally {
+  controller?.dispose();
+  if (originalHidden) Object.defineProperty(document, 'hidden', originalHidden); else delete document.hidden;
+}
+</script>

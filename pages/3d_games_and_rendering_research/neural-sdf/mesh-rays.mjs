@@ -81,6 +81,7 @@ export function createMeshRays(gl, { triangles, normals, triangleColors }, captu
     [name, gl.getUniformLocation(program, name)]));
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
+  const buffers = [];
   const vertexCount = triangles.length / 3;
   const colors = new Uint8Array(vertexCount * 4);
   for (let i = 0; i < vertexCount; i++) {
@@ -90,7 +91,9 @@ export function createMeshRays(gl, { triangles, normals, triangleColors }, captu
   for (const [index, data] of [triangles, normals, colors].entries()) {
     const size = index === 2 ? 4 : 3;
     const normalized = index === 2;
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    const buffer = gl.createBuffer();
+    buffers.push(buffer);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(index);
     gl.vertexAttribPointer(index, size, normalized ? gl.UNSIGNED_BYTE : gl.FLOAT, normalized, 0, 0);
@@ -151,6 +154,14 @@ export function createMeshRays(gl, { triangles, normals, triangleColors }, captu
       render(camera, [0, 0, captureSide, captureSide], true, true);
       // Borrowed attachments, overwritten by the next capture. Copy on GPU to retain a view.
       return { framebuffer, side: captureSide, colors: captures[0], positions: captures[1] };
+    },
+    dispose() {
+      buffers.forEach(buffer => gl.deleteBuffer(buffer));
+      captures.forEach(texture => gl.deleteTexture(texture));
+      gl.deleteRenderbuffer(depth);
+      gl.deleteFramebuffer(framebuffer);
+      gl.deleteVertexArray(vao);
+      gl.deleteProgram(program);
     },
     capture(camera) {
       render(camera, [0, 0, captureSide, captureSide], true, true);

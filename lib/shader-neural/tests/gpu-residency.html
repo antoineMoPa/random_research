@@ -62,6 +62,39 @@ try {
   close(metrics.read(), expectedMae, 'GPU mean absolute errors');
   check(metrics.width === 2 && metrics.height === 1, 'Metrics contain only reduced scalars');
 
+  // A browser suspension must not consume the fence's active GPU-wait budget.
+  const originalWait = gl.clientWaitSync;
+  const originalClock = Object.getOwnPropertyDescriptor(performance, 'now');
+  const originalHidden = Object.getOwnPropertyDescriptor(document, 'hidden');
+  let clock = 0, hidden = false, waitCalls = 0;
+  try {
+    Object.defineProperty(performance, 'now', { configurable: true, value: () => clock });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    gl.clientWaitSync = () => { waitCalls++; return gl.TIMEOUT_EXPIRED; };
+    const complete = gpu.fence();
+    clock += 120000;
+    check(!complete(), 'Long frame suspension must not expire a fence');
+    const beforeHidden = waitCalls;
+    hidden = true; clock += 120000;
+    check(!complete() && waitCalls === beforeHidden, 'Hidden polling must not wait on the GPU');
+    hidden = false; clock += 120000;
+    check(!complete(), 'A pending GPU may wake after visibility resumes');
+    for (let i = 0; i < 60; i++) { clock += 1000; check(!complete(), 'Throttled one-second polling must not consume the active timeout'); }
+    let timedOut = false;
+    for (let i = 0; i < 50 && !timedOut; i++) {
+      clock += 250;
+      try { complete(); } catch (error) { timedOut = /ten seconds of active polling/.test(error.message); }
+    }
+    check(timedOut, 'An actively polled hung GPU must still time out');
+    gl.clientWaitSync = () => gl.ALREADY_SIGNALED;
+    const signaled = gpu.fence(); clock += 120000;
+    check(signaled(), 'Completed work remains valid after a long suspension');
+  } finally {
+    gl.clientWaitSync = originalWait;
+    if (originalClock) Object.defineProperty(performance, 'now', originalClock); else delete performance.now;
+    if (originalHidden) Object.defineProperty(document, 'hidden', originalHidden); else delete document.hidden;
+  }
+
   throws(() => gpu.apply({ ...inputTexture, gl: document.createElement('canvas').getContext('webgl2') }), 'Reject another context');
   throws(() => gpu.apply({ ...inputTexture, shape: [3, 4] }), 'Reject wrong shape');
   throws(() => gpu.apply({ ...inputTexture, width: 0 }), 'Reject undersized texture');
@@ -71,7 +104,7 @@ try {
   metrics.dispose(); second.dispose(); chained.dispose(); inputTexture.dispose(); targetTexture.dispose();
   gpu.dispose(); inference.dispose(); chain.dispose();
   check(gl.getError() === gl.NO_ERROR, 'No WebGL errors');
-  document.querySelector('#result').textContent = 'PASS: packed GPU inference, chaining, GPU-input training, Adam parity, snapshot lifetime, scalar metrics, CPU compatibility, and validation.';
+  document.querySelector('#result').textContent = 'PASS: packed GPU inference, chaining, GPU-input training, Adam parity, snapshot lifetime, scalar metrics, suspension-safe fences, CPU compatibility, and validation.';
   document.body.dataset.state = 'passed';
 } catch (error) {
   document.querySelector('#result').textContent = error.stack;

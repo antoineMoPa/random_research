@@ -1,4 +1,4 @@
-import { frameRadius } from './mesh-rays.mjs?v=4';
+import { frameRadius } from './mesh-rays.mjs?v=5';
 
 export const REFERENCE_SLICE_SIDE = 128;
 export const DISTANCE_BAND = 0.18;
