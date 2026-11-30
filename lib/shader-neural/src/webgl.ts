@@ -1,16 +1,18 @@
 import { type Graph, type Shape, type TensorBatch } from './graph.js';
 import { batchSize } from './reference.js';
+import { createFullscreenTriangle, fullscreenVertex } from './fullscreen.js';
 
-const vertexSource = '#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }';
 const header = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
 
-function evaluationSource(graph: Graph, stride: number) {
+export function evaluationSource(graph: Graph, stride: number, packed = true) {
   const { nodes } = graph;
   const names = ['a0'];
   const lines = [
     'uniform highp sampler2D neuralWeights;',
-    'vec4 weightGroup(int i) { return texelFetch(neuralWeights, ivec2(i % ' + stride + ', i / ' + stride + '), 0); }',
-    'float weight(int i) { return weightGroup(i / 4)[i % 4]; }',
+    packed
+      ? 'vec4 weightGroup(int i) { return texelFetch(neuralWeights, ivec2(i % ' + stride + ', i / ' + stride + '), 0); }\n' +
+        'float weight(int i) { return weightGroup(i / 4)[i % 4]; }'
+      : 'float weight(int i) { return texelFetch(neuralWeights, ivec2(i % ' + stride + ', i / ' + stride + '), 0).r; }',
     'void evaluate(float a0[' + nodes[0].size + '], out float result[' + nodes[graph.output].size + ']) {',
   ];
   for (let index = 1; index < nodes.length; index++) {
@@ -38,6 +40,19 @@ function evaluationSource(graph: Graph, stride: number) {
         lines.push('for (int i = 0; i < ' + inputSize + '; ++i) ' + n + '[i] = ' + a + '[i];');
         lines.push('for (int i = ' + inputSize + '; i < ' + node.size + '; ++i) ' + n + '[i] = ' + b + '[i - ' + inputSize + '];');
         break;
+      case 'fourierFeatures': {
+        const { frequencies, amplitude, bands } = node;
+        lines.push(
+          'const float frequencies' + index + '[' + inputSize * bands + '] = float[](' +
+            frequencies.flat().map(value => value.toExponential()).join(', ') + ');',
+          'for (int i = 0; i < ' + inputSize * bands + '; ++i) {',
+          '  float phase = ' + a + '[i / ' + bands + '] * frequencies' + index + '[i];',
+          '  ' + n + '[i * 2] = ' + amplitude.toExponential() + ' * sin(phase);',
+          '  ' + n + '[i * 2 + 1] = ' + amplitude.toExponential() + ' * cos(phase);',
+          '}',
+        );
+        break;
+      }
       case 'rayBins': {
         const { bins } = node;
         lines.push(
@@ -54,7 +69,7 @@ function evaluationSource(graph: Graph, stride: number) {
       }
       case 'dense': {
         const { inputWidth, units, weights, bias } = node;
-        const product = inputWidth % 4 === 0 && weights % 4 === 0
+        const product = packed && inputWidth % 4 === 0 && weights % 4 === 0
           ? [
             '    for (int i = 0; i < ' + inputWidth + '; i += 4) {',
             '      int t = r * ' + inputWidth + ' + i;',
@@ -66,7 +81,7 @@ function evaluationSource(graph: Graph, stride: number) {
         lines.push(
           'for (int r = 0; r < ' + inputSize / inputWidth + '; ++r) {',
           '  for (int j = 0; j < ' + units + '; ++j) {',
-          '    float v = weight(' + bias + ' + j);',
+          '    float v = ' + (bias === null ? '0.0' : 'weight(' + bias + ' + j)') + ';',
           ...product,
           '    ' + n + '[r * ' + units + ' + j] = v;',
           '  }',
@@ -75,7 +90,8 @@ function evaluationSource(graph: Graph, stride: number) {
         break;
       }
       case 'layerNorm': {
-        const { width, epsilon, gain, bias } = node;
+        const { width, epsilon, scale, gain, bias } = node;
+        const affine = gain === null || bias === null ? '' : ' * weight(' + gain + ' + i) + weight(' + bias + ' + i)';
         lines.push(
           'for (int r = 0; r < ' + node.size + '; r += ' + width + ') {',
           '  float mean = 0.0, variance = 0.0;',
@@ -84,7 +100,7 @@ function evaluationSource(graph: Graph, stride: number) {
           '    float d = ' + a + '[r + i] - mean; variance += d * d / float(' + width + ');',
           '  }',
           '  float scale = inversesqrt(variance + ' + epsilon.toExponential() + ');',
-          '  for (int i = 0; i < ' + width + '; ++i) ' + n + '[r + i] = (' + a + '[r + i] - mean) * scale * weight(' + gain + ' + i) + weight(' + bias + ' + i);',
+          '  for (int i = 0; i < ' + width + '; ++i) ' + n + '[r + i] = (' + a + '[r + i] - mean) * scale * ' + scale.toExponential() + affine + ';',
           '}',
         );
         break;
@@ -104,7 +120,7 @@ function evaluationSource(graph: Graph, stride: number) {
       }
       case 'scores':
       case 'mix': {
-        const { heads, tokens, headWidth } = node;
+        const { heads, tokens, headWidth, scale } = node;
         const width = heads * headWidth;
         if (node.kind === 'mix') lines.push('for (int i = 0; i < ' + node.size + '; ++i) ' + n + '[i] = 0.0;');
         lines.push(
@@ -119,10 +135,10 @@ function evaluationSource(graph: Graph, stride: number) {
           lines.push(
             '      float sum = 0.0;',
             '      for (int d = 0; d < ' + headWidth + '; ++d) sum += ' + a + '[i + d] * ' + b + '[j + d];',
-            '      ' + n + '[p] = sum * inversesqrt(float(' + headWidth + '));',
+            '      ' + n + '[p] = sum * ' + scale.toExponential() + ';',
           );
         } else {
-          lines.push('      for (int d = 0; d < ' + headWidth + '; ++d) ' + n + '[i + d] += ' + a + '[p] * ' + b + '[j + d];');
+          lines.push('      for (int d = 0; d < ' + headWidth + '; ++d) ' + n + '[i + d] += ' + scale.toExponential() + ' * ' + a + '[p] * ' + b + '[j + d];');
         }
         lines.push('    }', '  }', '}');
         break;
@@ -153,11 +169,13 @@ export function createWebGL(graph: Graph, gl: WebGL2RenderingContext) {
   const shader = evaluationSource(graph, stride);
   const resources = new Set<() => void>();
   const weightTexture = gl.createTexture();
-  const vao = gl.createVertexArray();
-  if (!weightTexture || !vao) {
+  if (!weightTexture) throw new Error('Could not allocate model GPU resources');
+  let triangle: ReturnType<typeof createFullscreenTriangle>;
+  try {
+    triangle = createFullscreenTriangle(gl);
+  } catch (error) {
     gl.deleteTexture(weightTexture);
-    gl.deleteVertexArray(vao);
-    throw new Error('Could not allocate model GPU resources');
+    throw error;
   }
   let batchProgram: WebGLProgram | undefined;
   let disposed = false;
@@ -173,7 +191,7 @@ export function createWebGL(graph: Graph, gl: WebGL2RenderingContext) {
     if (!program) throw new Error('Could not create a shader program');
     const shaders: WebGLShader[] = [];
     try {
-      for (const [kind, source] of [[gl.VERTEX_SHADER, vertexSource], [gl.FRAGMENT_SHADER, fragment]] as const) {
+      for (const [kind, source] of [[gl.VERTEX_SHADER, fullscreenVertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
         const shader = gl.createShader(kind);
         if (!shader) throw new Error('Could not allocate a shader');
         shaders.push(shader);
@@ -252,7 +270,7 @@ export function createWebGL(graph: Graph, gl: WebGL2RenderingContext) {
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
       gl.viewport(0, 0, width, height);
       gl.useProgram(program);
-      gl.bindVertexArray(vao);
+      gl.bindVertexArray(triangle.vao);
       gl.uniform1i(gl.getUniformLocation(program, 'neuralWeights'), 0);
       setup();
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -398,7 +416,7 @@ export function createWebGL(graph: Graph, gl: WebGL2RenderingContext) {
       for (const release of resources) release();
       gl.deleteProgram(batchProgram ?? null);
       gl.deleteTexture(weightTexture);
-      gl.deleteVertexArray(vao);
+      triangle.dispose();
     },
   };
 }

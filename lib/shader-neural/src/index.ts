@@ -1,11 +1,12 @@
-import { buildGraph, initialWeights, shapeEquals, type Entry, type Layer, type Shape, type TensorBatch } from './graph.js';
+import { buildGraph, initialWeights, shapeEquals, type Entry, type Graph, type Layer, type Shape, type TensorBatch } from './graph.js';
+import { createGpuTraining } from './gpu-training.js';
 import { batchSize, createReference, type Adam, type Loss } from './reference.js';
 import { createWebGL, type RayPassOptions, type UniformKind } from './webgl.js';
 import { type Request, type Response } from './trainer-worker.js';
 
 export {
-  addFrom, concatFrom, dense, dropout, flatten, layerNorm, rayBins, relu,
-  selfAttention, sigmoid, transformer,
+  addFrom, bilinearAttention, concatFrom, dense, dropout, flatten, fourierFeatures, from, layerNorm, rayBins, relu,
+  selfAttention, sigmoid, softmax, transformer,
 } from './graph.js';
 export type { Layer, Shape, TensorBatch } from './graph.js';
 export type { DrawUniforms, GpuTensor, RayPassOptions, UniformKind } from './webgl.js';
@@ -33,6 +34,33 @@ type TrainerOptions = { loss: Loss; optimizer: Adam };
 type ModelOptions = { gl: WebGL2RenderingContext; seed?: number };
 type LayerOptions = { id?: string; save?: { scores?: string } };
 
+function snapshotWeights(graph: Graph, parameters: Float32Array): WeightSnapshot {
+  return { parameters: graph.parameters.map(({ name, shape, offset, size }) => ({
+    name, shape: [...shape], data: parameters.slice(offset, offset + size),
+  })) };
+}
+
+function inspectTensors(graph: Graph, reference: ReturnType<typeof createReference>, input: TensorBatch, taps: string[]) {
+  const count = batchSize(graph, input, 0);
+  const width = graph.nodes[0].size;
+  const requested = taps.map(name => {
+    if (!Object.hasOwn(graph.taps, name)) throw new Error('Unknown saved tensor ' + name);
+    const index = graph.taps[name];
+    const { shape, size } = graph.nodes[index];
+    return { name, index, size, shape: [count, ...shape], data: new Float32Array(count * size) };
+  });
+  for (let row = 0; row < count; row++) {
+    reference.forward(input.data.subarray(row * width, (row + 1) * width));
+    for (const { index, size, data } of requested) data.set(reference.values[index], row * size);
+  }
+  return Object.fromEntries(requested.map(({ name, shape, data }) => [name, { shape, data }]));
+}
+
+function trainerSettings({ loss, optimizer }: TrainerOptions) {
+  if (loss !== 'mse' && loss !== 'rgba') throw new Error('Unsupported training loss');
+  return adam(optimizer);
+}
+
 export function glNeural({ inputShape }: { inputShape: Shape }) {
   const entries: Entry[] = [];
   const shape = [...inputShape];
@@ -46,12 +74,48 @@ export function glNeural({ inputShape }: { inputShape: Shape }) {
       entries.push({ save: name });
       return builder;
     },
+    // For callers that already own a CPU worker and its batch scheduling.
+    compileCpu({ loss, optimizer, seed = 42, dropoutSeed = seed }: TrainerOptions & { seed?: number; dropoutSeed?: number }) {
+      const graph = buildGraph(shape, entries);
+      const parameters = initialWeights(graph, seed);
+      const settings = trainerSettings({ loss, optimizer });
+      const model = createReference(graph, parameters, dropoutSeed);
+      return {
+        predict(input: TensorBatch): TensorBatch {
+          const count = batchSize(graph, input, 0);
+          const width = graph.nodes[0].size;
+          const output = graph.nodes[graph.output];
+          const data = new Float32Array(count * output.size);
+          for (let row = 0; row < count; row++) {
+            data.set(model.forward(input.data.subarray(row * width, (row + 1) * width)), row * output.size);
+          }
+          return { data, shape: [count, ...output.shape] };
+        },
+        step({ inputs, targets }: TrainingBatch, { learningRate = settings.learningRate, dropoutRate }: {
+          learningRate?: number; dropoutRate?: number;
+        } = {}): TrainingMetrics {
+          checkLearningRate(learningRate);
+          if (dropoutRate !== undefined && (!Number.isFinite(dropoutRate) || dropoutRate < 0 || dropoutRate >= 1)) {
+            throw new Error('Dropout rate must be in [0, 1)');
+          }
+          return model.step(inputs, targets, loss, { ...settings, learningRate }, dropoutRate);
+        },
+        inspect(input: TensorBatch, { taps = Object.keys(graph.taps) }: { taps?: string[] } = {}) {
+          return inspectTensors(graph, model, input, taps);
+        },
+        snapshot: () => snapshotWeights(graph, parameters),
+      };
+    },
+    compileGpu({ gl, seed = 42, loss, optimizer, batchCapacity }: ModelOptions & TrainerOptions & { batchCapacity: number }) {
+      return createGpuTraining(buildGraph(shape, entries), gl, seed, batchCapacity, loss, trainerSettings({ loss, optimizer }));
+    },
     compile({ gl, seed = 42 }: ModelOptions) {
       const graph = buildGraph(shape, entries);
       const gpu = createWebGL(graph, gl);
       const parameters = initialWeights(graph, seed);
       let releaseTrainer: (() => void) | undefined;
       let disposed = false;
+      let inspection: ReturnType<typeof createReference> | undefined;
 
       function ensureAlive() {
         if (disposed) throw new Error('The model has been disposed');
@@ -60,9 +124,8 @@ export function glNeural({ inputShape }: { inputShape: Shape }) {
       function createTrainer({ loss, optimizer }: TrainerOptions) {
         ensureAlive();
         if (releaseTrainer) throw new Error('Dispose the current trainer before creating another one');
-        if (loss !== 'mse' && loss !== 'rgba') throw new Error('Unsupported training loss');
-        const settings = adam(optimizer);
-        const worker = new Worker(new URL('./trainer-worker.js?v=2', import.meta.url), { type: 'module' });
+        const settings = trainerSettings({ loss, optimizer });
+        const worker = new Worker(new URL('./trainer-worker.js?v=3', import.meta.url), { type: 'module' });
         let pending: { resolve: (value: TrainingMetrics) => void; reject: (reason: Error) => void } | undefined;
         let failure: Error | undefined;
 
@@ -127,6 +190,7 @@ export function glNeural({ inputShape }: { inputShape: Shape }) {
       }
 
       return {
+        weightCount: graph.weightCount,
         apply(input: TensorBatch) {
           ensureAlive();
           return gpu.apply(input, parameters);
@@ -138,26 +202,12 @@ export function glNeural({ inputShape }: { inputShape: Shape }) {
         createTrainer,
         inspect(input: TensorBatch, { taps = Object.keys(graph.taps) }: { taps?: string[] } = {}) {
           ensureAlive();
-          const count = batchSize(graph, input, 0);
-          const width = graph.nodes[0].size;
-          const requested = taps.map(name => {
-            if (!Object.hasOwn(graph.taps, name)) throw new Error('Unknown saved tensor ' + name);
-            const index = graph.taps[name];
-            const { shape, size } = graph.nodes[index];
-            return { name, index, size, shape: [count, ...shape], data: new Float32Array(count * size) };
-          });
-          const reference = createReference(graph, parameters, seed);
-          for (let row = 0; row < count; row++) {
-            reference.forward(input.data.subarray(row * width, (row + 1) * width));
-            for (const { index, size, data } of requested) data.set(reference.values[index], row * size);
-          }
-          return Object.fromEntries(requested.map(({ name, shape, data }) => [name, { shape, data }]));
+          const reference = inspection ??= createReference(graph, parameters, seed);
+          return inspectTensors(graph, reference, input, taps);
         },
         snapshot(): WeightSnapshot {
           ensureAlive();
-          return { parameters: graph.parameters.map(({ name, shape, offset, size }) => ({
-            name, shape: [...shape], data: parameters.slice(offset, offset + size),
-          })) };
+          return snapshotWeights(graph, parameters);
         },
         loadWeights(snapshot: WeightSnapshot) {
           ensureAlive();
@@ -179,6 +229,7 @@ export function glNeural({ inputShape }: { inputShape: Shape }) {
           if (disposed) return;
           releaseTrainer?.();
           disposed = true;
+          inspection = undefined;
           gpu.dispose();
         },
       };

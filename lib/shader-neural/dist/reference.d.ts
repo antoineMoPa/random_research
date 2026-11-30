@@ -7,9 +7,9 @@ export type Adam = {
     epsilon: number;
 };
 export declare function batchSize(graph: Graph, batch: TensorBatch, node: number): number;
-export declare function createReference(graph: Graph, parameters: Float32Array, seed: number): {
-    forward: (input: Float32Array, training?: boolean) => Float32Array<ArrayBuffer>;
-    step: (inputs: TensorBatch, targets: TensorBatch, loss: Loss, optimizer: Adam) => {
+export declare function createReference(graph: Graph, parameters: Float32Array, dropoutSeed: number): {
+    forward: (input: Float32Array, training?: boolean, dropoutRate?: number) => Float32Array<ArrayBuffer>;
+    step: (inputs: TensorBatch, targets: TensorBatch, loss: Loss, optimizer: Adam, dropoutRate?: number) => {
         loss: number;
         step: number;
     };

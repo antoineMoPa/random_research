@@ -6,25 +6,51 @@ export type TensorBatch<T extends Shape = Shape> = {
 type AttentionOptions = {
     heads?: number;
     headWidth: number;
+    bias?: boolean;
 };
-export type Layer = {
-    kind: 'dense';
+type BilinearOptions = {
+    coordinates: string;
+    softmax?: boolean;
+    valueScale?: number;
+};
+type FourierOptions = {
+    frequencies: number[][];
+    amplitude: number;
+};
+type DenseOptions = {
     units: number;
-} | {
+    bias?: boolean;
+    fanIn?: number;
+    zeroWeights?: boolean;
+};
+type LayerNormOptions = {
+    epsilon?: number;
+    affine?: boolean;
+    scale?: number;
+};
+export type Layer = ({
+    kind: 'dense';
+} & DenseOptions) | {
     kind: 'relu' | 'sigmoid' | 'flatten';
 } | {
+    kind: 'softmax';
+} | ({
     kind: 'layerNorm';
     epsilon: number;
-} | {
+} & LayerNormOptions) | {
     kind: 'dropout';
     rate: number;
 } | {
     kind: 'rayBins';
     bins: number;
 } | {
-    kind: 'addFrom' | 'concatFrom';
+    kind: 'addFrom' | 'concatFrom' | 'from';
     name: string;
-} | {
+} | ({
+    kind: 'bilinearAttention';
+} & BilinearOptions) | ({
+    kind: 'fourierFeatures';
+} & FourierOptions) | {
     kind: 'selfAttention';
     options: AttentionOptions;
 } | {
@@ -33,21 +59,21 @@ export type Layer = {
         feedForwardWidth: number;
     };
 };
-export declare const dense: ({ units }: {
-    units: number;
-}) => Layer;
+export declare const dense: (options: DenseOptions) => Layer;
 export declare const relu: () => Layer;
+export declare const softmax: () => Layer;
+export declare const fourierFeatures: (options: FourierOptions) => Layer;
 export declare const sigmoid: () => Layer;
 export declare const flatten: () => Layer;
-export declare const layerNorm: ({ epsilon }?: {
-    epsilon?: number | undefined;
-}) => Layer;
+export declare const layerNorm: ({ epsilon, ...options }?: LayerNormOptions) => Layer;
 export declare const dropout: ({ rate }: {
     rate: number;
 }) => Layer;
 export declare const rayBins: ({ bins }: {
     bins: number;
 }) => Layer;
+export declare const from: (name: string) => Layer;
+export declare const bilinearAttention: (options: BilinearOptions) => Layer;
 export declare const addFrom: (name: string) => Layer;
 export declare const concatFrom: (name: string) => Layer;
 export declare const selfAttention: (options: AttentionOptions) => Layer;
@@ -61,13 +87,14 @@ type Op = {
     inputWidth: number;
     units: number;
     weights: number;
-    bias: number;
+    bias: number | null;
 } | {
     kind: 'layerNorm';
     width: number;
     epsilon: number;
-    gain: number;
-    bias: number;
+    scale: number;
+    gain: number | null;
+    bias: number | null;
 } | {
     kind: 'dropout';
     rate: number;
@@ -79,7 +106,11 @@ type Op = {
     tokens: number;
     heads: number;
     headWidth: number;
-} | {
+    scale: number;
+} | ({
+    kind: 'fourierFeatures';
+    bands: number;
+} & FourierOptions) | {
     kind: 'softmax';
     width: number;
 };

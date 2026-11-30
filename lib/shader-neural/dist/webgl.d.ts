@@ -1,4 +1,5 @@
 import { type Graph, type Shape, type TensorBatch } from './graph.js';
+export declare function evaluationSource(graph: Graph, stride: number, packed?: boolean): string;
 export type UniformKind = 'float' | 'int' | 'vec2' | 'vec3' | 'vec4';
 type Uniforms = Record<string, UniformKind>;
 type UniformValue<T> = T extends 'vec2' ? readonly [number, number] : T extends 'vec3' ? readonly [number, number, number] : T extends 'vec4' ? readonly [number, number, number, number] : number;

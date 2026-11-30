@@ -129,7 +129,7 @@
     figcaption { margin-bottom: 6px; }
     .stage { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 8px; background: conic-gradient(#242633 25%, #1a1c25 0 50%, #242633 0 75%, #1a1c25 0) 0 0 / 24px 24px; }
     .stage canvas { position: absolute; width: 100%; background: transparent; transform: scale(var(--footprint, 1)); }
-    #target { image-rendering: auto; }
+    #target, #prediction, #lod-mesh { image-rendering: auto; }
     .orbit-stage { cursor: grab; touch-action: none; }
     .orbit-stage:active { cursor: grabbing; }
     #empty { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; margin: 5px; padding: 5px 8px; text-align: center; }
@@ -163,7 +163,7 @@
     {"imports":{"three":"../models/flying-cars/previews/vendor/three.module.js","three/addons/":"../models/flying-cars/previews/vendor/addons/"}}
   </script>
   <!-- Bump the local module and worker URL versions together when their interfaces change. -->
-  <script type="module" src="./lab.mjs?v=10"></script>
+  <script type="module" src="./lab.mjs?v=32"></script>
 </head>
 <body>
   <main>
@@ -259,7 +259,7 @@
               <div><dt class="muted">Blue MAE</dt><dd id="mae-b">—</dd></div>
               <div><dt class="muted">Alpha MAE</dt><dd id="mae-a">—</dd></div>
             </dl>
-            <p class="muted">The ratio compares GLB file bytes with raw weight bytes. Image metrics compare premultiplied RGB and alpha inside the sphere at the selected resolution.</p>
+            <p class="muted">The ratio compares GLB file bytes with raw weight bytes. Image metrics compare premultiplied RGB and alpha inside the sphere at the current neural preview resolution.</p>
           </section>
 
           <details class="card layer-inspector" id="activation-images">

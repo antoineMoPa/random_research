@@ -13,20 +13,20 @@ export function batchSize(graph: Graph, batch: TensorBatch, node: number) {
   return count;
 }
 
-export function createReference(graph: Graph, parameters: Float32Array, seed: number) {
+export function createReference(graph: Graph, parameters: Float32Array, dropoutSeed: number) {
   const { nodes } = graph;
   const values = nodes.map(node => new Float32Array(node.size));
   const derivatives = nodes.map(node => new Float64Array(node.size));
   const gradient = new Float64Array(parameters.length);
   const moments = new Float64Array(parameters.length);
   const squares = new Float64Array(parameters.length);
-  const random = seededRandom(seed);
+  const random = seededRandom(dropoutSeed);
   // Dropout masks and LayerNorm intermediates belong to the current sample.
   const cache = nodes.map(node => new Float64Array(node.kind === 'layerNorm' ? node.size + node.size / node.width
     : node.kind === 'dropout' ? node.size : 0));
   let steps = 0;
 
-  function forward(input: Float32Array, training = false) {
+  function forward(input: Float32Array, training = false, dropoutRate?: number) {
     values[0].set(input);
     for (let index = 1; index < nodes.length; index++) {
       const node = nodes[index];
@@ -47,13 +47,23 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
           break;
         case 'dropout': {
           const mask = cache[index];
-          const keep = 1 - node.rate;
+          const keep = 1 - (dropoutRate ?? node.rate);
           for (let i = 0; i < source.length; i++) {
             mask[i] = training && keep < 1 ? (random() < keep ? 1 / keep : 0) : 1;
             output[i] = mask[i] * source[i];
           }
           break;
         }
+        case 'fourierFeatures':
+          for (let i = 0; i < source.length; i++) {
+            for (let band = 0; band < node.bands; band++) {
+              const phase = source[i] * node.frequencies[i][band];
+              const index = 2 * (i * node.bands + band);
+              output[index] = node.amplitude * Math.sin(phase);
+              output[index + 1] = node.amplitude * Math.cos(phase);
+            }
+          }
+          break;
         case 'rayBins': {
           output.fill(0);
           for (let i = 0; i < source.length; i++) {
@@ -68,7 +78,7 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
           const { inputWidth, units, weights, bias } = node;
           for (let row = 0; row < source.length / inputWidth; row++) {
             for (let unit = 0; unit < units; unit++) {
-              let sum = parameters[bias + unit];
+              let sum = bias === null ? 0 : parameters[bias + unit];
               for (let i = 0; i < inputWidth; i++) sum += source[row * inputWidth + i] * parameters[weights + unit * inputWidth + i];
               output[row * units + unit] = sum;
             }
@@ -76,7 +86,7 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
           break;
         }
         case 'layerNorm': {
-          const { width, epsilon, gain, bias } = node;
+          const { width, epsilon, scale, gain, bias } = node;
           const state = cache[index];
           for (let start = 0; start < source.length; start += width) {
             let mean = 0;
@@ -88,7 +98,9 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
             for (let i = 0; i < width; i++) {
               const centered = (source[start + i] - mean) * inverse;
               state[start + i] = centered;
-              output[start + i] = centered * parameters[gain + i] + parameters[bias + i];
+              output[start + i] = gain === null || bias === null
+                ? centered * scale
+                : centered * scale * parameters[gain + i] + parameters[bias + i];
             }
           }
           break;
@@ -108,9 +120,8 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
         }
         case 'scores':
         case 'mix': {
-          const { tokens, heads, headWidth } = node;
+          const { tokens, heads, headWidth, scale } = node;
           const width = heads * headWidth;
-          const scale = 1 / Math.sqrt(headWidth);
           output.fill(0);
           for (let h = 0; h < heads; h++) {
             for (let q = 0; q < tokens; q++) {
@@ -123,7 +134,7 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
                   for (let j = 0; j < headWidth; j++) dot += source[start + j] * other[key + j];
                   output[score] = dot * scale;
                 } else {
-                  for (let j = 0; j < headWidth; j++) output[start + j] += source[score] * other[key + j];
+                  for (let j = 0; j < headWidth; j++) output[start + j] += scale * source[score] * other[key + j];
                 }
               }
             }
@@ -167,6 +178,17 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
         case 'dropout':
           for (let i = 0; i < output.length; i++) inputGradient[i] += outputGradient[i] * cache[index][i];
           break;
+        case 'fourierFeatures':
+          for (let i = 0; i < source.length; i++) {
+            for (let band = 0; band < node.bands; band++) {
+              const radians = node.frequencies[i][band];
+              const phase = source[i] * radians;
+              const index = 2 * (i * node.bands + band);
+              inputGradient[i] += node.amplitude * radians * (
+                Math.cos(phase) * outputGradient[index] - Math.sin(phase) * outputGradient[index + 1]);
+            }
+          }
+          break;
         case 'rayBins':
           for (let i = 0; i < source.length; i++) {
             if (source[i] < -1 || source[i] > 1) continue;
@@ -180,7 +202,7 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
           for (let row = 0; row < source.length / inputWidth; row++) {
             for (let unit = 0; unit < units; unit++) {
               const delta = outputGradient[row * units + unit];
-              gradient[bias + unit] += delta;
+              if (bias !== null) gradient[bias + unit] += delta;
               for (let i = 0; i < inputWidth; i++) {
                 const weight = weights + unit * inputWidth + i;
                 const input = row * inputWidth + i;
@@ -192,20 +214,21 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
           break;
         }
         case 'layerNorm': {
-          const { width, gain, bias } = node;
+          const { width, scale, gain, bias } = node;
           const state = cache[index];
           for (let start = 0; start < source.length; start += width) {
             let mean = 0, correlation = 0;
             for (let i = 0; i < width; i++) {
               const delta = outputGradient[start + i];
               const centered = state[start + i];
-              gradient[gain + i] += delta * centered;
-              gradient[bias + i] += delta;
-              mean += delta * parameters[gain + i] / width;
-              correlation += delta * parameters[gain + i] * centered / width;
+              if (gain !== null) gradient[gain + i] += delta * centered * scale;
+              if (bias !== null) gradient[bias + i] += delta;
+              const scaled = delta * scale * (gain === null ? 1 : parameters[gain + i]);
+              mean += scaled / width;
+              correlation += scaled * centered / width;
             }
             for (let i = 0; i < width; i++) {
-              const delta = outputGradient[start + i] * parameters[gain + i];
+              const delta = outputGradient[start + i] * scale * (gain === null ? 1 : parameters[gain + i]);
               inputGradient[start + i] += state[source.length + start / width] * (delta - mean - state[start + i] * correlation);
             }
           }
@@ -220,9 +243,8 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
           break;
         case 'scores':
         case 'mix': {
-          const { tokens, heads, headWidth } = node;
+          const { tokens, heads, headWidth, scale } = node;
           const width = heads * headWidth;
-          const scale = 1 / Math.sqrt(headWidth);
           for (let h = 0; h < heads; h++) {
             for (let q = 0; q < tokens; q++) {
               for (let k = 0; k < tokens; k++) {
@@ -235,7 +257,7 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
                     inputGradient[query + j] += delta * other[key + j];
                     otherGradient[key + j] += delta * source[query + j];
                   } else {
-                    const delta = outputGradient[query + j];
+                    const delta = outputGradient[query + j] * scale;
                     inputGradient[score] += delta * other[key + j];
                     otherGradient[key + j] += delta * source[score];
                   }
@@ -249,7 +271,7 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
     }
   }
 
-  function step(inputs: TensorBatch, targets: TensorBatch, loss: Loss, optimizer: Adam) {
+  function step(inputs: TensorBatch, targets: TensorBatch, loss: Loss, optimizer: Adam, dropoutRate?: number) {
     const count = batchSize(graph, inputs, 0);
     if (batchSize(graph, targets, graph.output) !== count) throw new Error('Input and target batch lengths must match');
     if (!inputs.data.every(Number.isFinite) || !targets.data.every(Number.isFinite)) throw new Error('Training tensors must be finite');
@@ -264,7 +286,7 @@ export function createReference(graph: Graph, parameters: Float32Array, seed: nu
     gradient.fill(0);
     let total = 0;
     for (let sample = 0; sample < count; sample++) {
-      const output = forward(inputs.data.subarray(sample * inputWidth, (sample + 1) * inputWidth), true);
+      const output = forward(inputs.data.subarray(sample * inputWidth, (sample + 1) * inputWidth), true, dropoutRate);
       const start = sample * width;
       const alpha = targets.data[start + 3];
       for (const derivative of derivatives) derivative.fill(0);

@@ -1,7 +1,9 @@
+import { trackWebGLContext } from '../../../lib/webgl-context-log.mjs?v=3';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { FRAME_RADIUS } from './rays.mjs?v=10';
+import { checkReadback, displayRgba } from './readback.mjs?v=3';
 
 // The hover van's authored tilt is also corrected in its catalog preview.
 const hoverVanRotation = new THREE.Quaternion(
@@ -21,22 +23,33 @@ function fitModel(model, rotation) {
   return wrapper;
 }
 
-export function createMeshRenderer() {
-  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+export function createMeshRenderer(label = 'Neural LOD source mesh', backingSize) {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: Boolean(backingSize) });
+  const gl = trackWebGLContext(renderer.getContext(), label);
   renderer.setClearColor(0, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
+  if (backingSize) renderer.setSize(backingSize, backingSize, false);
 
   const scene = new THREE.Scene();
   const light = new THREE.DirectionalLight(0xffefd8, 3);
   light.position.set(4, 6, -5);
   scene.add(light, new THREE.HemisphereLight(0xd6ecff, 0x655345, 2));
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  scene.environment = pmrem.fromScene(room, 0.04).texture;
-  room.dispose();
-  pmrem.dispose();
+  let environmentTarget;
+  function refreshEnvironment() {
+    environmentTarget?.dispose();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    try {
+      environmentTarget = pmrem.fromScene(room, 0.04);
+      scene.environment = environmentTarget.texture;
+    } finally {
+      room.dispose();
+      pmrem.dispose();
+    }
+  }
+  refreshEnvironment();
 
   const camera = new THREE.OrthographicCamera(-FRAME_RADIUS, FRAME_RADIUS, FRAME_RADIUS, -FRAME_RADIUS, 0.01, 8);
   let activeModel;
@@ -75,13 +88,28 @@ export function createMeshRenderer() {
   }
 
   function draw(context, size, direction) {
-    if (renderer.domElement.width !== size) renderer.setSize(size, size, false);
+    if (gl.isContextLost()) throw new Error('The WebGL context was lost.');
+    // The shared context also runs shader-neural passes outside Three.js.
+    renderer.resetState();
+    renderer.setRenderTarget(null);
+    if (backingSize) renderer.setViewport(0, 0, size, size);
+    else if (renderer.domElement.width !== size) renderer.setSize(size, size, false);
     camera.position.fromArray(direction).multiplyScalar(-3);
     camera.lookAt(0, 0, 0);
     renderer.render(scene, camera);
+    if (backingSize) {
+      // Keep the mesh copy independent of Firefox's WebGL canvas compositor.
+      const pixels = new Uint8Array(size * size * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      checkReadback(gl);
+      if (gl.isContextLost()) throw new Error('The WebGL context was lost.');
+      displayRgba(context, pixels, size, true);
+      return;
+    }
     context.clearRect(0, 0, size, size);
     context.drawImage(renderer.domElement, 0, 0);
   }
 
-  return { load, activate, draw };
+  return { gl, load, activate, draw, refreshEnvironment };
 }
