@@ -28,7 +28,6 @@
     .muted, dt, figcaption { color: var(--muted); font-size: .875rem; }
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; margin: 16px 0; padding: clamp(12px, 3vw, 22px); }
     .preview-caption { display: grid; grid-template-columns: repeat(2, 1fr); text-align: center; gap: 4px; margin-bottom: 10px; }
-    .preview-caption output { font: inherit; color: var(--muted); }
     .stage { position: relative; }
     .stage canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; touch-action: none; }
     .divider { position: absolute; inset: 0 auto 0 50%; border-left: 1px solid var(--line); pointer-events: none; }
@@ -79,21 +78,21 @@
       }
     }
   </script>
-  <script type="module" src="./neural-sdf/lab.mjs?v=14"></script>
+  <script type="module" src="./neural-sdf/lab.mjs?v=18"></script>
 </head>
 <body>
   <main>
     <header>
       <a href="../../">← Random research</a>
       <h1>Neural SDF for the hover van</h1>
-      <p class="muted">Learn signed distance from XYZ points and RGBA from rays that hit the original mesh.</p>
+      <p class="muted">Learn a signed field and view-dependent RGBA from depth and color renders of the hover van.</p>
     </header>
 
     <section class="card" aria-label="Distance field preview">
       <figure>
         <figcaption class="preview-caption">
           <span id="reference-label">Source mesh</span>
-          <span>Learned field <output id="shown-resolution" hidden></output></span>
+          <span>Learned field</span>
         </figcaption>
         <div class="stage">
           <canvas id="fields" width="640" height="320" role="img" aria-label="The hover van source mesh and learned surface"></canvas>
@@ -107,13 +106,6 @@
             <option value="color">Colored surface</option>
             <option value="surface">Zero surface</option>
             <option value="slice">XY slice</option>
-          </select>
-        </label>
-        <label>Learned surface resolution
-          <select id="surface-resolution" disabled>
-            <option value="64" selected>64³</option>
-            <option value="96">96³</option>
-            <option value="128">128³</option>
           </select>
         </label>
         <div id="orbit" class="sliders">
@@ -139,22 +131,32 @@
             <button id="train" class="primary" disabled>Start training</button>
             <button id="step" disabled>Train one batch</button>
             <button id="reset" disabled>Reset weights</button>
+            <label>Attention width
+              <select id="attention-width" aria-describedby="attention-width-help" disabled></select>
+            </label>
+            <label>Hidden width
+              <select id="hidden-width" aria-describedby="attention-width-help" disabled></select>
+            </label>
+            <label>Hidden activation
+              <select id="activation" aria-describedby="attention-width-help" disabled></select>
+            </label>
             <label>WebGL Adam learning rate
               <input id="rate" type="range" min="-5" max="-1.3" step=".01" value="-2.70" disabled>
               <output id="rate-value" class="value">0.002</output>
             </label>
           </div>
+          <p id="attention-width-help" class="muted">Network settings apply to both networks. Changing them resets training.</p>
           <p id="status" class="muted" role="status">Loading the hover van mesh…</p>
           <p id="error" role="alert" hidden></p>
           <dl class="metrics">
             <div><dt>Batches</dt><dd><output id="batches">0</output></dd></div>
-            <div><dt>Distance training MSE</dt><dd><output id="loss">—</output></dd></div>
-            <div><dt>Held-out distance MAE</dt><dd><output id="error-mae">—</output></dd></div>
+            <div><dt>Field training MSE</dt><dd><output id="loss">—</output></dd></div>
+            <div><dt>Held-out ray-target MAE</dt><dd><output id="error-mae">—</output></dd></div>
             <div><dt>Held-out RGB MAE</dt><dd><output id="color-mae">—</output></dd></div>
             <div><dt>Held-out alpha MAE</dt><dd><output id="alpha-mae">—</output></dd></div>
           </dl>
           <canvas class="loss-chart" id="loss-chart" width="640" height="150" role="img" aria-label="Training loss by batch"></canvas>
-          <p class="muted">Distance targets come from a 128³ mesh field, clipped to ±0.18 field units. The preview raymarches a floating-point guide grid and uses the network to refine each hit. Appearance targets use the shaded color and material opacity at the first mesh hit.</p>
+          <p class="muted">Training adds fresh random-angle mesh renders. First hits mark the surface, samples in front mark free space, and samples just behind supply weak interior targets unless another view sees free space. The preview traces the learned field directly and refines each crossing with the same network.</p>
         </section>
         <section class="card details" aria-labelledby="model-size-title">
           <h2 id="model-size-title">Model size</h2>
@@ -180,17 +182,15 @@
       <aside class="card" aria-labelledby="architecture-title">
         <h2 id="architecture-title">Network architecture</h2>
         <ol class="architecture">
-          <li><strong>XYZ position</strong><span>16 interpolated bins per axis</span></li>
-          <li class="trainable"><strong>Q/K/V attention</strong><span>One head, width 8, with a residual</span></li>
-          <li><strong>LayerNorm</strong><span>Per coordinate, then flattened</span></li>
-          <li class="trainable"><strong>Dense + sigmoid</strong><span>64 units with an attention score skip</span></li>
-          <li class="trainable"><strong>Dense + sigmoid</strong><span>64 units with a binned XYZ skip</span></li>
+          <li><strong>XYZ position</strong><span>Continuous XYZ with learned features per axis</span></li>
+          <li class="trainable"><strong>Q/K/V attention</strong><span id="attention-architecture"></span></li>
+          <li class="trainable"><strong id="field-hidden-title">Dense + ReLU</strong><span id="field-hidden-size">64 units</span></li>
           <li class="trainable"><strong>Linear output</strong><span>Signed distance</span></li>
         </ol>
         <h3>Ray appearance</h3>
         <ol class="architecture">
-          <li><strong>Surface XYZ and ray direction</strong><span>12 interpolated bins per coordinate</span></li>
-          <li class="trainable"><strong>Two dense layers + ReLU</strong><span>48 units each</span></li>
+          <li><strong>Surface XYZ and ray direction</strong><span>Continuous position and direction</span></li>
+          <li class="trainable"><strong id="appearance-hidden-title">Dense + ReLU</strong><span id="appearance-hidden-size">64 units</span></li>
           <li class="trainable"><strong>Sigmoid output</strong><span>Red, green, blue, and alpha</span></li>
         </ol>
       </aside>

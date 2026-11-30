@@ -113,34 +113,31 @@ export function createLayerImages(activationDetails, weightDetails) {
   const drawActivation = createImages(activationDetails);
   const drawWeight = createImages(weightDetails);
   const activationNames = {
-    coordinates: 'Binned XYZ coordinates',
-    scores: 'Pre-softmax attention scores',
-    features: 'LayerNorm output',
-    hidden1: 'Hidden 1 sigmoid',
-    hidden2: 'Hidden 2 sigmoid',
+    coordinates: 'XYZ coordinates',
+    position: 'Learned coordinate features',
+    features: 'Attention residual output',
+    hidden1: 'Hidden activation',
     output: 'Signed distance',
-    'color-coordinates': 'Appearance position and direction bins',
-    'color-hidden1': 'Appearance hidden 1 ReLU',
-    'color-hidden2': 'Appearance hidden 2 ReLU',
+    'color-coordinates': 'Appearance position and direction',
+    'color-hidden1': 'Appearance hidden activation',
     'color-output': 'Ray red, green, blue, alpha',
   };
   const weightNames = {
+    position: 'Coordinate projection',
     'qkv.attention.query': 'Query projection',
     'qkv.attention.key': 'Key projection',
     'qkv.attention.value': 'Value projection',
     'qkv.attention.output': 'Attention output projection',
     hidden1: 'Hidden 1',
-    hidden2: 'Hidden 2',
     field: 'Distance output',
     'color-hidden1': 'Appearance hidden 1',
-    'color-hidden2': 'Appearance hidden 2',
     'color-field': 'RGBA appearance output',
   };
   return {
     activations(values) {
       for (const [key, { shape, data }] of Object.entries(values)) {
         drawActivation(activationNames[key], data, shape.at(-1), {
-          positive: key !== 'output' && key !== 'scores' && key !== 'features' && !key.startsWith('color-hidden'), matrix: key === 'scores',
+          positive: ['position', 'hidden1', 'color-hidden1', 'color-output'].includes(key),
         });
       }
     },

@@ -100,6 +100,7 @@ export declare function glNeural({ inputShape }: {
             source: string;
             weightsUniform: string;
         };
+        evaluatorWeights(): WebGLTexture;
         compileRayPass<const U extends Record<string, UniformKind>>({ inputGLSL, uniforms, volumeSampler, evaluator }: RayPassOptions<U> & {
             volumeSampler?: string;
             evaluator?: {

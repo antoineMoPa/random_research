@@ -1,131 +1,79 @@
-import { Box3, Triangle } from '../models/flying-cars/previews/vendor/three.module.js';
+import { frameRadius } from './mesh-rays.mjs?v=3';
 
-export const REFERENCE_SIDE = 128;
-export const PREVIEW_SIDES = [64, 96, 128];
-export const DEFAULT_PREVIEW_SIDE = 64;
+export const REFERENCE_SLICE_SIDE = 128;
 export const DISTANCE_BAND = 0.18;
-export const voxelCenter = (index, side) => (index + 0.5) * 2 / side - 1;
+const behindBand = 0.05;
+const visibilityMargin = 0.025;
 
-function voxelize(triangles, side) {
-  const surface = new Uint8Array(side ** 3);
-  const triangle = new Triangle();
-  const cell = new Box3();
-  const size = 2 / side;
-  const voxelIndex = value => Math.max(0, Math.min(side - 1, Math.floor((value + 1) / size)));
-  for (let offset = 0; offset < triangles.length; offset += 9) {
-    const { a, b, c } = triangle;
-    a.fromArray(triangles, offset);
-    b.fromArray(triangles, offset + 3);
-    c.fromArray(triangles, offset + 6);
-    const x0 = voxelIndex(Math.min(a.x, b.x, c.x)), x1 = voxelIndex(Math.max(a.x, b.x, c.x));
-    const y0 = voxelIndex(Math.min(a.y, b.y, c.y)), y1 = voxelIndex(Math.max(a.y, b.y, c.y));
-    const z0 = voxelIndex(Math.min(a.z, b.z, c.z)), z1 = voxelIndex(Math.max(a.z, b.z, c.z));
-    for (let z = z0; z <= z1; z++) {
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const index = x + side * (y + side * z);
-          if (surface[index]) continue;
-          cell.min.set(x * size - 1, y * size - 1, z * size - 1);
-          cell.max.copy(cell.min).addScalar(size);
-          if (cell.intersectsTriangle(triangle)) surface[index] = 1;
-        }
+function dot(x, y, z, vector) {
+  return x * vector[0] + y * vector[1] + z * vector[2];
+}
+
+function viewGap(x, y, z, { side, right, up, direction, depths }) {
+  const scale = side / (2 * frameRadius);
+  const px = Math.floor(dot(x, y, z, right) * scale + (side - 1) * 0.5);
+  const py = Math.floor(dot(x, y, z, up) * scale + (side - 1) * 0.5);
+  if (px < 0 || py < 0 || px + 1 >= side || py + 1 >= side) return -Infinity;
+
+  const i = py * side + px;
+  // Require free-space evidence from all four neighboring pixels at a silhouette.
+  const depth = Math.min(depths[i], depths[i + 1], depths[i + side], depths[i + side + 1]);
+  return depth - dot(x, y, z, direction);
+}
+
+export function samplePoints({ inputs, targets }, captures, rng) {
+  for (let i = 0; i < targets.shape[0]; i++) {
+    if (i % 16 === 15) {
+      // Anchor the field in visible empty space, including rays that miss the mesh.
+      const point = [2 * rng() - 1, 2 * rng() - 1, 2 * rng() - 1];
+      const clearance = 0.08;
+      if (captures.some(capture => viewGap(...point, capture) > clearance)) {
+        inputs.data.set(point, i * 3);
+        targets.data[i] = clearance;
+        continue;
       }
     }
+    const capture = captures[Math.floor(rng() * captures.length)];
+    const { hits, positions, direction } = capture;
+    const pixel = hits[Math.floor(rng() * hits.length)];
+    const kind = i % 8;
+    let offset = 0;
+    if (kind >= 2 && kind <= 3) offset = -behindBand * rng();
+    if (kind >= 4 && kind <= 6) offset = behindBand * (0.15 + 0.85 * rng());
+    if (kind === 7) offset = -(behindBand + rng() * 0.65);
+
+    // Keep the entire ray sample inside the network's input cube.
+    for (const [axis, component] of direction.entries()) {
+      const toward = component * Math.sign(offset);
+      if (toward === 0) continue;
+      const limit = (Math.sign(toward) - positions[pixel + axis]) / toward;
+      offset = Math.sign(offset) * Math.min(Math.abs(offset), limit);
+    }
+    const x = positions[pixel] + direction[0] * offset;
+    const y = positions[pixel + 1] + direction[1] * offset;
+    const z = positions[pixel + 2] + direction[2] * offset;
+    inputs.data.set([x, y, z], i * 3);
+    let target = Math.min(DISTANCE_BAND, -offset);
+    if (offset > 0) {
+      // First-hit depth only establishes free space on the camera side.
+      const seenFree = captures.some(view => view !== capture && viewGap(x, y, z, view) > visibilityMargin);
+      target = seenFree ? offset : -0.65 * offset;
+    }
+    targets.data[i] = target;
   }
-  return surface;
 }
 
-function expandOrContract(surface, side, radius, expand) {
-  let input = surface;
-  for (const stride of [1, side, side ** 2]) {
-    for (let pass = 0; pass < radius; pass++) {
-      const output = new Uint8Array(input.length);
-      for (let i = 0; i < input.length; i++) {
-        const coordinate = Math.floor(i / stride) % side;
-        const left = coordinate > 0 ? input[i - stride] : 0;
-        const right = coordinate < side - 1 ? input[i + stride] : 0;
-        output[i] = expand ? left | input[i] | right : left & input[i] & right;
-      }
-      input = output;
+export function referenceSlice(captures, z) {
+  const side = REFERENCE_SLICE_SIDE;
+  const pixels = new Float32Array(side ** 2);
+  for (let row = 0; row < side; row++) {
+    const y = (row + 0.5) * 2 / side - 1;
+    for (let column = 0; column < side; column++) {
+      const x = (column + 0.5) * 2 / side - 1;
+      let gap = -Infinity;
+      for (const capture of captures) gap = Math.max(gap, viewGap(x, y, z, capture));
+      pixels[row * side + column] = Math.max(-DISTANCE_BAND, Math.min(DISTANCE_BAND, gap));
     }
   }
-  return input;
+  return pixels;
 }
-
-function fillInterior(shell, side) {
-  const outside = new Uint8Array(shell.length);
-  const queue = new Uint32Array(shell.length);
-  const plane = side ** 2;
-  let tail = 0;
-  function visit(i) {
-    if (shell[i] || outside[i]) return;
-    outside[i] = 1;
-    queue[tail++] = i;
-  }
-  visit(0);
-  for (let head = 0; head < tail; head++) {
-    const i = queue[head];
-    const x = i % side;
-    const y = Math.floor(i / side) % side;
-    if (x > 0) visit(i - 1);
-    if (x < side - 1) visit(i + 1);
-    if (y > 0) visit(i - side);
-    if (y < side - 1) visit(i + side);
-    if (i >= plane) visit(i - plane);
-    if (i < shell.length - plane) visit(i + plane);
-  }
-  return outside.map(value => 1 - value);
-}
-
-function squaredDistances(solid, side, seed) {
-  const field = Float32Array.from(solid, value => value === seed ? 0 : 4 * side ** 2);
-  const line = new Float32Array(side);
-  const sites = new Int32Array(side);
-  const breaks = new Float64Array(side + 1);
-  for (const stride of [1, side, side ** 2]) {
-    for (let base = 0; base < field.length; base++) {
-      if (Math.floor(base / stride) % side !== 0) continue;
-      for (let i = 0; i < side; i++) line[i] = field[base + i * stride];
-      // Lower envelope of squared distance parabolas along this grid axis.
-      let last = 0;
-      sites[0] = 0;
-      breaks[0] = -Infinity;
-      breaks[1] = Infinity;
-      for (let i = 1; i < side; i++) {
-        let site = sites[last];
-        let cross = (line[i] - line[site] + i * i - site * site) / (2 * (i - site));
-        while (cross <= breaks[last]) {
-          site = sites[--last];
-          cross = (line[i] - line[site] + i * i - site * site) / (2 * (i - site));
-        }
-        sites[++last] = i;
-        breaks[last] = cross;
-        breaks[last + 1] = Infinity;
-      }
-      last = 0;
-      for (let i = 0; i < side; i++) {
-        while (breaks[last + 1] < i) last++;
-        const site = sites[last];
-        field[base + i * stride] = (i - site) ** 2 + line[site];
-      }
-    }
-  }
-  return field;
-}
-
-export function meshField(triangles, side = REFERENCE_SIDE) {
-  const shell = voxelize(triangles, side);
-  const radius = Math.max(1, Math.floor(side * 3 / 128));
-  // Fill while panel seams are sealed, then restore the original surface scale.
-  const sealed = fillInterior(expandOrContract(shell, side, radius, true), side);
-  const solid = expandOrContract(sealed, side, radius, false);
-  for (let i = 0; i < solid.length; i++) solid[i] |= shell[i];
-  if (!solid.includes(0) || !solid.includes(1)) throw new Error('Could not extract a solid volume from the mesh.');
-  const toSolid = squaredDistances(solid, side, 1);
-  const toOutside = squaredDistances(solid, side, 0);
-  return toSolid.map((distance, index) => {
-    const cells = Math.sqrt(solid[index] ? toOutside[index] : distance) - 0.5;
-    return cells * (solid[index] ? -2 : 2) / side;
-  });
-}
-

@@ -99,13 +99,12 @@ export function createMeshRays(gl, { triangles, normals, triangleColors }, captu
   const framebuffer = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
   gl.activeTexture(gl.TEXTURE0);
-  const attachments = [gl.RGBA8, gl.RGBA32F].map((format, index) => {
+  for (const [index, format] of [gl.RGBA8, gl.RGBA32F].entries()) {
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texStorage2D(gl.TEXTURE_2D, 1, format, captureSide, captureSide);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + index, gl.TEXTURE_2D, texture, 0);
-    return texture;
-  });
+  }
   const depth = gl.createRenderbuffer();
   gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, captureSide, captureSide);
@@ -143,11 +142,6 @@ export function createMeshRays(gl, { triangles, normals, triangleColors }, captu
   }
 
   return {
-    disposeCapture() {
-      gl.deleteFramebuffer(framebuffer);
-      gl.deleteRenderbuffer(depth);
-      for (const texture of attachments) gl.deleteTexture(texture);
-    },
     draw(camera, width, height, colored) {
       render(camera, [0, 0, width, height], false, colored);
     },
@@ -161,8 +155,15 @@ export function createMeshRays(gl, { triangles, normals, triangleColors }, captu
       gl.readPixels(0, 0, captureSide, captureSide, gl.RGBA, gl.FLOAT, positions);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       const hits = [];
-      for (let i = 0; i < positions.length; i += 4) if (positions[i + 3] === 1) hits.push(i);
-      return { positions, rgba, hits, direction: camera.forward };
+      const depths = new Float32Array(captureSide ** 2);
+      depths.fill(Infinity);
+      const [dx, dy, dz] = camera.forward;
+      for (let i = 0; i < positions.length; i += 4) {
+        if (positions[i + 3] !== 1) continue;
+        hits.push(i);
+        depths[i / 4] = positions[i] * dx + positions[i + 1] * dy + positions[i + 2] * dz;
+      }
+      return { side: captureSide, positions, rgba, hits, depths, direction: camera.forward, right: camera.right, up: camera.up };
     },
   };
 }
