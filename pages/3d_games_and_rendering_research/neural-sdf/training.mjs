@@ -1,49 +1,54 @@
 import { logWebGLResources } from '../../../lib/webgl-context-log.mjs?v=3';
 import {
-  adam, addFrom, concatFrom, dense, flatten, glNeural, layerNorm, mse, rayBins, relu, rgbaLoss, selfAttention, sigmoid,
-} from '../../../lib/shader-neural/dist/index.js?v=14';
-import { createAppearancePass, createFieldPreview } from './preview.mjs?v=10';
-import { createMeshRays, meshCamera } from './mesh-rays.mjs?v=2';
+  adam, addFrom, dense, flatten, glNeural, mse, relu, rgbaLoss, selfAttention, sigmoid, softmax,
+} from '../../../lib/shader-neural/dist/index.js?v=15';
+import { createAppearancePass, createFieldPreview } from './preview.mjs?v=12';
+import { createMeshRays, meshCamera, orbitCamera } from './mesh-rays.mjs?v=3';
 import {
-  DEFAULT_PREVIEW_SIDE, DISTANCE_BAND, PREVIEW_SIDES, REFERENCE_SIDE,
-  meshField, voxelCenter,
-} from './field.mjs?v=5';
+  ATTENTION_WIDTHS, DEFAULT_ATTENTION_WIDTH, HIDDEN_WIDTHS, DEFAULT_HIDDEN_WIDTH, ACTIVATION_NAMES, DEFAULT_ACTIVATION,
+} from './settings.mjs?v=2';
+import { referenceSlice, samplePoints } from './field.mjs?v=7';
 
 const batchSize = 64;
 const holdoutSize = 256;
-const bins = 16;
-const width = 64;
-const batch = makeBatch(batchSize, 3, 1);
-const holdout = makeBatch(holdoutSize, 3, 1);
-const colorBatch = makeBatch(batchSize, 6, 4);
-const colorHoldout = makeBatch(holdoutSize, 6, 4);
+const ACTIVATIONS = { relu, sigmoid, softmax };
+let hiddenWidth = DEFAULT_HIDDEN_WIDTH;
+let activation = DEFAULT_ACTIVATION;
+const batch = makeBatch(batchSize, [3, 1], 1);
+const holdout = makeBatch(holdoutSize, [3, 1], 1);
+const colorBatch = makeBatch(batchSize, [6], 4);
+const colorHoldout = makeBatch(holdoutSize, [6], 4);
 const capturedRays = [];
+const capturePoolSize = 24;
+const batchesPerCapture = 12;
+const angleRandom = seededRandom(127519);
+let validationRays;
+let referenceDepth;
 let mesh, sourceMesh, colorModel, appearance, colorRandom;
-let field, inside, outside, model, random, preview, volumes, currentVolume, volumeJob;
+let model, random, preview;
 let running = false;
 let batchInFlight = false;
 let steps = 0;
+let nextCapture = 0;
 let loss = 0;
 let losses = [];
 let rate = 0.002;
 let nextPreview = 0;
 let nextReport = 0;
 let revision = 0;
-let previewSide = DEFAULT_PREVIEW_SIDE;
+let attentionWidth = DEFAULT_ATTENTION_WIDTH;
 let inspection = { depth: 0, activations: false, weights: false };
 let view = { yaw: 139, pitch: 20, mode: 'color', depth: 0 };
 let pausedPreview = false;
 let stopped = false;
 let hasSurface = false;
-let currentSurface = false;
 let framePending, frameNumber = 0;
 let viewDirty = false;
 let recovering = false;
-let samplesReady = false;
 
-function makeBatch(size, inputs, outputs) {
+function makeBatch(size, inputShape, outputs) {
   return {
-    inputs: { shape: [size, inputs], data: new Float32Array(size * inputs) },
+    inputs: { shape: [size, ...inputShape], data: new Float32Array(size * inputShape.reduce((a, b) => a * b, 1)) },
     targets: { shape: [size, outputs], data: new Float32Array(size * outputs) },
   };
 }
@@ -57,31 +62,18 @@ function seededRandom(seed) {
 }
 
 function createModel() {
-  model = glNeural({ inputShape: [3] })
-    .addLayer(rayBins({ bins })).save('coordinates')
-    .addLayer(selfAttention({ heads: 1, headWidth: 8, bias: false }), { id: 'qkv', save: { scores: 'scores' } })
-    .addLayer(addFrom('coordinates'))
-    .addLayer(layerNorm({ affine: false, scale: 1 / Math.sqrt(bins) })).save('features')
+  model = glNeural({ inputShape: [3, 1] }).save('coordinates')
+    .addLayer(dense({ units: 8 }), { id: 'position' }).addLayer(relu()).save('position')
+    .addLayer(selfAttention({ heads: 1, headWidth: attentionWidth, bias: false }), { id: 'qkv' })
+    .addLayer(addFrom('position')).save('features')
     .addLayer(flatten())
-    .addLayer(concatFrom('scores'))
-    .addLayer(dense({ units: width }), { id: 'hidden1' }).addLayer(sigmoid()).save('hidden1')
-    .addLayer(concatFrom('coordinates'))
-    .addLayer(dense({ units: width }), { id: 'hidden2' }).addLayer(sigmoid()).save('hidden2')
+    .addLayer(dense({ units: hiddenWidth }), { id: 'hidden1' }).addLayer(ACTIVATIONS[activation]()).save('hidden1')
     .addLayer(dense({ units: 1, zeroWeights: true }), { id: 'field' }).save('output')
     .compileGpu({ gl: preview.gl, loss: mse(), optimizer: adam({ learningRate: rate }), seed: 731565, batchCapacity: holdoutSize });
-  const createVolume = model.compileVolumeSampler(`
-    vec4 volumePixel(float values[1]) {
-      return vec4(values[0], 0.0, 0.0, 1.0);
-    }
-  `, { format: 'r16f' });
-  volumes = [createVolume(previewSide), createVolume(previewSide)];
   const evaluator = model.evaluator('surface');
   preview.setEvaluator(evaluator);
-  colorModel = glNeural({ inputShape: [6] })
-    .addLayer(rayBins({ bins: 12 })).save('coordinates')
-    .addLayer(flatten())
-    .addLayer(dense({ units: 48 }), { id: 'hidden1' }).addLayer(relu()).save('hidden1')
-    .addLayer(dense({ units: 48 }), { id: 'hidden2' }).addLayer(relu()).save('hidden2')
+  colorModel = glNeural({ inputShape: [6] }).save('coordinates')
+    .addLayer(dense({ units: hiddenWidth }), { id: 'hidden1' }).addLayer(ACTIVATIONS[activation]()).save('hidden1')
     .addLayer(dense({ units: 4 }), { id: 'field' }).addLayer(sigmoid()).save('output')
     .compileGpu({ gl: preview.gl, loss: rgbaLoss(), optimizer: adam({ learningRate: rate }), seed: 98251,
       batchCapacity: holdoutSize });
@@ -94,17 +86,19 @@ function reset() {
   revision++;
   model.reset();
   colorModel.reset();
-  volumeJob = currentVolume = undefined;
-  currentSurface = false;
-  preview.reset();
   random = seededRandom(72);
   colorRandom = seededRandom(921);
   steps = 0;
   hasSurface = false;
   loss = 0;
   losses = [];
-  nextPreview = nextReport = 0;
+  nextCapture = nextPreview = nextReport = 0;
   logWebGLResources(preview.gl, 'weights reset');
+}
+
+function publishModel(type, restored = false) {
+  self.postMessage({ type, restored, attentionWidth, hiddenWidth, activation, weightCount: model.weightCount + colorModel.weightCount });
+  publishLayers();
 }
 
 function draw() {
@@ -113,9 +107,15 @@ function draw() {
   const id = framePending = ++frameNumber;
   viewDirty = false;
   const activeRevision = revision;
-  const side = currentVolume?.side ?? 0;
-  const surface = currentSurface;
-  preview.draw(view.yaw, view.pitch, view.mode, view.depth, mesh, colorModel.stepCount ? appearance : undefined);
+  const slice = view.mode === 'slice';
+  const learned = model.stepCount > 0 && (slice || hasSurface);
+  const weights = learned ? model.evaluatorWeights() : undefined;
+  const started = performance.now();
+  if (slice && referenceDepth !== view.depth) {
+    preview.setReferenceSlice(referenceSlice(validationRays, view.depth));
+    referenceDepth = view.depth;
+  }
+  preview.draw(view.yaw, view.pitch, view.mode, view.depth, mesh, weights, appearance);
   afterGpu(() => {
     if (activeRevision !== revision) {
       framePending = undefined;
@@ -125,7 +125,8 @@ function draw() {
     const { gl } = preview;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const bitmap = gl.canvas.transferToImageBitmap();
-    self.postMessage({ type: 'frame', bitmap, side, surface, id }, [bitmap]);
+    nextPreview = performance.now() + Math.max(1600, performance.now() - started);
+    self.postMessage({ type: 'frame', bitmap, learned, id }, [bitmap]);
   });
 }
 
@@ -144,35 +145,13 @@ function afterGpu(callback) {
   setTimeout(poll, 0);
 }
 
-function sampleDistance(x, y, z) {
-  const position = [x, y, z].map(value => Math.max(0, Math.min(REFERENCE_SIDE - 1, (value + 1) * REFERENCE_SIDE / 2 - 0.5)));
-  const [a, b, c] = position.map(value => Math.min(REFERENCE_SIDE - 2, Math.floor(value)));
-  const u = position[0] - a, v = position[1] - b, w = position[2] - c;
-  const origin = a + REFERENCE_SIDE * (b + REFERENCE_SIDE * c);
-  let distance = 0;
-  for (let dz = 0; dz < 2; dz++) {
-    for (let dy = 0; dy < 2; dy++) {
-      for (let dx = 0; dx < 2; dx++) {
-        const i = origin + dx + REFERENCE_SIDE * (dy + REFERENCE_SIDE * dz);
-        const weight = (dx ? u : 1 - u) * (dy ? v : 1 - v) * (dz ? w : 1 - w);
-        distance += weight * field[i];
-      }
-    }
-  }
-  return Math.max(-DISTANCE_BAND, Math.min(DISTANCE_BAND, distance));
-}
-
-function samplePoints({ inputs, targets }, rng) {
-  for (let i = 0; i < targets.shape[0]; i++) {
-    const candidates = i % 4 === 3 ? null : i % 2 === 0 ? inside : outside;
-    const point = candidates && candidates[Math.floor(rng() * candidates.length)];
-    const start = i * 3;
-    for (const [axis, stride] of [1, REFERENCE_SIDE, REFERENCE_SIDE ** 2].entries()) {
-      inputs.data[start + axis] = point === null ? rng() * 2 - 1
-        : voxelCenter(Math.floor(point / stride) % REFERENCE_SIDE, REFERENCE_SIDE) + (rng() * 2 - 1) / REFERENCE_SIDE;
-    }
-    targets.data[i] = sampleDistance(inputs.data[start], inputs.data[start + 1], inputs.data[start + 2]);
-  }
+function captureTrainingView() {
+  const yaw = angleRandom() * 360;
+  const pitch = Math.asin(2 * angleRandom() - 1) * 180 / Math.PI;
+  const capture = mesh.capture(orbitCamera(yaw, pitch));
+  if (!capture.hits.length) return;
+  if (capturedRays.length === capturePoolSize) capturedRays.shift();
+  capturedRays.push(capture);
 }
 
 function sampleRays({ inputs, targets }, captures, rng) {
@@ -188,7 +167,7 @@ function sampleRays({ inputs, targets }, captures, rng) {
 }
 
 function trainBatch(measureLoss) {
-  samplePoints(batch, random);
+  samplePoints(batch, capturedRays, random);
   model.step(batch.inputs, batch.targets, { measureLoss });
   sampleRays(colorBatch, capturedRays, colorRandom);
   colorModel.step(colorBatch.inputs, colorBatch.targets);
@@ -197,7 +176,7 @@ function trainBatch(measureLoss) {
 function publishLayers() {
   if (!model || (!inspection.activations && !inspection.weights)) return;
   const activations = inspection.activations
-    ? model.inspect({ shape: [1, 3], data: Float32Array.of(0, 0, inspection.depth) }) : undefined;
+    ? model.inspect({ shape: [1, 3, 1], data: Float32Array.of(0, 0, inspection.depth) }) : undefined;
   if (activations) {
     const colorTap = colorModel.inspect({ shape: [1, 6], data: colorHoldout.inputs.data.subarray(0, 6) });
     for (const [name, tensor] of Object.entries(colorTap)) activations['color-' + name] = tensor;
@@ -230,44 +209,15 @@ function publish() {
   publishLayers();
 }
 
-function rebuildVolume() {
-  const surface = hasSurface;
-  // Rebuild in the spare volume while the previous preview stays visible.
-  const volume = currentVolume === volumes[0] ? volumes[1] : volumes[0];
-  volume.refresh(previewSide);
-  const job = volumeJob = {};
-  const { side } = volume;
-  // Keep roughly the same number of samples in flight at each resolution.
-  const slicesPerPass = Math.max(1, Math.floor(4 * DEFAULT_PREVIEW_SIDE ** 2 / side ** 2));
-  let slice = 0;
-  const started = performance.now();
-  function renderSlices() {
-    if (volumeJob !== job) return;
-    const end = Math.min(side, slice + slicesPerPass);
-    for (; slice < end; slice++) volume.drawSlice(slice);
-    afterGpu(() => {
-      if (volumeJob !== job) return;
-      if (slice < side) {
-        renderSlices();
-        return;
-      }
-      currentVolume = volume;
-      currentSurface = surface;
-      volumeJob = undefined;
-      preview.setLearned(volume);
-      draw();
-      nextPreview = performance.now() + Math.max(1600, performance.now() - started);
-      logWebGLResources(preview.gl, 'preview ' + side + '³ ready');
-    });
-  }
-  renderSlices();
-}
-
 function run({ single = false } = {}) {
   if (!model || batchInFlight || (!running && !single)) return;
   batchInFlight = true;
   const count = single ? 1 : 3;
   const activeRevision = revision;
+  if (model.stepCount >= nextCapture) {
+    captureTrainingView();
+    nextCapture = model.stepCount + batchesPerCapture;
+  }
   for (let i = 0; i < count; i++) trainBatch(i === count - 1);
   afterGpu(() => {
     if (revision !== activeRevision) return;
@@ -282,7 +232,7 @@ function run({ single = false } = {}) {
       publish();
       nextReport = now + (hasSurface ? 800 : 250);
     }
-    if (single || pausedPreview || ((hasSurface || view.mode === 'slice') && !volumeJob && now >= nextPreview)) rebuildVolume();
+    if (single || pausedPreview || (!framePending && now >= nextPreview && (hasSurface || view.mode === 'slice'))) draw();
     pausedPreview = false;
     if (running) setTimeout(run, 0);
   });
@@ -295,7 +245,6 @@ function fail(error) {
   }
   stopped = true;
   running = false;
-  volumeJob = undefined;
   self.postMessage({ type: 'error', message: error instanceof Error ? error.message : String(error) });
 }
 
@@ -310,38 +259,23 @@ function suspendContext() {
 
 function initializeScene(restored = false) {
   mesh = createMeshRays(preview.gl, sourceMesh);
-  if (samplesReady) mesh.disposeCapture();
-  else {
-    field = meshField(sourceMesh.triangles);
-    inside = [];
-    outside = [];
-    for (let i = 0; i < field.length; i++) {
-      const distance = field[i];
-      if (Math.abs(distance) > 0.085) continue;
-      (distance < 0 ? inside : outside).push(i);
-    }
-    if (!inside.length || !outside.length) throw new Error('The mesh field is missing interior or exterior samples.');
-    const totalViews = 24;
-    const validationRays = [];
-    capturedRays.length = 0;
-    try {
-      for (let i = 0; i < totalViews; i++) {
-        const capture = mesh.capture(meshCamera(i, totalViews));
-        if (capture.hits.length) (i % 6 === 3 ? validationRays : capturedRays).push(capture);
-      }
-    } finally {
-      mesh.disposeCapture();
-    }
-    if (!capturedRays.length || !validationRays.length) throw new Error('The mesh renderer did not return enough ray hits.');
-    samplePoints(holdout, seededRandom(5159));
-    sampleRays(colorHoldout, validationRays, seededRandom(6701));
-    samplesReady = true;
+  if (!validationRays) {
+    const heldOutViews = 8;
+    const captures = Array.from({ length: heldOutViews }, (_, i) => mesh.capture(meshCamera(i, heldOutViews)))
+      .filter(capture => capture.hits.length);
+    if (!captures.length) throw new Error('The mesh renderer did not return held-out ray hits.');
+    samplePoints(holdout, captures, seededRandom(5159));
+    sampleRays(colorHoldout, captures, seededRandom(6701));
+    validationRays = captures;
   }
+  if (!capturedRays.length) {
+    for (let i = 0; i < 8; i++) captureTrainingView();
+    if (!capturedRays.length) throw new Error('The mesh renderer did not return training ray hits.');
+  }
+  referenceDepth = undefined;
   createModel();
-  preview.setReference(field);
   draw();
-  self.postMessage({ type: 'ready', restored, weightCount: model.weightCount + colorModel.weightCount });
-  publishLayers();
+  publishModel('ready', restored);
 }
 
 function restoreContext(canvas) {
@@ -394,7 +328,7 @@ self.onmessage = ({ data }) => {
         pausedPreview = batchInFlight;
         if (steps && !batchInFlight) {
           publish();
-          rebuildVolume();
+          draw();
         }
         break;
       case 'step':
@@ -406,16 +340,22 @@ self.onmessage = ({ data }) => {
         self.postMessage({ type: 'reset' });
         publishLayers();
         break;
+      case 'architecture':
+        if (!ATTENTION_WIDTHS.includes(data.attentionWidth) || !HIDDEN_WIDTHS.includes(data.hiddenWidth)
+          || !Object.hasOwn(ACTIVATION_NAMES, data.activation)) throw new Error('Unsupported network settings.');
+        attentionWidth = data.attentionWidth;
+        hiddenWidth = data.hiddenWidth;
+        activation = data.activation;
+        model.dispose();
+        colorModel.dispose();
+        createModel();
+        draw();
+        publishModel('architecture');
+        break;
       case 'rate':
         rate = data.value;
         model?.setLearningRate(rate);
         colorModel?.setLearningRate(rate);
-        break;
-      case 'resolution':
-        if (PREVIEW_SIDES.includes(data.side) && data.side !== previewSide) {
-          previewSide = data.side;
-          if (steps) rebuildVolume();
-        }
         break;
       case 'inspect':
         inspection = data;

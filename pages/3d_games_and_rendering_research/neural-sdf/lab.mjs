@@ -1,20 +1,24 @@
 import { reportWebGLContextEvent } from '../../../lib/webgl-context-log.mjs?v=3';
 import { loadMesh } from './mesh.mjs?v=4';
-import { createLayerImages, createLossGraph } from './diagnostics.mjs?v=3';
+import { createLayerImages, createLossGraph } from './diagnostics.mjs?v=5';
+import {
+  ATTENTION_WIDTHS, DEFAULT_ATTENTION_WIDTH, HIDDEN_WIDTHS, DEFAULT_HIDDEN_WIDTH, ACTIVATION_NAMES, DEFAULT_ACTIVATION,
+} from './settings.mjs?v=2';
 
 const get = id => document.getElementById(id);
 const canvas = get('fields');
 const train = get('train');
 const step = get('step');
 const reset = get('reset');
+const attentionWidth = get('attention-width');
+const hiddenWidth = get('hidden-width');
+const activation = get('activation');
 const rate = get('rate');
 const mode = get('mode');
 const depth = get('depth');
 const yaw = get('yaw');
 const pitch = get('pitch');
 const status = get('status');
-const resolution = get('surface-resolution');
-const shownResolution = get('shown-resolution');
 const empty = get('empty');
 const activationDetails = get('activation-images');
 const weightDetails = get('weight-images');
@@ -25,10 +29,24 @@ let ready = false;
 let running = false;
 let pending = false;
 let steps = 0;
-let requestedSide = Number(resolution.value);
-let renderedSide = 0;
-let renderedSurface = false;
+let renderedField = false;
 let sourceBytes = 0;
+
+function showArchitecture(settings) {
+  attentionWidth.value = String(settings.attentionWidth);
+  hiddenWidth.value = String(settings.hiddenWidth);
+  activation.value = settings.activation;
+  get('attention-architecture').textContent = `One head, width ${settings.attentionWidth}, with a residual`;
+  for (const prefix of ['field', 'appearance']) {
+    get(prefix + '-hidden-title').textContent = 'Dense + ' + ACTIVATION_NAMES[settings.activation];
+    get(prefix + '-hidden-size').textContent = settings.hiddenWidth + ' units';
+  }
+}
+
+for (const width of ATTENTION_WIDTHS) attentionWidth.append(new Option(width, width));
+for (const width of HIDDEN_WIDTHS) hiddenWidth.append(new Option(width, width));
+for (const [value, name] of Object.entries(ACTIVATION_NAMES)) activation.append(new Option(name, value));
+showArchitecture({ attentionWidth: DEFAULT_ATTENTION_WIDTH, hiddenWidth: DEFAULT_HIDDEN_WIDTH, activation: DEFAULT_ACTIVATION });
 
 function sizeLabel(bytes) {
   return bytes >= 1024 ** 2 ? `${(bytes / 1024 ** 2).toFixed(2)} MiB` : `${(bytes / 1024).toFixed(1)} KiB`;
@@ -46,7 +64,8 @@ function updateControls() {
   train.disabled = !ready || pending;
   step.disabled = !ready || pending || running;
   reset.disabled = !ready || pending || running || steps === 0;
-  rate.disabled = resolution.disabled = !ready;
+  attentionWidth.disabled = hiddenWidth.disabled = activation.disabled = !ready || pending || running;
+  rate.disabled = !ready;
   train.textContent = running ? 'Pause training' : steps ? 'Resume training' : 'Start training';
 }
 
@@ -61,11 +80,11 @@ function report(error) {
 function draw() {
   frame = undefined;
   const slice = mode.value === 'slice';
-  get('reference-label').textContent = slice ? 'Reference field (128³)' : 'Source mesh';
+  get('reference-label').textContent = slice ? 'Depth-derived reference slice' : 'Source mesh';
   get('orbit').hidden = slice;
   get('slice-settings').hidden = !slice;
   get('depth-value').textContent = Number(depth.value).toFixed(2);
-  showResolution();
+  showPreviewStatus();
   worker?.postMessage({ type: 'view', yaw: Number(yaw.value), pitch: Number(pitch.value),
     mode: mode.value, depth: Number(depth.value) });
 }
@@ -83,10 +102,8 @@ function showMetrics(data) {
   get('alpha-mae').value = data ? (data.alphaMae * 100).toFixed(1) + '%' : '—';
 }
 
-function showResolution() {
-  shownResolution.hidden = renderedSide === 0;
-  shownResolution.value = renderedSide ? `(${renderedSide}³)` : '';
-  empty.hidden = mode.value === 'slice' ? renderedSide !== 0 : renderedSurface;
+function showPreviewStatus() {
+  empty.hidden = renderedField;
   empty.textContent = steps ? 'Waiting for a learned zero surface' : 'Train to see the learned field';
 }
 
@@ -100,15 +117,6 @@ function requestLayers() {
 depth.addEventListener('change', requestLayers);
 activationDetails.addEventListener('toggle', requestLayers);
 weightDetails.addEventListener('toggle', requestLayers);
-function requestResolution() {
-  const side = Number(resolution.value);
-  if (side === requestedSide) return;
-  requestedSide = side;
-  showResolution();
-  worker?.postMessage({ type: 'resolution', side });
-}
-resolution.addEventListener('input', requestResolution);
-resolution.addEventListener('change', requestResolution);
 rate.addEventListener('input', () => {
   const learningRate = 10 ** Number(rate.value);
   get('rate-value').value = Number(learningRate.toPrecision(3));
@@ -135,6 +143,16 @@ reset.addEventListener('click', () => {
   updateControls();
 });
 
+function changeArchitecture() {
+  ready = false;
+  status.textContent = 'Rebuilding the networks…';
+  worker.postMessage({
+    type: 'architecture', attentionWidth: Number(attentionWidth.value), hiddenWidth: Number(hiddenWidth.value), activation: activation.value,
+  });
+  updateControls();
+}
+for (const control of [attentionWidth, hiddenWidth, activation]) control.addEventListener('change', changeArchitecture);
+
 let drag;
 canvas.addEventListener('pointerdown', event => {
   if (mode.value === 'slice' || event.button !== 0 || !event.isPrimary) return;
@@ -153,8 +171,8 @@ canvas.addEventListener('lostpointercapture', () => { drag = undefined; });
 try {
   const display = canvas.getContext('bitmaprenderer');
   if (!display) throw new Error('This browser cannot display the WebGL worker frames.');
-  showResolution();
-  worker = new Worker(new URL('./training.mjs?v=14', import.meta.url), { type: 'module' });
+  showPreviewStatus();
+  worker = new Worker(new URL('./training.mjs?v=18', import.meta.url), { type: 'module' });
   worker.postMessage({ type: 'canvas', width: canvas.width, height: canvas.height });
   scheduleDraw();
   worker.onerror = event => report(event.message || 'Could not start the training worker.');
@@ -163,6 +181,7 @@ try {
     switch (data.type) {
       case 'ready':
         ready = true;
+        showArchitecture(data);
         showModelSize(data.weightCount);
         if (data.restored) {
           lossGraph.reset();
@@ -178,15 +197,14 @@ try {
         break;
       case 'progress':
         showMetrics(data);
-        showResolution();
+        showPreviewStatus();
         lossGraph.record(data);
         if (pending) status.textContent = 'Single batch complete.';
         break;
       case 'frame':
         display.transferFromImageBitmap(data.bitmap);
-        renderedSide = data.side;
-        renderedSurface = data.surface;
-        showResolution();
+        renderedField = data.learned;
+        showPreviewStatus();
         worker.postMessage({ type: 'frameShown', id: data.id });
         return;
       case 'layers':
@@ -194,12 +212,17 @@ try {
         if (data.weights) layers.weights(data.weights);
         return;
       case 'reset':
+      case 'architecture':
+        if (data.type === 'architecture') {
+          ready = true;
+          showArchitecture(data);
+          showModelSize(data.weightCount);
+        }
         lossGraph.reset();
         showMetrics();
-        renderedSide = 0;
-        renderedSurface = false;
-        showResolution();
-        status.textContent = 'Weights reset.';
+        renderedField = false;
+        showPreviewStatus();
+        status.textContent = data.type === 'architecture' ? 'Network settings changed. Ready to train.' : 'Weights reset.';
         break;
       case 'error':
         worker.terminate();
@@ -211,7 +234,7 @@ try {
   };
   const { triangles, normals, triangleColors, sourceBytes: fileBytes } = await loadMesh();
   sourceBytes = fileBytes;
-  status.textContent = 'Preparing distance samples and reference rays…';
+  status.textContent = 'Capturing initial mesh depth views…';
   worker.postMessage({ type: 'mesh', triangles, normals, triangleColors }, [triangles.buffer, normals.buffer, triangleColors.buffer]);
 } catch (error) {
   worker?.terminate();

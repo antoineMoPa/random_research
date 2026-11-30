@@ -325,6 +325,7 @@ export function createGpuTraining(graph: Graph, gl: WebGL2RenderingContext, seed
     let packPass: Pass | undefined;
     const evaluation = evaluationSource(graph, stride);
     function inferenceWeights() {
+      alive();
       packedState ??= texture(stride, packedRows);
       packPass ??= compile(header + kernels + `
         out vec4 pixel;
@@ -465,6 +466,10 @@ export function createGpuTraining(graph: Graph, gl: WebGL2RenderingContext, seed
         const source = evaluation.replace(/\b(neuralWeights|evaluate|weight|weightGroup)\b/g,
           name => names[name as keyof typeof names]);
         return { source, weightsUniform: names.neuralWeights };
+      },
+      /** Model-owned texture for the current evaluator weights. Reused on subsequent calls. */
+      evaluatorWeights(): WebGLTexture {
+        return inferenceWeights().texture;
       },
       compileRayPass<const U extends Record<string, UniformKind>>({ inputGLSL, uniforms, volumeSampler, evaluator }: RayPassOptions<U> & {
         volumeSampler?: string;

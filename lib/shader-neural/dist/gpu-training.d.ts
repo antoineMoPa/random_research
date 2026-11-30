@@ -43,6 +43,8 @@ export declare function createGpuTraining(graph: Graph, gl: WebGL2RenderingConte
     };
     predict(input: TensorBatch): TensorBatch;
     evaluator(prefix: string): Evaluator;
+    /** Model-owned texture for the current evaluator weights. Reused on subsequent calls. */
+    evaluatorWeights(): WebGLTexture;
     compileRayPass<const U extends Record<string, UniformKind>>({ inputGLSL, uniforms, volumeSampler, evaluator }: RayPassOptions<U> & {
         volumeSampler?: string;
         evaluator?: Evaluator;
