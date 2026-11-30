@@ -1,6 +1,6 @@
-import { reportWebGLContextEvent } from '../../../lib/webgl-context-log.mjs?v=3';
+import { createTraining } from './training.mjs?v=23';
 import { loadMesh } from './mesh.mjs?v=4';
-import { createLayerImages, createLossGraph } from './diagnostics.mjs?v=5';
+import { createLayerImages, createLossGraph } from './diagnostics.mjs?v=6';
 import {
   ATTENTION_WIDTHS, DEFAULT_ATTENTION_WIDTH, HIDDEN_WIDTHS, DEFAULT_HIDDEN_WIDTH, ACTIVATION_NAMES, DEFAULT_ACTIVATION,
 } from './settings.mjs?v=2';
@@ -24,7 +24,7 @@ const activationDetails = get('activation-images');
 const weightDetails = get('weight-images');
 const lossGraph = createLossGraph(get('loss-chart'));
 const layers = createLayerImages(activationDetails, weightDetails);
-let worker, frame;
+let training, frame;
 let ready = false;
 let running = false;
 let pending = false;
@@ -37,10 +37,8 @@ function showArchitecture(settings) {
   hiddenWidth.value = String(settings.hiddenWidth);
   activation.value = settings.activation;
   get('attention-architecture').textContent = `One head, width ${settings.attentionWidth}, with a residual`;
-  for (const prefix of ['field', 'appearance']) {
-    get(prefix + '-hidden-title').textContent = 'Dense + ' + ACTIVATION_NAMES[settings.activation];
-    get(prefix + '-hidden-size').textContent = settings.hiddenWidth + ' units';
-  }
+  get('field-hidden-title').textContent = 'Dense + ' + ACTIVATION_NAMES[settings.activation];
+  get('field-hidden-size').textContent = settings.hiddenWidth + ' units';
 }
 
 for (const width of ATTENTION_WIDTHS) attentionWidth.append(new Option(width, width));
@@ -85,7 +83,7 @@ function draw() {
   get('slice-settings').hidden = !slice;
   get('depth-value').textContent = Number(depth.value).toFixed(2);
   showPreviewStatus();
-  worker?.postMessage({ type: 'view', yaw: Number(yaw.value), pitch: Number(pitch.value),
+  training?.setView({ yaw: Number(yaw.value), pitch: Number(pitch.value),
     mode: mode.value, depth: Number(depth.value) });
 }
 
@@ -104,13 +102,12 @@ function showMetrics(data) {
 
 function showPreviewStatus() {
   empty.hidden = renderedField;
-  empty.textContent = steps ? 'Waiting for a learned zero surface' : 'Train to see the learned field';
+  empty.textContent = steps ? 'Waiting for the learned density' : 'Train to see the learned field';
 }
 
 for (const control of [mode, depth, yaw, pitch]) control.addEventListener('input', scheduleDraw);
 function requestLayers() {
-  worker?.postMessage({
-    type: 'inspect', depth: Number(depth.value), activations: activationDetails.open, weights: weightDetails.open,
+  training?.inspect({ depth: Number(depth.value), activations: activationDetails.open, weights: weightDetails.open,
   });
 }
 
@@ -120,34 +117,34 @@ weightDetails.addEventListener('toggle', requestLayers);
 rate.addEventListener('input', () => {
   const learningRate = 10 ** Number(rate.value);
   get('rate-value').value = Number(learningRate.toPrecision(3));
-  worker?.postMessage({ type: 'rate', value: learningRate });
+  training?.setLearningRate(learningRate);
 });
 
 train.addEventListener('click', () => {
   running = !running;
   status.textContent = running ? 'Training on 3D points…' : 'Training paused.';
-  worker.postMessage({ type: running ? 'play' : 'pause' });
+  if (running) training.play();
+  else training.pause();
   updateControls();
 });
 
 step.addEventListener('click', () => {
   pending = true;
   status.textContent = 'Training one batch…';
-  worker.postMessage({ type: 'step' });
   updateControls();
+  training.step();
 });
 
 reset.addEventListener('click', () => {
   pending = true;
-  worker.postMessage({ type: 'reset' });
+  training.reset();
   updateControls();
 });
 
 function changeArchitecture() {
   ready = false;
   status.textContent = 'Rebuilding the networks…';
-  worker.postMessage({
-    type: 'architecture', attentionWidth: Number(attentionWidth.value), hiddenWidth: Number(hiddenWidth.value), activation: activation.value,
+  training.setArchitecture({ attentionWidth: Number(attentionWidth.value), hiddenWidth: Number(hiddenWidth.value), activation: activation.value,
   });
   updateControls();
 }
@@ -168,75 +165,59 @@ canvas.addEventListener('pointermove', event => {
 });
 canvas.addEventListener('lostpointercapture', () => { drag = undefined; });
 
+function handleModel(data) {
+  if (data.type === 'ready' || data.type === 'architecture') {
+    ready = true;
+    showArchitecture(data);
+    showModelSize(data.weightCount);
+  }
+  if (data.type !== 'ready' || data.restored) {
+    lossGraph.reset();
+    showMetrics();
+    renderedField = false;
+    showPreviewStatus();
+  }
+  if (data.type === 'ready') {
+    status.textContent = data.restored ? 'WebGL restored. Ready to train with fresh weights.' : 'Ready to train.';
+  } else {
+    status.textContent = data.type === 'architecture' ? 'Network settings changed. Ready to train.' : 'Weights reset.';
+  }
+  pending = false;
+  updateControls();
+}
+
 try {
-  const display = canvas.getContext('bitmaprenderer');
-  if (!display) throw new Error('This browser cannot display the WebGL worker frames.');
   showPreviewStatus();
-  worker = new Worker(new URL('./training.mjs?v=18', import.meta.url), { type: 'module' });
-  worker.postMessage({ type: 'canvas', width: canvas.width, height: canvas.height });
+  training = createTraining(canvas, {
+    onModel: handleModel,
+    onContextLost() {
+      ready = running = pending = false;
+      status.textContent = 'WebGL context lost. Waiting for the browser to restore it.';
+      updateControls();
+    },
+    onProgress(data) {
+      showMetrics(data);
+      showPreviewStatus();
+      lossGraph.record(data);
+      if (pending) status.textContent = 'Single batch complete.';
+      pending = false;
+      updateControls();
+    },
+    onDraw(learned) {
+      renderedField = learned;
+      showPreviewStatus();
+    },
+    onLayers(data) {
+      if (data.activations && data.depth === Number(depth.value)) layers.activations(data.activations);
+      if (data.weights) layers.weights(data.weights);
+    },
+    onError: report,
+  });
   scheduleDraw();
-  worker.onerror = event => report(event.message || 'Could not start the training worker.');
-  worker.onmessage = ({ data }) => {
-    if (reportWebGLContextEvent(data)) return;
-    switch (data.type) {
-      case 'ready':
-        ready = true;
-        showArchitecture(data);
-        showModelSize(data.weightCount);
-        if (data.restored) {
-          lossGraph.reset();
-          showMetrics();
-          status.textContent = 'WebGL restored. Ready to train with fresh weights.';
-        } else {
-          status.textContent = 'Ready to train.';
-        }
-        break;
-      case 'lost':
-        ready = running = false;
-        status.textContent = 'WebGL context lost. Waiting for the browser to restore it.';
-        break;
-      case 'progress':
-        showMetrics(data);
-        showPreviewStatus();
-        lossGraph.record(data);
-        if (pending) status.textContent = 'Single batch complete.';
-        break;
-      case 'frame':
-        display.transferFromImageBitmap(data.bitmap);
-        renderedField = data.learned;
-        showPreviewStatus();
-        worker.postMessage({ type: 'frameShown', id: data.id });
-        return;
-      case 'layers':
-        if (data.activations && data.depth === Number(depth.value)) layers.activations(data.activations);
-        if (data.weights) layers.weights(data.weights);
-        return;
-      case 'reset':
-      case 'architecture':
-        if (data.type === 'architecture') {
-          ready = true;
-          showArchitecture(data);
-          showModelSize(data.weightCount);
-        }
-        lossGraph.reset();
-        showMetrics();
-        renderedField = false;
-        showPreviewStatus();
-        status.textContent = data.type === 'architecture' ? 'Network settings changed. Ready to train.' : 'Weights reset.';
-        break;
-      case 'error':
-        worker.terminate();
-        report(data.message);
-        return;
-    }
-    pending = false;
-    updateControls();
-  };
   const { triangles, normals, triangleColors, sourceBytes: fileBytes } = await loadMesh();
   sourceBytes = fileBytes;
   status.textContent = 'Capturing initial mesh depth views…';
-  worker.postMessage({ type: 'mesh', triangles, normals, triangleColors }, [triangles.buffer, normals.buffer, triangleColors.buffer]);
+  training.setMesh({ triangles, normals, triangleColors });
 } catch (error) {
-  worker?.terminate();
   report(error);
 }

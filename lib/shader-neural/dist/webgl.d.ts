@@ -1,4 +1,6 @@
-import { type Graph, type Shape, type TensorBatch } from './graph.js';
+import { type Graph } from './graph.js';
+import { type TensorInput, type GpuTensor } from './gpu-tensor.js';
+export type { GpuTensor, GpuTensorView, TensorInput } from './gpu-tensor.js';
 export declare function evaluationSource(graph: Graph, stride: number, packed?: boolean): string;
 export type UniformKind = 'float' | 'int' | 'vec2' | 'vec3' | 'vec4';
 type Uniforms = Record<string, UniformKind>;
@@ -10,13 +12,8 @@ export type RayPassOptions<T extends Uniforms> = {
     inputGLSL: string;
     uniforms: T;
 };
-export type GpuTensor = {
-    shape: Shape;
-    read(): Float32Array;
-    dispose(): void;
-};
 export declare function createWebGL(graph: Graph, gl: WebGL2RenderingContext): {
-    apply: (input: TensorBatch, weights: Float32Array) => GpuTensor;
+    apply: (input: TensorInput, weights: Float32Array) => GpuTensor;
     compileRayPass: <T extends Uniforms>({ uniforms, inputGLSL }: RayPassOptions<T>, weights: () => Float32Array) => {
         draw(values: DrawUniforms<T>): void;
         dispose: () => void;
@@ -24,4 +21,3 @@ export declare function createWebGL(graph: Graph, gl: WebGL2RenderingContext): {
     invalidate(): void;
     dispose(): void;
 };
-export {};

@@ -1,9 +1,11 @@
 import { type Layer, type Shape, type TensorBatch } from './graph.js';
 import { type Adam, type Loss } from './reference.js';
 import { type RayPassOptions, type UniformKind } from './webgl.js';
+import { type TensorInput } from './gpu-tensor.js';
 export { addFrom, bilinearAttention, concatFrom, dense, dropout, flatten, fourierFeatures, from, layerNorm, rayBins, relu, selfAttention, sigmoid, softmax, transformer, } from './graph.js';
 export type { Layer, Shape, TensorBatch } from './graph.js';
-export type { DrawUniforms, GpuTensor, RayPassOptions, UniformKind } from './webgl.js';
+export type { DrawUniforms, GpuTensor, GpuTensorView, TensorInput, RayPassOptions, UniformKind } from './webgl.js';
+export { uploadTensor } from './gpu-tensor.js';
 export declare const mse: () => Loss;
 export declare const rgbaLoss: () => Loss;
 export declare function adam({ learningRate, beta1, beta2, epsilon }?: {
@@ -73,7 +75,7 @@ export declare function glNeural({ inputShape }: {
         reset: () => void;
         dispose: () => void;
         setLearningRate(rate: number): void;
-        step(inputs: TensorBatch, targets: TensorBatch, overrides?: {
+        step(inputs: TensorInput, targets: TensorInput, overrides?: {
             dropoutRate?: number;
             measureLoss?: boolean;
         }): number;
@@ -95,6 +97,8 @@ export declare function glNeural({ inputShape }: {
                 data: Float32Array<ArrayBuffer>;
             };
         };
+        apply(input: TensorInput): import("./gpu-tensor.js").GpuTensor;
+        measure(input: TensorInput, targets: TensorInput): import("./gpu-tensor.js").GpuTensor;
         predict(input: TensorBatch): TensorBatch;
         evaluator(prefix: string): {
             source: string;
@@ -127,7 +131,7 @@ export declare function glNeural({ inputShape }: {
     };
     compile({ gl, seed }: ModelOptions): {
         weightCount: number;
-        apply(input: TensorBatch): import("./webgl.js").GpuTensor;
+        apply(input: TensorInput): import("./gpu-tensor.js").GpuTensor;
         compileRayPass<const U extends Record<string, UniformKind>>(options: RayPassOptions<U>): {
             draw(values: import("./webgl.js").DrawUniforms<U>): void;
             dispose: () => void;

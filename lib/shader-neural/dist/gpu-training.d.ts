@@ -1,5 +1,6 @@
 import { type Graph, type TensorBatch } from './graph.js';
 import { type Adam, type Loss } from './reference.js';
+import { type TensorInput, type GpuTensor } from './gpu-tensor.js';
 import { type DrawUniforms, type RayPassOptions, type UniformKind } from './webgl.js';
 export type Volume = {
     texture: WebGLTexture;
@@ -19,7 +20,7 @@ export declare function createGpuTraining(graph: Graph, gl: WebGL2RenderingConte
     reset: () => void;
     dispose: () => void;
     setLearningRate(rate: number): void;
-    step(inputs: TensorBatch, targets: TensorBatch, overrides?: {
+    step(inputs: TensorInput, targets: TensorInput, overrides?: {
         dropoutRate?: number;
         measureLoss?: boolean;
     }): number;
@@ -41,6 +42,10 @@ export declare function createGpuTraining(graph: Graph, gl: WebGL2RenderingConte
             data: Float32Array<ArrayBuffer>;
         };
     };
+    /** Owned packed output texture. No readback; valid until disposed or model disposal. */
+    apply(input: TensorInput): GpuTensor;
+    /** Per-channel mean absolute errors reduced on GPU. Only result.read() downloads them. */
+    measure(input: TensorInput, targets: TensorInput): GpuTensor;
     predict(input: TensorBatch): TensorBatch;
     evaluator(prefix: string): Evaluator;
     /** Model-owned texture for the current evaluator weights. Reused on subsequent calls. */

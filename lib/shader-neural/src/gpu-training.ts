@@ -2,6 +2,7 @@ import { initialWeights, type Graph, type TensorBatch } from './graph.js';
 import { createFullscreenTriangle, fullscreenVertex } from './fullscreen.js';
 import { backwardKernel, floatLiteral, forwardKernel, parameterKernels } from './gpu-kernels.js';
 import { batchSize, type Adam, type Loss } from './reference.js';
+import { createGpuTensor, tensorBatchSize, type TensorInput, type GpuTensor } from './gpu-tensor.js';
 import { evaluationSource, type DrawUniforms, type RayPassOptions, type UniformKind } from './webgl.js';
 
 const header = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
@@ -303,7 +304,23 @@ export function createGpuTraining(graph: Graph, gl: WebGL2RenderingContext, seed
       }
     }
 
-    function drawInput(input: TensorBatch, target: Texture, count: number) {
+    const unpackInput = compile(header + `
+      uniform highp sampler2D source;
+      out vec4 pixel;
+      void main() {
+        int i = int(gl_FragCoord.x), row = int(gl_FragCoord.y);
+        pixel = vec4(texelFetch(source, ivec2(i / 4, row), 0)[i % 4], 0.0, 0.0, 1.0);
+      }
+    `, ['source']);
+
+    function drawInput(input: TensorInput, target: Texture, count: number) {
+      if ('texture' in input) {
+        bindTarget(target, count);
+        prepare(unpackInput, { source: input.texture });
+        gl.disable(gl.SCISSOR_TEST);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        return;
+      }
       const staging = target.staging ??= new Float32Array(target.width * target.height * 4);
       const pixels = staging.subarray(0, input.data.length * 4);
       input.data.forEach((sample, index) => { pixels[index * 4] = sample; });
@@ -347,6 +364,31 @@ export function createGpuTraining(graph: Graph, gl: WebGL2RenderingContext, seed
       return compile(header + evaluation + '\n' + body, ['neuralWeights']);
     }
 
+    let packOutput: Pass | undefined, metricPass: Pass | undefined;
+    function resultTensor(count: number, pass: Pass) {
+      const tensor = createGpuTensor(gl, [count, ...nodes[output].shape], cleanup => release.delete(cleanup));
+      release.add(tensor.dispose);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, tensor.framebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tensor.texture, 0);
+      gl.viewport(0, 0, tensor.width, tensor.height);
+      prepare(pass);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.uniform1i(pass.uniforms.batch, batch);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return tensor;
+    }
+
+    function forwardInput(input: TensorInput) {
+      const count = tensorBatchSize(graph, input, 0, gl);
+      if (count > capacity) throw new Error('Inference exceeds WebGL batch capacity');
+      batch = count;
+      dropoutRate = 0;
+      drawInput(input, values[0], count);
+      forward.forEach(({ pass, target }) => execute(pass, target, count));
+      return count;
+    }
+
     return {
       weightCount,
       get stepCount() { return steps; },
@@ -356,12 +398,12 @@ export function createGpuTraining(graph: Graph, gl: WebGL2RenderingContext, seed
         if (!Number.isFinite(rate) || rate <= 0) throw new Error('Learning rate must be positive');
         learningRate = rate;
       },
-      step(inputs: TensorBatch, targets: TensorBatch, overrides: { dropoutRate?: number; measureLoss?: boolean } = {}) {
+      step(inputs: TensorInput, targets: TensorInput, overrides: { dropoutRate?: number; measureLoss?: boolean } = {}) {
         alive();
-        batch = batchSize(graph, inputs, 0);
-        if (batch > capacity || batchSize(graph, targets, output) !== batch) throw new Error('Invalid WebGL training batch size');
-        if (!inputs.data.every(Number.isFinite) || !targets.data.every(Number.isFinite)) throw new Error('Training tensors must be finite');
-        if (loss === 'rgba' && !targets.data.every(value => value >= 0 && value <= 1)) throw new Error('RGBA targets must be in [0, 1]');
+        batch = tensorBatchSize(graph, inputs, 0, gl);
+        if (batch > capacity || tensorBatchSize(graph, targets, output, gl) !== batch) throw new Error('Invalid WebGL training batch size');
+        if ((!('texture' in inputs) && !inputs.data.every(Number.isFinite)) || (!('texture' in targets) && !targets.data.every(Number.isFinite))) throw new Error('Training tensors must be finite');
+        if (loss === 'rgba' && !('texture' in targets) && !targets.data.every(value => value >= 0 && value <= 1)) throw new Error('RGBA targets must be in [0, 1]');
         dropoutRate = overrides.dropoutRate ?? -1;
         if (overrides.dropoutRate !== undefined &&
             (!Number.isFinite(dropoutRate) || dropoutRate < 0 || dropoutRate >= 1)) throw new Error('Dropout rate must be in [0, 1)');
@@ -447,6 +489,43 @@ export function createGpuTraining(graph: Graph, gl: WebGL2RenderingContext, seed
           return [name, { shape: [count, ...nodes[index].shape],
             data: Float32Array.from({ length: pixels.length / 4 }, (_, i) => pixels[i * 4]) }];
         }));
+      },
+      /** Owned packed output texture. No readback; valid until disposed or model disposal. */
+      apply(input: TensorInput): GpuTensor {
+        alive();
+        const count = forwardInput(input);
+        packOutput ??= compute(`
+          void main() {
+            int base = int(gl_FragCoord.x) * 4, row = int(gl_FragCoord.y);
+            vec4 result = vec4(0.0);
+            for (int c = 0; c < 4; ++c) if (base + c < ${channels}) result[c] = ${value(output, 'base + c')};
+            pixel = result;
+          }
+        `);
+        return resultTensor(count, packOutput);
+      },
+      /** Per-channel mean absolute errors reduced on GPU. Only result.read() downloads them. */
+      measure(input: TensorInput, targets: TensorInput): GpuTensor {
+        alive();
+        const count = tensorBatchSize(graph, input, 0, gl);
+        if (tensorBatchSize(graph, targets, output, gl) !== count) throw new Error('Metric batch sizes must match');
+        forwardInput(input);
+        drawInput(targets, target, count);
+        metricPass ??= compute(`
+          void main() {
+            int base = int(gl_FragCoord.x) * 4;
+            vec4 result = vec4(0.0);
+            for (int c = 0; c < 4; ++c) {
+              int i = base + c;
+              if (i >= ${channels}) continue;
+              float total = 0.0;
+              for (int row = 0; row < batch; ++row) total += abs(${value(output, 'i')} - sampleValue(targetData, i, row));
+              result[c] = total / float(batch);
+            }
+            pixel = result;
+          }
+        `);
+        return resultTensor(1, metricPass);
       },
       predict(input: TensorBatch): TensorBatch {
         alive();
