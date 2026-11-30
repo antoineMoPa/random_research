@@ -68,7 +68,7 @@ export declare function createGpuTraining(graph: Graph, gl: WebGL2RenderingConte
         }): void;
     };
     compileVolumeSampler(outputGLSL: string, { format }?: {
-        format?: "rgba8" | "r16f";
+        format?: "rgba8" | "rgba16f" | "r16f";
     }): (initialSide: number) => Volume;
 };
 export {};

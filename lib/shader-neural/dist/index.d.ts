@@ -126,7 +126,7 @@ export declare function glNeural({ inputShape }: {
             }): void;
         };
         compileVolumeSampler(outputGLSL: string, { format }?: {
-            format?: "rgba8" | "r16f";
+            format?: "rgba8" | "rgba16f" | "r16f";
         }): (initialSide: number) => import("./gpu-training.js").Volume;
     };
     compile({ gl, seed }: ModelOptions): {

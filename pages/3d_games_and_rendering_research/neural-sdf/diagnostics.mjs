@@ -71,7 +71,7 @@ const signedGray = (value, scale) => 128 + 127 * value / (scale + Math.abs(value
 function createImages(details) {
   const container = details.querySelector('.layer-images');
   const figures = new Map();
-  return function draw(label, data, columns, { bias, positive = false, matrix = false } = {}) {
+  function draw(label, data, columns, { bias, positive = false, matrix = false } = {}) {
     if (!details.open) return;
     let figure = figures.get(label);
     if (!figure) {
@@ -106,7 +106,9 @@ function createImages(details) {
       }
     }
     context.putImageData(image, 0, 0);
-  };
+  }
+  draw.clear = () => { figures.clear(); container.replaceChildren(); };
+  return draw;
 }
 
 export function createLayerImages(activationDetails, weightDetails) {
@@ -116,6 +118,7 @@ export function createLayerImages(activationDetails, weightDetails) {
     coordinates: 'XYZ coordinates',
     position: 'Learned coordinate features',
     features: 'Attention residual output',
+    features2: 'Second attention residual output',
     hidden1: 'Hidden activation',
     output: 'Signed distance, red, green, blue, alpha',
   };
@@ -125,10 +128,15 @@ export function createLayerImages(activationDetails, weightDetails) {
     'qkv.attention.key': 'Key projection',
     'qkv.attention.value': 'Value projection',
     'qkv.attention.output': 'Attention output projection',
+    'qkv2.attention.query': 'Second query projection',
+    'qkv2.attention.key': 'Second key projection',
+    'qkv2.attention.value': 'Second value projection',
+    'qkv2.attention.output': 'Second attention output projection',
     hidden1: 'Hidden 1',
     field: 'Distance and RGBA output',
   };
   return {
+    reset() { drawActivation.clear(); drawWeight.clear(); },
     activations(values) {
       for (const [key, { shape, data }] of Object.entries(values)) {
         drawActivation(activationNames[key], data, shape.at(-1), {
@@ -139,8 +147,10 @@ export function createLayerImages(activationDetails, weightDetails) {
     weights(parameters) {
       const map = new Map(parameters.map(item => [item.name, item]));
       for (const [key, label] of Object.entries(weightNames)) {
-        const { data, shape } = map.get(key + '.weights');
-        drawWeight(label, data, shape.at(-1), { bias: map.get(key + '.bias')?.data, matrix: key.startsWith('qkv.') });
+        const parameter = map.get(key + '.weights');
+        if (!parameter) continue;
+        const { data, shape } = parameter;
+        drawWeight(label, data, shape.at(-1), { bias: map.get(key + '.bias')?.data, matrix: key.startsWith('qkv.') || key.startsWith('qkv2.') });
       }
     },
   };

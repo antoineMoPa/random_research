@@ -1,15 +1,18 @@
-import { createTraining } from './training.mjs?v=23';
+import { createTraining } from './training.mjs?v=28';
 import { loadMesh } from './mesh.mjs?v=4';
-import { createLayerImages, createLossGraph } from './diagnostics.mjs?v=6';
+import { createLayerImages, createLossGraph } from './diagnostics.mjs?v=7';
 import {
-  ATTENTION_WIDTHS, DEFAULT_ATTENTION_WIDTH, HIDDEN_WIDTHS, DEFAULT_HIDDEN_WIDTH, ACTIVATION_NAMES, DEFAULT_ACTIVATION,
-} from './settings.mjs?v=2';
+  ATTENTION_HEADS, DEFAULT_ATTENTION_HEADS, ATTENTION_WIDTHS, DEFAULT_ATTENTION_WIDTH,
+  HIDDEN_WIDTHS, DEFAULT_HIDDEN_WIDTH, ACTIVATION_NAMES, DEFAULT_ACTIVATION, NETWORK_VARIANTS, DEFAULT_NETWORK_VARIANT,
+} from './settings.mjs?v=4';
 
 const get = id => document.getElementById(id);
 const canvas = get('fields');
 const train = get('train');
 const step = get('step');
 const reset = get('reset');
+const networkVariant = get('network-variant');
+const attentionHeads = get('attention-heads');
 const attentionWidth = get('attention-width');
 const hiddenWidth = get('hidden-width');
 const activation = get('activation');
@@ -33,18 +36,28 @@ let renderedField = false;
 let sourceBytes = 0;
 
 function showArchitecture(settings) {
+  networkVariant.value = settings.variant;
+  get('second-attention').hidden = settings.variant !== 'chained';
+  const attentionDescription = `${settings.attentionHeads} ${settings.attentionHeads === 1 ? 'head' : 'parallel heads'} × ${settings.attentionWidth} features; residual output 8 features`;
+  get('second-attention-architecture').textContent = attentionDescription;
+  attentionHeads.value = String(settings.attentionHeads);
   attentionWidth.value = String(settings.attentionWidth);
+  const maximum = settings.maxTextureSize ?? Infinity;
+  for (const option of attentionHeads.options) option.disabled = 3 * Number(option.value) * settings.attentionWidth > maximum;
+  for (const option of attentionWidth.options) option.disabled = 3 * settings.attentionHeads * Number(option.value) > maximum;
   hiddenWidth.value = String(settings.hiddenWidth);
   activation.value = settings.activation;
-  get('attention-architecture').textContent = `One head, width ${settings.attentionWidth}, with a residual`;
+  get('attention-architecture').textContent = attentionDescription;
   get('field-hidden-title').textContent = 'Dense + ' + ACTIVATION_NAMES[settings.activation];
   get('field-hidden-size').textContent = settings.hiddenWidth + ' units';
 }
 
+for (const [value, name] of Object.entries(NETWORK_VARIANTS)) networkVariant.append(new Option(name, value));
+for (const heads of ATTENTION_HEADS) attentionHeads.append(new Option(heads, heads));
 for (const width of ATTENTION_WIDTHS) attentionWidth.append(new Option(width, width));
 for (const width of HIDDEN_WIDTHS) hiddenWidth.append(new Option(width, width));
 for (const [value, name] of Object.entries(ACTIVATION_NAMES)) activation.append(new Option(name, value));
-showArchitecture({ attentionWidth: DEFAULT_ATTENTION_WIDTH, hiddenWidth: DEFAULT_HIDDEN_WIDTH, activation: DEFAULT_ACTIVATION });
+showArchitecture({ variant: DEFAULT_NETWORK_VARIANT, attentionHeads: DEFAULT_ATTENTION_HEADS, attentionWidth: DEFAULT_ATTENTION_WIDTH, hiddenWidth: DEFAULT_HIDDEN_WIDTH, activation: DEFAULT_ACTIVATION });
 
 function sizeLabel(bytes) {
   return bytes >= 1024 ** 2 ? `${(bytes / 1024 ** 2).toFixed(2)} MiB` : `${(bytes / 1024).toFixed(1)} KiB`;
@@ -62,7 +75,7 @@ function updateControls() {
   train.disabled = !ready || pending;
   step.disabled = !ready || pending || running;
   reset.disabled = !ready || pending || running || steps === 0;
-  attentionWidth.disabled = hiddenWidth.disabled = activation.disabled = !ready || pending || running;
+  networkVariant.disabled = attentionHeads.disabled = attentionWidth.disabled = hiddenWidth.disabled = activation.disabled = !ready || pending || running;
   rate.disabled = !ready;
   train.textContent = running ? 'Pause training' : steps ? 'Resume training' : 'Start training';
 }
@@ -143,12 +156,12 @@ reset.addEventListener('click', () => {
 
 function changeArchitecture() {
   ready = false;
-  status.textContent = 'Rebuilding the networks…';
-  training.setArchitecture({ attentionWidth: Number(attentionWidth.value), hiddenWidth: Number(hiddenWidth.value), activation: activation.value,
+  status.textContent = 'Rebuilding the network…';
+  training.setArchitecture({ variant: networkVariant.value, attentionHeads: Number(attentionHeads.value), attentionWidth: Number(attentionWidth.value), hiddenWidth: Number(hiddenWidth.value), activation: activation.value,
   });
   updateControls();
 }
-for (const control of [attentionWidth, hiddenWidth, activation]) control.addEventListener('change', changeArchitecture);
+for (const control of [networkVariant, attentionHeads, attentionWidth, hiddenWidth, activation]) control.addEventListener('change', changeArchitecture);
 
 let drag;
 canvas.addEventListener('pointerdown', event => {
@@ -166,6 +179,7 @@ canvas.addEventListener('pointermove', event => {
 canvas.addEventListener('lostpointercapture', () => { drag = undefined; });
 
 function handleModel(data) {
+  layers.reset();
   if (data.type === 'ready' || data.type === 'architecture') {
     ready = true;
     showArchitecture(data);
@@ -178,9 +192,12 @@ function handleModel(data) {
     showPreviewStatus();
   }
   if (data.type === 'ready') {
-    status.textContent = data.restored ? 'WebGL restored. Ready to train with fresh weights.' : 'Ready to train.';
+    running = data.running;
+    status.textContent = data.restored
+      ? running ? 'WebGL restored. Training restarted with fresh weights.' : 'WebGL restored. Ready to train with fresh weights.'
+      : '';
   } else {
-    status.textContent = data.type === 'architecture' ? 'Network settings changed. Ready to train.' : 'Weights reset.';
+    status.textContent = data.type === 'architecture' ? 'Network settings changed.' : 'Weights reset.';
   }
   pending = false;
   updateControls();
@@ -190,6 +207,12 @@ try {
   showPreviewStatus();
   training = createTraining(canvas, {
     onModel: handleModel,
+    onStage(message) { status.textContent = message; },
+    onVisibilityChange(hidden) {
+      if (!ready) return;
+      if (running) status.textContent = hidden ? 'Training suspended while the page is hidden. It will resume when visible.' : 'Training on 3D points…';
+      else if (pending) status.textContent = hidden ? 'Waiting for the page to become visible…' : 'Training one batch…';
+    },
     onContextLost() {
       ready = running = pending = false;
       status.textContent = 'WebGL context lost. Waiting for the browser to restore it.';
@@ -221,3 +244,5 @@ try {
 } catch (error) {
   report(error);
 }
+
+window.addEventListener('pagehide', event => { if (!event.persisted) training?.dispose(); });

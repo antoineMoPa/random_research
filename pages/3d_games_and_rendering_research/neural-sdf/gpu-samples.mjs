@@ -1,6 +1,6 @@
 import { createFullscreenTriangle, fullscreenVertex } from '../../../lib/shader-neural/dist/fullscreen.js?v=1';
-import { createProgram, frameRadius } from './mesh-rays.mjs?v=4';
-import { DISTANCE_BAND } from './field.mjs?v=9';
+import { createProgram, frameRadius } from './mesh-rays.mjs?v=5';
+import { DISTANCE_BAND } from './field.mjs?v=10';
 
 const poolSize = 24;
 const source = `#version 300 es
@@ -48,7 +48,7 @@ void main() {
     int view = min(int(randomValue() * float(captureCount)), captureCount - 1);
     ivec2 pixel = ivec2(0);
     vec4 hit = vec4(0.0);
-    // Rejection sampling replaces the CPU hit list; misses safely become empty anchors.
+    // Rejection sampling replaces the CPU hit list.
     for (int attempt = 0; attempt < 64; ++attempt) {
       pixel = min(ivec2(randomValue() * float(side), randomValue() * float(side)), ivec2(side - 1));
       hit = texelFetch(positions, ivec3(pixel, view), 0);
@@ -78,6 +78,9 @@ void main() {
         distance = seenFree ? offset : -0.65 * offset;
       }
       rgba = texelFetch(colors, ivec3(pixel, view), 0);
+    } else {
+      // loadMesh fits the van within [-0.825, 0.825]; this corner is known free space.
+      point = vec3(0.95);
     }
   }
   inputPoint = vec4(point, 0.0);

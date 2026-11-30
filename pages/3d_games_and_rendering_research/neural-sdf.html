@@ -35,6 +35,7 @@
     .controls, .actions, .sliders, .metrics, .legend { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center; }
     .controls { margin-top: 15px; }
     .actions, .metrics { margin-top: 14px; }
+    #status:empty { display: none; }
     .details { display: grid; gap: 9px; }
     .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(225px, 29%); gap: 16px; align-items: start; }
     .workspace .card { margin: 0 0 16px; }
@@ -46,6 +47,8 @@
     .layer-strip { width: 100%; height: 22px; }
     .layer-grid { width: 100%; height: clamp(42px, 12vw, 120px); }
     .layer-matrix { width: min(100%, 10rem); height: auto; }
+    .architecture-variant { display: grid; gap: 6px; margin-top: 12px; }
+    .architecture-variant select { width: 100%; min-width: 0; font-size: .85rem; }
     .architecture { display: flex; flex-direction: column-reverse; gap: 16px; padding: 0; margin: 14px 0 0; list-style: none; text-align: center; }
     .architecture li { position: relative; padding: 8px; border: 1px solid var(--line); border-radius: 7px; font-size: .8rem; background: #101117; }
     .architecture li:not(:last-child)::after { content: '↑'; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); color: var(--muted); }
@@ -78,7 +81,7 @@
       }
     }
   </script>
-  <script type="module" src="./neural-sdf/lab.mjs?v=23"></script>
+  <script type="module" src="./neural-sdf/lab.mjs?v=29"></script>
 </head>
 <body>
   <main>
@@ -131,22 +134,23 @@
             <button id="train" class="primary" disabled>Start training</button>
             <button id="step" disabled>Train one batch</button>
             <button id="reset" disabled>Reset weights</button>
-            <label>Attention width
-              <select id="attention-width" aria-describedby="attention-width-help" disabled></select>
+            <label>Parallel heads
+              <select id="attention-heads" disabled></select>
+            </label>
+            <label>Head width
+              <select id="attention-width" disabled></select>
             </label>
             <label>Hidden width
-              <select id="hidden-width" aria-describedby="attention-width-help" disabled></select>
+              <select id="hidden-width" disabled></select>
             </label>
             <label>Hidden activation
-              <select id="activation" aria-describedby="attention-width-help" disabled></select>
+              <select id="activation" disabled></select>
             </label>
             <label>WebGL Adam learning rate
               <input id="rate" type="range" min="-5" max="-1.3" step=".01" value="-2.70" disabled>
               <output id="rate-value" class="value">0.002</output>
             </label>
           </div>
-          <p id="attention-width-help" class="muted">Changing network settings resets training.</p>
-          <p class="muted">Loss and held-out errors refresh about once per 0.8 seconds; the chart records sampled batches. Activations and weights are read only while their panels are open.</p>
           <p id="status" class="muted" role="status">Loading the hover van mesh…</p>
           <p id="error" role="alert" hidden></p>
           <dl class="metrics">
@@ -157,7 +161,6 @@
             <div><dt>Held-out alpha MAE</dt><dd><output id="alpha-mae">—</output></dd></div>
           </dl>
           <canvas class="loss-chart" id="loss-chart" width="640" height="150" role="img" aria-label="Sampled training loss by batch"></canvas>
-          <p class="muted">Training adds fresh random-angle mesh renders and samples their textures directly on the GPU. First hits mark the surface, samples in front mark free space, and samples just behind supply weak interior targets unless another view sees free space. Each target combines distance and the captured RGBA; surface colors extend along their sampled rays. One XYZ network predicts all five values. The preview converts distance to density with a Laplace CDF (width 0.02, density scale 50), multiplies density by predicted material alpha, and composites up to 32 evenly spaced samples inside the bounding box, stopping when transmittance falls below 1%.</p>
         </section>
         <section class="card details" aria-labelledby="model-size-title">
           <h2 id="model-size-title">Model size</h2>
@@ -182,9 +185,13 @@
       </div>
       <aside class="card" aria-labelledby="architecture-title">
         <h2 id="architecture-title">Network architecture</h2>
+        <label class="architecture-variant">Variant
+          <select id="network-variant" disabled></select>
+        </label>
         <ol class="architecture">
-          <li><strong>XYZ position</strong><span>Continuous XYZ with learned features per axis</span></li>
+          <li><strong>XYZ position</strong><span>Continuous XYZ with 8 learned features per axis</span></li>
           <li class="trainable"><strong>Q/K/V attention</strong><span id="attention-architecture"></span></li>
+          <li class="trainable" id="second-attention" hidden><strong>Q/K/V attention 2</strong><span id="second-attention-architecture"></span></li>
           <li class="trainable"><strong id="field-hidden-title">Dense + ReLU</strong><span id="field-hidden-size">64 units</span></li>
           <li class="trainable"><strong>Linear output</strong><span>Signed distance + red, green, blue, alpha (5 values)</span></li>
         </ol>
