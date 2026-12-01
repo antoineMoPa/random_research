@@ -17,6 +17,7 @@ uniform float left;
 uniform vec3 right, up, forward;
 uniform float sliceDepth;
 uniform bool slice, colored;
+uniform int raySteps;
 out vec4 pixel;
 uniform highp sampler3D fieldVolume, appearanceVolume;
 vec2 viewPoint() {
@@ -49,10 +50,11 @@ void main() {
   float end = min(far.x, min(far.y, far.z));
   if (entry >= end) return;
 
-  float stepLength = (end - entry) / 32.0;
+  float stepLength = (end - entry) / float(raySteps);
   float transmittance = 1.0;
   vec3 accumulated = vec3(0.0);
-  for (int i = 0; i < 32; ++i) {
+  for (int i = 0; i < 128; ++i) {
+    if (i >= raySteps) break;
     float t = entry + (float(i) + 0.5) * stepLength;
     if (t >= end || transmittance < 0.01) break;
     vec3 uv = (origin + t * forward) * 0.5 + 0.5;
@@ -74,7 +76,7 @@ export function createFieldPreview(canvas) {
   if (!gl) throw new Error('WebGL 2 is required to display the distance fields.');
   const { vao, dispose: disposeTriangle } = createFullscreenTriangle(gl);
   const program = createProgram(gl, fullscreenVertex, fragmentSource);
-  const uniforms = Object.fromEntries(['viewport', 'left', 'right', 'up', 'forward', 'sliceDepth', 'slice', 'colored', 'fieldVolume', 'appearanceVolume']
+  const uniforms = Object.fromEntries(['viewport', 'left', 'right', 'up', 'forward', 'sliceDepth', 'slice', 'colored', 'raySteps', 'fieldVolume', 'appearanceVolume']
     .map(name => [name, gl.getUniformLocation(program, name)]));
 
   const referenceProgram = createProgram(gl, fullscreenVertex, `#version 300 es
@@ -131,6 +133,7 @@ void main() {
     gl.uniform3fv(uniforms.forward, camera.forward);
     gl.uniform1i(uniforms.slice, mode === 'slice');
     gl.uniform1i(uniforms.colored, mode === 'color');
+    gl.uniform1i(uniforms.raySteps, volume.field.side);
     gl.uniform1f(uniforms.sliceDepth, depth);
     gl.uniform2fv(uniforms.viewport, viewport);
     gl.uniform1f(uniforms.left, left);

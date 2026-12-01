@@ -82,6 +82,7 @@ export declare function glNeural({ inputShape }: {
         readLoss(): number | undefined;
         drainLosses(): number[];
         fence(): () => boolean;
+        loadWeights(snapshot: WeightSnapshot): void;
         snapshot(): {
             parameters: {
                 name: string;

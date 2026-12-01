@@ -5,7 +5,7 @@
 <canvas id="preview" width="128" height="64"></canvas>
 <pre id="result">Running…</pre>
 <script type="module">
-import { createTraining } from '../training.mjs?v=28';
+import { createTraining } from '../training.mjs?v=32';
 const check = (value, message) => { if (!value) throw new Error(message); };
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const originalHidden = Object.getOwnPropertyDescriptor(document, 'hidden');

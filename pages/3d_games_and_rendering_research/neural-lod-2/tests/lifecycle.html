@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Neural LOD 2 lifecycle checks</title>
+<script type="importmap">
+{"imports":{"three":"../../models/flying-cars/previews/vendor/three.module.js","three/addons/":"../../models/flying-cars/previews/vendor/addons/"}}
+</script>
+<canvas width="640" height="320"></canvas>
+<pre id="result">Running…</pre>
+<script type="module">
+import { createTraining } from '../training.mjs';
+import { assetGroups } from '../assets.mjs';
+import { readModelFile, writeModelFile } from '../model-file.mjs?v=1';
+const check = (value, message) => { if (!value) throw new Error(message); };
+let controller, failure, event, progress, activations, learned = false, lost = false;
+const reports = [];
+let layerReports = 0;
+const gpuContexts = new Set();
+const getContext = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+  const context = getContext.call(this, type, ...args);
+  if (type === 'webgl2' && context) gpuContexts.add(context);
+  return context;
+};
+const until = async predicate => {
+  const deadline = performance.now() + 60000;
+  while (!predicate()) {
+    if (failure) throw failure;
+    check(performance.now() < deadline, 'Timed out');
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+};
+const snapshot = () => {
+  const { architecture, snapshot } = controller.exportWeights();
+  return writeModelFile(architecture, snapshot);
+};
+const rejects = action => {
+  let rejected = false;
+  try { action(); } catch { rejected = true; }
+  check(rejected, 'Invalid weights must be rejected');
+};
+try {
+  controller = createTraining(document.querySelector('canvas'), {
+    onModel(data) { event = data; }, onStage() {}, onContextLost() { lost = true; },
+    onProgress(data) { progress = data; reports.push(data); }, onDraw(value) { learned = value; }, onPreview() {},
+    onLayers(data) { layerReports++; if (data.activations) activations = data.activations; }, onError(error) { failure = error; },
+  });
+  HTMLCanvasElement.prototype.getContext = getContext;
+  await controller.setAsset(assetGroups['Open Space Drive'][0]);
+  await until(() => event?.type === 'ready');
+  const original = snapshot();
+  check(readModelFile(original).architecture.assetId === 'hover-van', 'Files identify the source asset');
+  controller.step();
+  await until(() => progress?.steps === 1);
+  check(Number.isFinite(progress.loss) && Number.isFinite(progress.mae), 'Finite loss and held-out errors');
+  check(learned, 'Single batch renders a learned preview');
+  controller.inspect({ activations: true, weights: true });
+  check(activations.coordinates.data.length === 5, 'The network accepts continuous UV and direction XYZ');
+  check(activations.output.data.length === 4, 'The network produces RGBA');
+  const trained = snapshot();
+  const trainedOutput = Array.from(activations.output.data);
+  controller.reset();
+  check(snapshot() === original, 'Reset restores seeded initial weights');
+  controller.importWeights(readModelFile(trained));
+  check(snapshot() === trained, 'FP32 weights and architecture round-trip exactly');
+  check(event.type === 'import' && learned, 'Imported model previews before training');
+  check(JSON.stringify(Array.from(activations.output.data)) === JSON.stringify(trainedOutput), 'Imported inference matches exactly');
+  const bad = readModelFile(trained);
+  bad.parameters[0].shape = [999];
+  rejects(() => controller.importWeights(bad));
+  check(snapshot() === trained, 'Malformed import preserves active model');
+  const wrongAsset = readModelFile(trained);
+  wrongAsset.architecture.assetId = 'fox';
+  rejects(() => controller.importWeights(wrongAsset));
+  check(snapshot() === trained, 'Wrong-asset import preserves active model');
+  rejects(() => readModelFile(trained.replace('neural-lod-2', 'hover-van-neural-sdf')));
+  const reportStart = reports.length;
+  const previousLayers = layerReports;
+  controller.play();
+  await until(() => reports.length >= reportStart + 2);
+  check(reports[reportStart].validationSteps === reports[reportStart + 1].validationSteps,
+    'Loss updates reuse cached held-out errors between validation intervals');
+  check(layerReports === previousLayers, 'Open inspectors do not trigger readbacks during continuous training');
+  check(Number.isFinite(reports[reportStart + 1].loss), 'Continuous loss reporting stays finite');
+  controller.pause();
+  await new Promise(resolve => setTimeout(resolve, 200));
+  await controller.setArchitecture({ ...event, variant: 'chained', attentionHeads: 2, hiddenWidth: 0 });
+  check(event.variant === 'chained' && event.hiddenWidth === 0, 'Chained attention works without a dense hidden layer');
+  progress = undefined;
+  controller.step();
+  await until(() => progress?.steps === 1);
+  check(Number.isFinite(progress.loss), 'Chained multi-head training produces finite loss');
+  const context = Array.from(gpuContexts).at(-1);
+  const extension = context.getExtension('WEBGL_lose_context');
+  check(extension, 'Context loss extension is available');
+  event = undefined;
+  extension.loseContext();
+  await until(() => lost);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  extension.restoreContext();
+  await until(() => event?.restored);
+  check(event.type === 'ready', 'Context recovery rebuilds the model and captures');
+  progress = undefined;
+  controller.step();
+  await until(() => progress?.steps === 1);
+  check(Number.isFinite(progress.loss), 'Training works after context recovery');
+  document.querySelector('#result').textContent = 'PASS: ray dimensions, training, diagnostics, reset, exact model round-trip, import validation, chained attention without a hidden layer, context recovery, cached held-out reporting, paused-only inspectors.';
+} catch (error) {
+  document.querySelector('#result').textContent = 'FAIL: ' + error.stack;
+} finally { HTMLCanvasElement.prototype.getContext = getContext; controller?.dispose(); }
+</script>

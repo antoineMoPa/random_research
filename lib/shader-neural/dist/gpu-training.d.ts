@@ -1,3 +1,4 @@
+import type { WeightSnapshot } from './index.js';
 import { type Graph, type TensorBatch } from './graph.js';
 import { type Adam, type Loss } from './reference.js';
 import { type TensorInput, type GpuTensor } from './gpu-tensor.js';
@@ -27,6 +28,8 @@ export declare function createGpuTraining(graph: Graph, gl: WebGL2RenderingConte
     readLoss(): number | undefined;
     drainLosses(): number[];
     fence(): () => boolean;
+    /** Replace weights atomically and start a fresh Adam optimization run. */
+    loadWeights(snapshot: WeightSnapshot): void;
     snapshot(): {
         parameters: {
             name: string;

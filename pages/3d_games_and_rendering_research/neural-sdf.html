@@ -81,7 +81,7 @@
       }
     }
   </script>
-  <script type="module" src="./neural-sdf/lab.mjs?v=29"></script>
+  <script type="module" src="./neural-sdf/lab.mjs?v=34"></script>
 </head>
 <body>
   <main>
@@ -111,6 +111,12 @@
             <option value="slice">XY slice</option>
           </select>
         </label>
+        <label>Detail resolution
+          <select id="preview-resolution" disabled></select>
+        </label>
+        <label>Detail every
+          <input id="detail-interval" type="number" min="1" step="1" value="1000" style="width: 7ch" disabled> batches
+        </label>
         <div id="orbit" class="sliders">
           <label>Orbit <input id="yaw" type="range" min="-180" max="180" value="139"></label>
           <label>Elevation <input id="pitch" type="range" min="-85" max="85" value="20"></label>
@@ -124,6 +130,8 @@
           </p>
         </div>
       </div>
+      <p class="muted">Training uses frequent 32³ previews and periodic detail renders. Pausing uses the selected detail resolution.</p>
+      <p id="preview-status" class="muted" role="status">No learned preview yet.</p>
     </section>
 
     <div class="workspace">
@@ -134,6 +142,9 @@
             <button id="train" class="primary" disabled>Start training</button>
             <button id="step" disabled>Train one batch</button>
             <button id="reset" disabled>Reset weights</button>
+            <button id="export-weights" disabled>Export weights</button>
+            <button id="import-weights" disabled>Import weights</button>
+            <input id="weights-file" type="file" accept=".json,application/json" hidden>
             <label>Parallel heads
               <select id="attention-heads" disabled></select>
             </label>
@@ -143,6 +154,9 @@
             <label>Hidden width
               <select id="hidden-width" disabled></select>
             </label>
+            <label>Dense layers
+              <select id="dense-layers" disabled></select>
+            </label>
             <label>Hidden activation
               <select id="activation" disabled></select>
             </label>
@@ -151,6 +165,8 @@
               <output id="rate-value" class="value">0.002</output>
             </label>
           </div>
+          <p class="muted">Export saves weights and network settings as JSON. Import while paused; training resumes with a fresh optimizer and batch count.</p>
+          <p id="weights-status" class="muted" role="status"></p>
           <p id="status" class="muted" role="status">Loading the hover van mesh…</p>
           <p id="error" role="alert" hidden></p>
           <dl class="metrics">
@@ -191,8 +207,10 @@
         <ol class="architecture">
           <li><strong>XYZ position</strong><span>Continuous XYZ with 8 learned features per axis</span></li>
           <li class="trainable"><strong>Q/K/V attention</strong><span id="attention-architecture"></span></li>
+          <li class="trainable"><strong>LayerNorm</strong><span>8 features per XYZ token; learned gain and bias</span></li>
           <li class="trainable" id="second-attention" hidden><strong>Q/K/V attention 2</strong><span id="second-attention-architecture"></span></li>
-          <li class="trainable"><strong id="field-hidden-title">Dense + ReLU</strong><span id="field-hidden-size">64 units</span></li>
+          <li class="trainable" id="second-layernorm" hidden><strong>LayerNorm 2</strong><span>8 features per XYZ token; learned gain and bias</span></li>
+          <li class="trainable" id="field-hidden"><strong id="field-hidden-title">1 × Dense + ReLU</strong><span id="field-hidden-size">64 units per layer</span></li>
           <li class="trainable"><strong>Linear output</strong><span>Signed distance + red, green, blue, alpha (5 values)</span></li>
         </ol>
       </aside>

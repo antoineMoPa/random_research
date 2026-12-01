@@ -1,14 +1,16 @@
 import { createGpuSamples } from './gpu-samples.mjs?v=3';
 import { logWebGLResources } from '../../../lib/webgl-context-log.mjs?v=3';
 import {
-  adam, addFrom, dense, flatten, glNeural, mse, relu, selfAttention, sigmoid, softmax, uploadTensor,
-} from '../../../lib/shader-neural/dist/index.js?v=18';
-import { createFieldPreview } from './preview.mjs?v=16';
+  adam, addFrom, dense, flatten, glNeural, layerNorm, mse, relu, selfAttention, sigmoid, softmax, uploadTensor,
+} from '../../../lib/shader-neural/dist/index.js?v=19';
+import { createFieldPreview } from './preview.mjs?v=17';
 import { createMeshRays, meshCamera, orbitCamera } from './mesh-rays.mjs?v=5';
 import {
   ATTENTION_HEADS, DEFAULT_ATTENTION_HEADS, ATTENTION_WIDTHS, DEFAULT_ATTENTION_WIDTH,
   HIDDEN_WIDTHS, DEFAULT_HIDDEN_WIDTH, ACTIVATION_NAMES, DEFAULT_ACTIVATION, NETWORK_VARIANTS, DEFAULT_NETWORK_VARIANT,
-} from './settings.mjs?v=4';
+  DENSE_LAYER_COUNTS, DEFAULT_DENSE_LAYERS,
+  PREVIEW_SIDES, DEFAULT_PREVIEW_SIDE, DEFAULT_DETAIL_INTERVAL,
+} from './settings.mjs?v=7';
 import { referenceSlice, samplePoints, sampleSurfacePoints } from './field.mjs?v=10';
 
 export function createTraining(canvas, callbacks) {
@@ -16,6 +18,7 @@ export function createTraining(canvas, callbacks) {
   const holdoutSize = 256;
   const ACTIVATIONS = { relu, sigmoid, softmax };
   let hiddenWidth = DEFAULT_HIDDEN_WIDTH;
+  let denseLayers = DEFAULT_DENSE_LAYERS;
   let activation = DEFAULT_ACTIVATION;
   let variant = DEFAULT_NETWORK_VARIANT;
   const holdout = makeBatch(holdoutSize, [3, 1], 5);
@@ -27,7 +30,9 @@ export function createTraining(canvas, callbacks) {
   let mesh, sourceMesh;
   let model, preview, samples;
   let heldoutGpu, colorHeldoutGpu;
-  const previewSide = 32;
+  let previewSide = DEFAULT_PREVIEW_SIDE;
+  let detailInterval = DEFAULT_DETAIL_INTERVAL;
+  let nextDetailBatch = detailInterval;
   let volumePairs, visibleVolume, bakeTicket;
   let previewWorkPending = false;
   let initialization = 0;
@@ -46,6 +51,7 @@ export function createTraining(canvas, callbacks) {
   let inspection = { depth: 0, activations: false, weights: false };
   let view = { yaw: 139, pitch: 20, mode: 'color', depth: 0 };
   let pausedPreview = false;
+  let importedWeights = false;
   let stopped = false;
   let recovering = false;
   let resumeAfterRestore = false;
@@ -65,19 +71,34 @@ export function createTraining(canvas, callbacks) {
     };
   }
 
-  function createModel() {
+  function modelSettings() {
+    return { variant, attentionHeads, attentionWidth, hiddenWidth, denseLayers, activation };
+  }
+
+  function compileModel({ variant, attentionHeads, attentionWidth, hiddenWidth, denseLayers, activation } = modelSettings()) {
     const graph = glNeural({ inputShape: [3, 1] }).save('coordinates')
       .addLayer(dense({ units: 8 }), { id: 'position' }).addLayer(relu()).save('position')
       .addLayer(selfAttention({ heads: attentionHeads, headWidth: attentionWidth, bias: false }), { id: 'qkv' })
-      .addLayer(addFrom('position')).save('features');
+      .addLayer(addFrom('position')).save('features')
+      .addLayer(layerNorm(), { id: 'norm1' }).save('normalizedFeatures');
     if (variant === 'chained') {
       graph.addLayer(selfAttention({ heads: attentionHeads, headWidth: attentionWidth, bias: false }), { id: 'qkv2' })
-        .addLayer(addFrom('features')).save('features2');
+        .addLayer(addFrom('normalizedFeatures')).save('features2')
+        .addLayer(layerNorm(), { id: 'norm2' }).save('normalizedFeatures2');
     }
-    model = graph.addLayer(flatten())
-      .addLayer(dense({ units: hiddenWidth }), { id: 'hidden1' }).addLayer(ACTIVATIONS[activation]()).save('hidden1')
-      .addLayer(dense({ units: 5, zeroWeights: true }), { id: 'field' }).save('output')
+    graph.addLayer(flatten());
+    if (hiddenWidth > 0) {
+      for (let index = 1; index <= denseLayers; index++) {
+        const id = 'hidden' + index;
+        graph.addLayer(dense({ units: hiddenWidth }), { id }).addLayer(ACTIVATIONS[activation]()).save(id);
+      }
+    }
+    return graph.addLayer(dense({ units: 5, zeroWeights: true }), { id: 'field' }).save('output')
       .compileGpu({ gl: preview.gl, loss: mse(), optimizer: adam({ learningRate: rate }), seed: 731565, batchCapacity: holdoutSize });
+  }
+
+  function createModel() {
+    model = compileModel();
     volumePairs = visibleVolume = undefined;
     reset();
   }
@@ -87,16 +108,18 @@ export function createTraining(canvas, callbacks) {
     revision++;
     bakeTicket = visibleVolume = undefined;
     previewWorkPending = false;
+    importedWeights = false;
     model.reset();
     steps = 0;
     loss = 0;
     losses = [];
     nextCapture = nextPreview = nextReport = 0;
+    nextDetailBatch = detailInterval;
     logWebGLResources(preview.gl, 'weights reset');
   }
 
   function publishModel(type, restored = false) {
-    callbacks.onModel({ type, restored, running, variant, attentionHeads, attentionWidth, hiddenWidth, activation,
+    callbacks.onModel({ type, restored, running, variant, attentionHeads, attentionWidth, hiddenWidth, denseLayers, activation,
       maxTextureSize: preview.gl.getParameter(preview.gl.MAX_TEXTURE_SIZE), weightCount: model.weightCount });
     publishLayers();
   }
@@ -110,10 +133,17 @@ export function createTraining(canvas, callbacks) {
     }
     preview.draw(view.yaw, view.pitch, view.mode, view.depth, mesh, visibleVolume);
     callbacks.onDraw(Boolean(visibleVolume));
+    publishPreviewState();
   }
 
-  function rebuildPreview() {
-    if (!model?.stepCount || bakeTicket || recovering || stopped) return;
+  function publishPreviewState() {
+    callbacks.onPreview?.({ side: visibleVolume?.field.side, batch: visibleVolume?.steps,
+      buildingSide: bakeTicket?.side, buildingBatch: bakeTicket?.steps });
+  }
+
+  function rebuildPreview({ detail = false } = {}) {
+    if ((!model?.stepCount && !importedWeights) || bakeTicket || recovering || stopped) return;
+    const side = !running || detail || model.stepCount >= nextDetailBatch ? previewSide : 32;
     if (!volumePairs) {
       // Each bake shader evaluates the network once per voxel, outside the display ray loop.
       const appearance = model.compileVolumeSampler(`
@@ -124,12 +154,14 @@ export function createTraining(canvas, callbacks) {
       const field = model.compileVolumeSampler(`
         vec4 volumePixel(float result[5]) { return vec4(result[0], 0.0, 0.0, 1.0); }
       `, { format: 'r16f' });
-      volumePairs = Array.from({ length: 2 }, () => ({ appearance: appearance(previewSide), field: field(previewSide) }));
+      volumePairs = Array.from({ length: 2 }, () => ({ appearance: appearance(32), field: field(32) }));
     }
     const back = volumePairs.find(pair => pair !== visibleVolume);
-    back.appearance.refresh();
-    back.field.refresh();
-    const ticket = bakeTicket = { model, revision, steps: model.stepCount, slice: 0, started: performance.now() };
+    back.appearance.refresh(side);
+    back.field.refresh(side);
+    if (side > 32) nextDetailBatch = (Math.floor(model.stepCount / detailInterval) + 1) * detailInterval;
+    const ticket = bakeTicket = { model, revision, side, steps: model.stepCount, slice: 0, started: performance.now() };
+    publishPreviewState();
     function nextSlice() {
       if (bakeTicket !== ticket || model !== ticket.model || revision !== ticket.revision || recovering || stopped) return;
       if (document.hidden) { requestAnimationFrame(nextSlice); return; }
@@ -140,15 +172,16 @@ export function createTraining(canvas, callbacks) {
         afterGpu(() => {
           if (bakeTicket !== ticket) return;
           previewWorkPending = false;
-          if (++ticket.slice < previewSide) {
+          if (++ticket.slice < ticket.side) {
             requestAnimationFrame(nextSlice);
           } else {
             visibleVolume = back;
+            back.steps = ticket.steps;
             bakeTicket = undefined;
-            nextPreview = performance.now() + Math.max(1600, performance.now() - ticket.started);
+            nextPreview = performance.now() + (ticket.side > 32 ? 1600 : Math.max(1600, performance.now() - ticket.started));
             draw();
             // A single step or pause during this bake still needs the newest weights displayed.
-            if (!running && model.stepCount !== ticket.steps) rebuildPreview();
+            if (!running && (model.stepCount !== ticket.steps || ticket.side !== previewSide)) rebuildPreview();
           }
         });
       } catch (error) {
@@ -239,7 +272,7 @@ export function createTraining(canvas, callbacks) {
         publish();
         nextReport = now + 800;
       }
-      if (single || pausedPreview || now >= nextPreview) rebuildPreview();
+      if (single || pausedPreview || now >= nextPreview || (previewSide > 32 && steps >= nextDetailBatch)) rebuildPreview();
       pausedPreview = false;
       // Leave time for input and painting before submitting the next batch.
       if (running) requestAnimationFrame(() => run());
@@ -391,7 +424,7 @@ export function createTraining(canvas, callbacks) {
     pause: safely(() => {
       running = false;
       pausedPreview = true;
-      if (steps && !batchInFlight && !document.hidden) {
+      if ((steps || importedWeights) && !batchInFlight && !document.hidden) {
         publish();
         rebuildPreview();
         pausedPreview = false;
@@ -407,13 +440,15 @@ export function createTraining(canvas, callbacks) {
     setArchitecture: safely(async settings => {
       const nextVariant = settings.variant ?? variant;
       const nextHeads = settings.attentionHeads ?? attentionHeads;
-      if (!ATTENTION_HEADS.includes(nextHeads) || !Object.hasOwn(NETWORK_VARIANTS, nextVariant) || !ATTENTION_WIDTHS.includes(settings.attentionWidth) || !HIDDEN_WIDTHS.includes(settings.hiddenWidth)
+      const nextDenseLayers = settings.denseLayers ?? denseLayers;
+      if (!DENSE_LAYER_COUNTS.includes(nextDenseLayers) || !ATTENTION_HEADS.includes(nextHeads) || !Object.hasOwn(NETWORK_VARIANTS, nextVariant) || !ATTENTION_WIDTHS.includes(settings.attentionWidth) || !HIDDEN_WIDTHS.includes(settings.hiddenWidth)
         || !Object.hasOwn(ACTIVATION_NAMES, settings.activation)) throw new Error('Unsupported network settings.');
       revision++;
       variant = nextVariant;
       attentionHeads = nextHeads;
       attentionWidth = settings.attentionWidth;
       hiddenWidth = settings.hiddenWidth;
+      denseLayers = nextDenseLayers;
       activation = settings.activation;
       bakeTicket = undefined;
       previewWorkPending = false;
@@ -427,11 +462,52 @@ export function createTraining(canvas, callbacks) {
       draw();
       publishModel('architecture');
     }),
+    exportWeights() {
+      if (!model || stopped || recovering) throw new Error('The model is not ready.');
+      return { architecture: modelSettings(), snapshot: model.snapshot() };
+    },
+    importWeights(file) {
+      if (!model || stopped || recovering || running || batchInFlight) throw new Error('Pause training before importing weights.');
+      const settings = file.architecture;
+      const maximum = preview.gl.getParameter(preview.gl.MAX_TEXTURE_SIZE);
+      if (3 * settings.attentionHeads * settings.attentionWidth > maximum) {
+        throw new Error('The saved attention size exceeds this device’s WebGL texture capacity.');
+      }
+      // Validate and upload into a candidate before releasing the current model.
+      const candidate = compileModel(settings);
+      try { candidate.loadWeights(file); }
+      catch (error) { candidate.dispose(); throw error; }
+      reset();
+      model.dispose();
+      model = candidate;
+      ({ variant, attentionHeads, attentionWidth, hiddenWidth, denseLayers, activation } = settings);
+      importedWeights = true;
+      volumePairs = visibleVolume = undefined;
+      publishModel('import');
+      draw();
+      rebuildPreview({ detail: true });
+    },
     setLearningRate(value) {
       rate = value;
       if (stopped || recovering) return;
       model?.setLearningRate(rate);
     },
+    setPreviewSettings: safely(settings => {
+      if (!PREVIEW_SIDES.includes(settings.side) || !Number.isSafeInteger(settings.interval) || settings.interval < 1) {
+        throw new Error('Unsupported preview settings.');
+      }
+      const changedSide = previewSide !== settings.side;
+      previewSide = settings.side;
+      detailInterval = settings.interval;
+      nextDetailBatch = (Math.floor((model?.stepCount ?? 0) / detailInterval) + 1) * detailInterval;
+      if (changedSide) {
+        // Ignore completion callbacks from the old bake; GPU commands remain ordered.
+        bakeTicket = undefined;
+        previewWorkPending = false;
+        rebuildPreview({ detail: true });
+      }
+      publishPreviewState();
+    }),
     dispose() {
       stopped = true;
       running = false;

@@ -1,0 +1,108 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Neural SDF preview quality checks</title>
+<canvas id="preview" width="128" height="64"></canvas>
+<pre id="result">Running…</pre>
+<script type="module">
+import { createTraining } from '../training.mjs?v=32';
+const check = (value, message) => { if (!value) throw new Error(message); };
+const delay = () => new Promise(resolve => setTimeout(resolve, 16));
+const live = {};
+const proto = WebGL2RenderingContext.prototype;
+for (const suffix of ['Texture', 'Framebuffer', 'Renderbuffer', 'Buffer', 'VertexArray', 'Program', 'Shader', 'Sync']) {
+  const name = suffix === 'Sync' ? 'fenceSync' : 'create' + suffix;
+  const create = proto[name], destroy = proto['delete' + suffix], handles = new WeakSet();
+  live[suffix] = 0;
+  proto[name] = function (...args) {
+    const result = create.apply(this, args);
+    if (result) { handles.add(result); live[suffix]++; }
+    return result;
+  };
+  proto['delete' + suffix] = function (handle) {
+    if (handle && handles.delete(handle)) live[suffix]--;
+    return destroy.call(this, handle);
+  };
+}
+let controller;
+try {
+  let ready = false, failure, steps = 0, models = 0, state = {}, rays = 0;
+  const renders = [], builds = [];
+  const uniform = proto.uniform1i;
+  proto.uniform1i = function (location, value) {
+    if ([32, 64, 128].includes(value)) rays = value;
+    return uniform.call(this, location, value);
+  };
+  const until = async predicate => {
+    const deadline = performance.now() + 60000;
+    while (!predicate()) {
+      if (failure) throw failure;
+      check(performance.now() < deadline, 'Operation timed out: ' + JSON.stringify({ state, steps, renders, builds }));
+      await delay();
+    }
+  };
+  controller = createTraining(document.querySelector('#preview'), {
+    onModel() { ready = true; models++; },
+    onDraw() {}, onLayers() {}, onContextLost() {},
+    onProgress(data) { steps = data.steps; },
+    onPreview(data) {
+      state = data;
+      if (data.buildingSide && !builds.some(item => item.batch === data.buildingBatch && item.side === data.buildingSide)) {
+        builds.push({ side: data.buildingSide, batch: data.buildingBatch });
+      }
+      if (data.side && !renders.some(item => item.batch === data.batch && item.side === data.side)) {
+        renders.push({ side: data.side, batch: data.batch });
+      }
+    },
+    onError(error) { failure = error; },
+  });
+  controller.setMesh({
+    triangles: Float32Array.of(-.5, -.5, 0, .5, -.5, 0, 0, .5, 0),
+    normals: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1),
+    triangleColors: Uint8Array.of(51, 102, 153, 255),
+  });
+  await until(() => ready);
+  await controller.setArchitecture({ attentionWidth: 8, hiddenWidth: 0, activation: 'relu' });
+  controller.setPreviewSettings({ side: 32, interval: 1000 });
+  controller.step();
+  await until(() => state.side === 32 && !state.buildingSide);
+  const baseline = JSON.stringify(live), modelCount = models;
+  for (const side of [64, 128, 32]) {
+    controller.setPreviewSettings({ side, interval: 1000 });
+    await until(() => state.side === side && !state.buildingSide);
+    check(state.batch === 1 && steps === 1 && models === modelCount, 'Resolution changes preserve trained weights and batch count');
+    check(rays === side, 'Ray sample count follows the displayed volume resolution');
+    check(JSON.stringify(live) === baseline, 'Resolution changes reuse GPU resources');
+  }
+  // Cancel a larger bake while its first slice is in flight.
+  controller.setPreviewSettings({ side: 128, interval: 1000 });
+  controller.setPreviewSettings({ side: 64, interval: 500 });
+  await until(() => state.side === 64 && !state.buildingSide);
+  renders.length = builds.length = 0;
+  controller.play();
+  await until(() => renders.some(item => item.side === 32));
+  check(!builds.some(item => item.side === 64 && item.batch < 500), 'No detail render before its batch interval');
+  await until(() => renders.some(item => item.side === 64 && item.batch >= 500));
+  const detail = renders.find(item => item.side === 64 && item.batch >= 500);
+  check(detail.batch >= 500 && detail.batch < 600, 'Detail render starts at the batch threshold or after an active bake');
+  await until(() => renders.some(item => item.side === 32 && item.batch > detail.batch));
+  controller.pause();
+  await until(() => state.side === 64 && !state.buildingSide);
+  check(models === modelCount, 'Adaptive previews and pause preserve the model');
+  check(JSON.stringify(live) === baseline, 'Adaptive previews do not accumulate GPU objects');
+  controller.reset();
+  check(!state.side && !state.buildingSide, 'Reset clears the displayed preview');
+  controller.step();
+  await until(() => state.side === 64 && state.batch === 1 && !state.buildingSide);
+  controller.setPreviewSettings({ side: 128, interval: 500 });
+  controller.dispose(); controller = undefined;
+  await delay(); await delay();
+  check(Object.values(live).every(count => count === 0), 'Disposal cancels pending detail render and releases GPU objects: ' + JSON.stringify(live));
+  document.querySelector('#result').textContent = 'PASS: 32³/64³/128³ previews of unchanged weights, matching ray samples, frequent 32³ training renders, periodic detail renders, pause refinement, cancellation, reset, and full GPU cleanup.';
+  document.body.dataset.state = 'passed';
+} catch (error) {
+  controller?.dispose();
+  document.querySelector('#result').textContent = error.stack;
+  document.body.dataset.state = 'failed';
+}
+</script>

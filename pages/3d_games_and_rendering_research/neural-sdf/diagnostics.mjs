@@ -1,3 +1,5 @@
+import { DENSE_LAYER_COUNTS } from './settings.mjs?v=7';
+
 export function createLossGraph(canvas) {
   const context = canvas.getContext('2d');
   let history = [], stride = 1, samples = 0, latest, steps = 0, peak = 0;
@@ -118,8 +120,10 @@ export function createLayerImages(activationDetails, weightDetails) {
     coordinates: 'XYZ coordinates',
     position: 'Learned coordinate features',
     features: 'Attention residual output',
+    normalizedFeatures: 'LayerNorm output',
     features2: 'Second attention residual output',
-    hidden1: 'Hidden activation',
+    normalizedFeatures2: 'Second LayerNorm output',
+    ...Object.fromEntries(DENSE_LAYER_COUNTS.map(index => ['hidden' + index, 'Hidden activation ' + index])),
     output: 'Signed distance, red, green, blue, alpha',
   };
   const weightNames = {
@@ -132,7 +136,7 @@ export function createLayerImages(activationDetails, weightDetails) {
     'qkv2.attention.key': 'Second key projection',
     'qkv2.attention.value': 'Second value projection',
     'qkv2.attention.output': 'Second attention output projection',
-    hidden1: 'Hidden 1',
+    ...Object.fromEntries(DENSE_LAYER_COUNTS.map(index => ['hidden' + index, 'Hidden ' + index])),
     field: 'Distance and RGBA output',
   };
   return {
@@ -140,7 +144,7 @@ export function createLayerImages(activationDetails, weightDetails) {
     activations(values) {
       for (const [key, { shape, data }] of Object.entries(values)) {
         drawActivation(activationNames[key], data, shape.at(-1), {
-          positive: ['position', 'hidden1'].includes(key),
+          positive: key === 'position' || key.startsWith('hidden'),
         });
       }
     },
@@ -151,6 +155,12 @@ export function createLayerImages(activationDetails, weightDetails) {
         if (!parameter) continue;
         const { data, shape } = parameter;
         drawWeight(label, data, shape.at(-1), { bias: map.get(key + '.bias')?.data, matrix: key.startsWith('qkv.') || key.startsWith('qkv2.') });
+      }
+      for (const [key, label] of [['norm1', 'LayerNorm'], ['norm2', 'Second LayerNorm']]) {
+        for (const name of ['gain', 'bias']) {
+          const parameter = map.get(key + '.' + name);
+          if (parameter) drawWeight(label + ' ' + name, parameter.data, parameter.shape.at(-1));
+        }
       }
     },
   };
