@@ -1,0 +1,110 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Neural SDF weight file checks</title>
+<canvas id="preview" width="128" height="64"></canvas>
+<pre id="result">Running…</pre>
+<script type="module">
+import { glNeural, dense, adam, mse } from '../../../../lib/shader-neural/dist/index.js?v=19';
+import { createTraining } from '../training.mjs?v=33';
+import { readModelFile, writeModelFile } from '../model-file.mjs?v=1';
+const check = (condition, message) => { if (!condition) throw new Error(message); };
+let controller, failure, ready = false, learned = false, steps = 0, layers;
+const until = async predicate => {
+  const deadline = performance.now() + 30000;
+  while (!predicate()) {
+    if (failure) throw failure;
+    check(performance.now() < deadline, 'Operation timed out');
+    await new Promise(resolve => setTimeout(resolve, 16));
+  }
+};
+const rejects = action => {
+  let rejected = false;
+  try { action(); } catch { rejected = true; }
+  check(rejected, 'Invalid weights must be rejected');
+};
+const snapshot = () => {
+  const { architecture, snapshot } = controller.exportWeights();
+  return writeModelFile(architecture, snapshot);
+};
+try {
+  // Compare a reused trainer with a freshly compiled trainer to check Adam state.
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const build = () => glNeural({ inputShape: [1] }).addLayer(dense({ units: 1 }))
+    .compileGpu({ gl, loss: mse(), optimizer: adam({ learningRate: .01 }), batchCapacity: 1 });
+  const trained = build(), fresh = build();
+  try {
+    const inputs = { shape: [1, 1], data: Float32Array.of(.7) };
+    const targets = { shape: [1, 1], data: Float32Array.of(.2) };
+    for (let i = 0; i < 3; i++) trained.step(inputs, targets, { measureLoss: true });
+    const saved = trained.snapshot();
+    for (let i = 0; i < 3; i++) trained.step(inputs, targets, { measureLoss: true });
+    trained.loadWeights(saved);
+    fresh.loadWeights(saved);
+    check(trained.stepCount === 0 && trained.readLoss() === undefined, 'Loading clears step and loss counters');
+    trained.step(inputs, targets);
+    fresh.step(inputs, targets);
+    const data = model => JSON.stringify(model.snapshot().parameters.map(parameter => Array.from(parameter.data)));
+    check(data(trained) === data(fresh), 'Loading clears Adam moments and bias correction state');
+  } finally { trained.dispose(); fresh.dispose(); }
+  controller = createTraining(document.querySelector('canvas'), {
+    onModel() { ready = true; learned = false; steps = 0; }, onStage() {},
+    onDraw(value) { learned = value; }, onLayers(data) { layers = data; },
+    onProgress(data) { steps = data.steps; }, onContextLost() {}, onError(error) { failure = error; },
+  });
+  controller.setMesh({
+    triangles: Float32Array.of(-.5, -.5, 0, .5, -.5, 0, 0, .5, 0),
+    normals: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1),
+    triangleColors: Uint8Array.of(51, 102, 153, 255),
+  });
+  await until(() => ready);
+  controller.setPreviewSettings({ side: 32, interval: 1000 });
+  for (const architecture of [
+    { variant: 'single', attentionHeads: 1, attentionWidth: 8, hiddenWidth: 0, denseLayers: 1, activation: 'relu' },
+    { variant: 'chained', attentionHeads: 2, attentionWidth: 12, hiddenWidth: 32, denseLayers: 2, activation: 'sigmoid' },
+  ]) {
+    await controller.setArchitecture(architecture);
+    controller.step();
+    await until(() => steps === 1 && learned);
+    controller.inspect({ depth: .2, activations: true, weights: true });
+    const output = Array.from(layers.activations.output.data);
+    const saved = snapshot();
+    const parsed = readModelFile(saved);
+    controller.reset();
+    controller.importWeights(parsed);
+    check(snapshot() === saved, 'Every FP32 weight and architecture setting must round-trip exactly');
+    controller.inspect({ depth: .2, activations: true, weights: true });
+    check(JSON.stringify(Array.from(layers.activations.output.data)) === JSON.stringify(output), 'Inference matches after import');
+    await until(() => learned);
+    for (const corrupt of [
+      file => { file.version = 100; },
+      file => { file.architecture.activation = 'unknown'; },
+      file => { file.parameters.push(file.parameters[0]); },
+      file => { file.parameters[0].data[0] = null; },
+      file => { file.parameters[0].data[0] = 1e100; },
+      file => { file.parameters[0].shape[0]++; },
+    ]) {
+      const file = JSON.parse(saved); corrupt(file);
+      rejects(() => readModelFile(JSON.stringify(file)));
+      check(snapshot() === saved, 'Parsing invalid files preserves current weights');
+    }
+    for (const corrupt of [
+      file => { file.parameters.pop(); },
+      file => { file.parameters[0].name = 'wrong'; },
+      file => { file.architecture.hiddenWidth = 64; },
+    ]) {
+      const file = JSON.parse(saved); corrupt(file);
+      rejects(() => controller.importWeights(readModelFile(JSON.stringify(file))));
+      check(snapshot() === saved, 'A mismatched checkpoint preserves the current model');
+    }
+    controller.step();
+    await until(() => steps === 1);
+    check(snapshot() !== saved, 'Imported weights can train with a fresh batch counter');
+  }
+  document.body.dataset.state = 'passed';
+  document.querySelector('#result').textContent = 'PASS: FP32 and architecture round trips, identical inference, preview before training, malformed files, transactional import, and resumed training, and fresh Adam state.';
+} catch (error) {
+  document.body.dataset.state = 'failed';
+  document.querySelector('#result').textContent = error.stack;
+} finally { controller?.dispose(); }
+</script>

@@ -1,3 +1,4 @@
+import type { WeightSnapshot } from './index.js';
 import { initialWeights, type Graph, type TensorBatch } from './graph.js';
 import { createFullscreenTriangle, fullscreenVertex } from './screen-triangle.js';
 import { backwardKernel, floatLiteral, forwardKernel, parameterKernels } from './gpu-kernels.js';
@@ -475,6 +476,27 @@ export function createGpuTraining(graph: Graph, gl: WebGL2RenderingContext, seed
           if (result === gl.WAIT_FAILED) throw new Error('WebGL training queue failed');
           return true;
         };
+      },
+      /** Replace weights atomically and start a fresh Adam optimization run. */
+      loadWeights(snapshot: WeightSnapshot) {
+        alive();
+        const byName = new Map(snapshot.parameters.map(parameter => [parameter.name, parameter]));
+        if (byName.size !== parameters.length || byName.size !== snapshot.parameters.length) {
+          throw new Error('Checkpoint parameter names do not match the model');
+        }
+        const pixels = new Float32Array(initialState.length);
+        for (const { name, shape, offset, size } of parameters) {
+          const entry = byName.get(name);
+          if (!entry || entry.shape.length !== shape.length || entry.shape.some((value, i) => value !== shape[i])
+              || entry.data.length !== size || !entry.data.every(Number.isFinite)) {
+            throw new Error('Checkpoint parameter does not match ' + name);
+          }
+          entry.data.forEach((value, i) => { pixels[(offset + i) * 4] = value; });
+        }
+        write(state, pixels);
+        steps = 0;
+        packedStep = -1;
+        measured = drained = 0;
       },
       snapshot() {
         alive();
