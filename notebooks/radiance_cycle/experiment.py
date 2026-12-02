@@ -1,0 +1,159 @@
+"""Training, periodic intermediate artifacts, and honest representation diagnostics."""
+from dataclasses import asdict
+from pathlib import Path
+import json
+import torch
+from torch.nn import functional as F
+from .core import (Config, Cycle, DirectField, STAGES, field_loss, render_field,
+                   save_modules, ISO)
+
+
+def psnr(a,b):
+    return float(-10*torch.log10(F.mse_loss(a,b).clamp_min(1e-12)))
+
+
+def targets(data):
+    return (data['text'],data['image'],data['multiview'],data['field'],data['image'],data['text'])
+
+
+def cycle_losses(model, data, teacher=False):
+    values = targets(data)
+    if teacher:
+        outputs = {name:model.stages[name](value) for name,value in zip(STAGES,values)}
+    else:
+        outputs = model(data['text'])
+    losses = {name:field_loss(outputs[name],values[i+1]) if i==2 else F.mse_loss(outputs[name],values[i+1])
+              for i,name in enumerate(STAGES)}
+    # Explicit reconstruction of the first *predicted* image, in addition to
+    # supervising both images against the isometric mesh view.
+    if not teacher:
+        losses['image_cycle'] = F.mse_loss(outputs['field_to_image'],outputs['text_to_image'])
+    return losses,outputs
+
+
+def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, report_every=100, lr=0.002, device='cpu', seed=731566):
+    directory = Path(directory)
+    directory.mkdir(parents=True,exist_ok=True)
+    data = {k:v.to(device) if torch.is_tensor(v) else v for k,v in data.items()}
+    torch.manual_seed(seed)
+    model = Cycle(config).to(device)
+    optimizer = torch.optim.Adam(model.parameters(),lr=lr)
+    history=[]
+    for phase,steps in (('independent',teacher_steps),('joint',joint_steps)):
+        if phase=='joint':
+            # Generated intermediates initially differ from teacher inputs.
+            # Restart Adam gently to protect pretrained downstream decoders.
+            optimizer = torch.optim.Adam(model.parameters(),lr=lr*0.1)
+        for step in range(1,steps+1):
+            model.train()
+            optimizer.zero_grad(set_to_none=True)
+            losses,_ = cycle_losses(model,data,teacher=phase=='independent')
+            # Keep independent entry points usable after end-to-end fine-tuning.
+            if phase=='joint':
+                local,_ = cycle_losses(model,data,teacher=True)
+                loss = sum(losses.values())+0.5*sum(local.values())
+            else:
+                loss = sum(losses.values())
+            if not torch.isfinite(loss):
+                raise RuntimeError('Non-finite cycle loss')
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(),1.0)
+            optimizer.step()
+            if step==1 or step%report_every==0 or step==steps:
+                record=dict(phase=phase,step=step,**{k:float(v.detach()) for k,v in losses.items()})
+                history.append(record)
+                print(phase,step,' '.join(f'{k}={v:.5f}' for k,v in record.items() if isinstance(v,float)),flush=True)
+                checkpoint = directory/f'{phase}-{step:05d}'
+                model.eval()
+                save_modules(model,checkpoint)
+                torch.save(dict(version=1,config=asdict(config),state=model.state_dict(),optimizer=optimizer.state_dict(),
+                                phase=phase,step=step,history=history),checkpoint/'training.pt')
+                with torch.no_grad():
+                    _,outputs = cycle_losses(model,data)
+                    torch.save({k:v.cpu() for k,v in outputs.items()},checkpoint/'intermediates.pt')
+                preview(model,data,checkpoint/'preview.png')
+    (directory/'history.json').write_text(json.dumps(history,indent=2))
+    return model,history
+
+
+def train_direct(data, config, steps=600, batch=768, lr=0.002, device='cpu'):
+    model = DirectField(config).to(device)
+    optimizer = torch.optim.Adam(model.parameters(),lr=lr)
+    fields = data['field'].to(device).flatten(1,3)
+    vectors = data['text'].to(device)
+    n = config.field_side
+    axis = torch.linspace(-1,1,n,device=device)
+    xyz = torch.stack(torch.meshgrid(axis,axis,axis,indexing='ij'),-1).reshape(-1,3)
+    # Fixed split of coordinates, including occupied and empty nodes. No holdout
+    # grid nodes enter training; rendered held-out cameras are also reported.
+    ids = torch.arange(n**3,device=device)
+    train_ids = ids[ids%5!=0]
+    held_ids = ids[ids%5==0]
+    occupied = [train_ids[fields[i,train_ids,3]>0] for i in range(len(fields))]
+    history=[]
+    for step in range(1,steps+1):
+        object_ids = torch.arange(batch,device=device)%len(fields)
+        point_ids = train_ids[torch.randint(len(train_ids),(batch,),device=device)]
+        for i,choices in enumerate(occupied):
+            rows = torch.nonzero((object_ids==i)&(torch.arange(batch,device=device)%2==0)).flatten()
+            if len(choices):
+                point_ids[rows] = choices[torch.randint(len(choices),(len(rows),),device=device)]
+        y = fields[object_ids,point_ids]
+        optimizer.zero_grad(set_to_none=True)
+        loss = field_loss(model(xyz[point_ids],vectors[object_ids]),y)
+        if not torch.isfinite(loss):
+            raise RuntimeError('Non-finite direct-field loss')
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(),1.)
+        optimizer.step()
+        if step==1 or step%100==0 or step==steps:
+            with torch.no_grad():
+                validation = torch.stack([field_loss(model(xyz[held_ids],v.expand(len(held_ids),-1)),f[held_ids])
+                                          for v,f in zip(vectors,fields)]).mean()
+            history.append(dict(step=step,train=float(loss.detach()),heldout=float(validation)))
+            print('direct',history[-1],flush=True)
+    model.eval()
+    with torch.no_grad():
+        predicted = torch.stack([torch.cat([model(x,v.expand(len(x),-1)) for x in xyz.split(1024)]) for v in vectors])
+    return model,predicted.reshape(-1,n,n,n,4),history
+
+
+@torch.no_grad()
+def preview(model,data,path):
+    import matplotlib.pyplot as plt
+    model.eval()
+    outputs = model(data['text'])
+    fields = render_field(outputs['multiview_to_field'],side=model.config.image_side)
+    fig,axes=plt.subplots(len(data['text']),6,figsize=(15,2.7*len(data['text'])),squeeze=False)
+    panels = [data['image'],outputs['text_to_image'],data['multiview'],outputs['image_to_multiview'],fields,outputs['field_to_image']]
+    labels = ['Mesh target','Text → image','Six mesh views','Image → six views','Predicted field rendered','Field → image (learned)']
+    for row in range(len(data['text'])):
+        for ax,panel,label in zip(axes[row],panels,labels):
+            ax.imshow(panel[row].detach().cpu().clamp(0,1),origin='lower'); ax.set_title(label,fontsize=9); ax.axis('off')
+    fig.tight_layout();fig.savefig(path,dpi=120);plt.close(fig)
+
+
+@torch.no_grad()
+def evaluate(model,data,direct_fields):
+    model.eval()
+    outputs=model(data['text'])
+    independent_text = model.stages['image_to_text'](data['image'])
+    independent_model_text = model.run(data['field'],start='field_to_image')
+    report = {}
+    for i,spec in enumerate(data['specs']):
+        row = {}
+        for label,field in [('teacher',data['field']),('direct',direct_fields),('cycle',outputs['multiview_to_field'])]:
+            row[label+'_iso_psnr'] = psnr(render_field(field[i:i+1],side=model.config.image_side),data['image'][i:i+1])
+            images = torch.stack([render_field(field[i:i+1],yaw,pitch,model.config.image_side)[0] for yaw,pitch in ((31,17),(211,-23),(77,52))])
+            row[label+'_novel_camera_psnr'] = psnr(images,data['heldout'][i])
+            foreground = (data['heldout'][i]-data['heldout'].new_tensor((0.068,0.073,0.101))).abs().amax(-1)>1e-5
+            row[label+'_foreground_psnr'] = psnr(images[foreground],data['heldout'][i][foreground])
+        row['first_image_psnr'] = psnr(outputs['text_to_image'][i],data['image'][i])
+        row['last_image_psnr'] = psnr(outputs['field_to_image'][i],data['image'][i])
+        row['six_view_psnr'] = psnr(outputs['image_to_multiview'][i],data['multiview'][i])
+        row['embedding_mse'] = float(F.mse_loss(outputs['image_to_text'][i],data['text'][i]))
+        row['embedding_cosine'] = float(F.cosine_similarity(outputs['image_to_text'][i:i+1],data['text'][i:i+1]))
+        row['independent_image_to_text_cosine'] = float(F.cosine_similarity(independent_text[i:i+1],data['text'][i:i+1]))
+        row['independent_field_to_text_cosine'] = float(F.cosine_similarity(independent_model_text[i:i+1],data['text'][i:i+1]))
+        report[spec['name']] = row
+    return report
