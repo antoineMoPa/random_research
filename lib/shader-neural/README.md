@@ -1,6 +1,6 @@
 # Shader neural
 
-A TypeScript graph builder for WebGL 2 inference and batch training. The browser ES modules are in `dist/`. Run `npm install` and `npm run build` in this directory to regenerate them from `src/`.
+A TypeScript graph builder for WebGL 2 inference and batch training. The browser ES modules are in `dist/`. Use npm 9 or newer and run `npm ci --ignore-scripts` and `npm run build` in this directory to regenerate them from `src/`.
 
 ```ts
 import { adam, dense, flatten, glNeural, mse, rayBins, transformer } from "shader-neural";

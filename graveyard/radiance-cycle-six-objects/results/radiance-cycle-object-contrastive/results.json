@@ -1,0 +1,805 @@
+{
+  "settings": {
+    "config": {
+      "text_dim": 384,
+      "image_side": 64,
+      "field_side": 32,
+      "tokens": 64,
+      "width": 64,
+      "heads": 4,
+      "blocks": 2
+    },
+    "steps": 8000,
+    "lr": 2e-05,
+    "seed": 731566,
+    "cycle_weight": 0.1,
+    "foreground_balanced": true,
+    "contrastive_weight": 0.01,
+    "contrastive_negatives": 3,
+    "contrastive_temperature": 0.01,
+    "matching_stages": [
+      "text_to_image",
+      "image_to_multiview",
+      "multiview_to_field",
+      "field_to_image"
+    ],
+    "sampling": "in_batch_distinct_asset_ids",
+    "feature_encoder": "fixed_spatial_pooling_rgb_energy_and_field_emission",
+    "started_at": "2026-12-02T19:16:15.873835+00:00",
+    "minutes": 7.95318537291605,
+    "completed_at": "2026-12-02T19:24:14.288389+00:00"
+  },
+  "baseline_metrics": {
+    "Car": {
+      "teacher_iso_psnr": 15.337736129760742,
+      "teacher_novel_camera_psnr": 17.916759490966797,
+      "teacher_foreground_psnr": 13.45490837097168,
+      "direct_iso_psnr": 14.89753246307373,
+      "direct_novel_camera_psnr": 16.30876350402832,
+      "direct_foreground_psnr": 14.590166091918945,
+      "cycle_iso_psnr": 12.139801025390625,
+      "cycle_novel_camera_psnr": 14.243221282958984,
+      "cycle_foreground_psnr": 11.929941177368164,
+      "first_image_psnr": 13.322225570678711,
+      "last_image_psnr": 15.92428970336914,
+      "six_view_psnr": 15.969952583312988,
+      "embedding_mse": 0.026902640238404274,
+      "embedding_cosine": 0.7741504907608032,
+      "independent_image_to_text_cosine": 0.3846163749694824,
+      "independent_field_to_text_cosine": 0.1679670363664627,
+      "retrieved_description": "Car",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 9.303890228271484,
+      "last_image_fg_psnr": 12.84986400604248,
+      "six_view_fg_psnr": 12.094725608825684
+    },
+    "Bench": {
+      "teacher_iso_psnr": 21.390830993652344,
+      "teacher_novel_camera_psnr": 22.141687393188477,
+      "teacher_foreground_psnr": 15.437569618225098,
+      "direct_iso_psnr": 18.471593856811523,
+      "direct_novel_camera_psnr": 19.725801467895508,
+      "direct_foreground_psnr": 18.9578800201416,
+      "cycle_iso_psnr": 16.489559173583984,
+      "cycle_novel_camera_psnr": 17.300373077392578,
+      "cycle_foreground_psnr": 14.827069282531738,
+      "first_image_psnr": 17.185497283935547,
+      "last_image_psnr": 18.30325698852539,
+      "six_view_psnr": 17.846900939941406,
+      "embedding_mse": 0.02276838757097721,
+      "embedding_cosine": 0.7056786417961121,
+      "independent_image_to_text_cosine": 0.47324997186660767,
+      "independent_field_to_text_cosine": 0.25434842705726624,
+      "retrieved_description": "Bench",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 13.733402252197266,
+      "last_image_fg_psnr": 13.756143569946289,
+      "six_view_fg_psnr": 13.656269073486328
+    },
+    "Streetlamp": {
+      "teacher_iso_psnr": 35.10603332519531,
+      "teacher_novel_camera_psnr": 33.471771240234375,
+      "teacher_foreground_psnr": 18.41192626953125,
+      "direct_iso_psnr": 24.212491989135742,
+      "direct_novel_camera_psnr": 23.72989845275879,
+      "direct_foreground_psnr": 20.90118408203125,
+      "cycle_iso_psnr": 18.54041290283203,
+      "cycle_novel_camera_psnr": 18.09370231628418,
+      "cycle_foreground_psnr": 16.324176788330078,
+      "first_image_psnr": 17.735794067382812,
+      "last_image_psnr": 22.938526153564453,
+      "six_view_psnr": 19.009645462036133,
+      "embedding_mse": 0.03369284048676491,
+      "embedding_cosine": 0.6322898268699646,
+      "independent_image_to_text_cosine": 0.5618582963943481,
+      "independent_field_to_text_cosine": 0.2844201922416687,
+      "retrieved_description": "Streetlamp",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 21.56756591796875,
+      "last_image_fg_psnr": 23.9140682220459,
+      "six_view_fg_psnr": 18.56336212158203
+    },
+    "Bench vise": {
+      "teacher_iso_psnr": 21.837215423583984,
+      "teacher_novel_camera_psnr": 27.183677673339844,
+      "teacher_foreground_psnr": 21.253204345703125,
+      "direct_iso_psnr": 21.657581329345703,
+      "direct_novel_camera_psnr": 23.423259735107422,
+      "direct_foreground_psnr": 22.92401885986328,
+      "cycle_iso_psnr": 15.193283081054688,
+      "cycle_novel_camera_psnr": 15.565958023071289,
+      "cycle_foreground_psnr": 15.756426811218262,
+      "first_image_psnr": 18.81279182434082,
+      "last_image_psnr": 20.970613479614258,
+      "six_view_psnr": 18.76957130432129,
+      "embedding_mse": 0.02914896048605442,
+      "embedding_cosine": 0.696770429611206,
+      "independent_image_to_text_cosine": 0.5196493268013,
+      "independent_field_to_text_cosine": 0.30577173829078674,
+      "retrieved_description": "Bench vise",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 17.086820602416992,
+      "last_image_fg_psnr": 17.480731964111328,
+      "six_view_fg_psnr": 16.90536117553711
+    },
+    "Apple": {
+      "teacher_iso_psnr": 23.305076599121094,
+      "teacher_novel_camera_psnr": 22.926530838012695,
+      "teacher_foreground_psnr": 19.98052406311035,
+      "direct_iso_psnr": 21.966720581054688,
+      "direct_novel_camera_psnr": 22.662660598754883,
+      "direct_foreground_psnr": 25.74050521850586,
+      "cycle_iso_psnr": 14.912626266479492,
+      "cycle_novel_camera_psnr": 14.693455696105957,
+      "cycle_foreground_psnr": 14.337010383605957,
+      "first_image_psnr": 18.871883392333984,
+      "last_image_psnr": 21.29969024658203,
+      "six_view_psnr": 16.993953704833984,
+      "embedding_mse": 0.039128247648477554,
+      "embedding_cosine": 0.8248928189277649,
+      "independent_image_to_text_cosine": 0.5353427529335022,
+      "independent_field_to_text_cosine": 0.22764337062835693,
+      "retrieved_description": "Apple",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 16.4635009765625,
+      "last_image_fg_psnr": 19.250486373901367,
+      "six_view_fg_psnr": 14.854187965393066
+    },
+    "Espresso machine": {
+      "teacher_iso_psnr": 14.419716835021973,
+      "teacher_novel_camera_psnr": 17.440528869628906,
+      "teacher_foreground_psnr": 14.616300582885742,
+      "direct_iso_psnr": 13.992729187011719,
+      "direct_novel_camera_psnr": 17.00605010986328,
+      "direct_foreground_psnr": 16.08356285095215,
+      "cycle_iso_psnr": 13.01329517364502,
+      "cycle_novel_camera_psnr": 15.391990661621094,
+      "cycle_foreground_psnr": 14.083002090454102,
+      "first_image_psnr": 11.974363327026367,
+      "last_image_psnr": 16.576313018798828,
+      "six_view_psnr": 14.798097610473633,
+      "embedding_mse": 0.02210850827395916,
+      "embedding_cosine": 0.8922200798988342,
+      "independent_image_to_text_cosine": 0.39129436016082764,
+      "independent_field_to_text_cosine": 0.2241097390651703,
+      "retrieved_description": "Espresso machine",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 8.900735855102539,
+      "last_image_fg_psnr": 14.429856300354004,
+      "six_view_fg_psnr": 10.846940040588379
+    }
+  },
+  "metrics": {
+    "Car": {
+      "teacher_iso_psnr": 15.337736129760742,
+      "teacher_novel_camera_psnr": 17.916759490966797,
+      "teacher_foreground_psnr": 13.45490837097168,
+      "direct_iso_psnr": 14.89753246307373,
+      "direct_novel_camera_psnr": 16.30876350402832,
+      "direct_foreground_psnr": 14.590166091918945,
+      "cycle_iso_psnr": 12.058911323547363,
+      "cycle_novel_camera_psnr": 14.0784273147583,
+      "cycle_foreground_psnr": 11.91668701171875,
+      "first_image_psnr": 13.445782661437988,
+      "last_image_psnr": 16.246326446533203,
+      "six_view_psnr": 16.074304580688477,
+      "embedding_mse": 0.023931751027703285,
+      "embedding_cosine": 0.8022267818450928,
+      "independent_image_to_text_cosine": 0.40483903884887695,
+      "independent_field_to_text_cosine": 0.1400909721851349,
+      "retrieved_description": "Car",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 9.579219818115234,
+      "last_image_fg_psnr": 13.295539855957031,
+      "six_view_fg_psnr": 12.133808135986328
+    },
+    "Bench": {
+      "teacher_iso_psnr": 21.390830993652344,
+      "teacher_novel_camera_psnr": 22.141687393188477,
+      "teacher_foreground_psnr": 15.437569618225098,
+      "direct_iso_psnr": 18.471593856811523,
+      "direct_novel_camera_psnr": 19.725801467895508,
+      "direct_foreground_psnr": 18.9578800201416,
+      "cycle_iso_psnr": 16.772476196289062,
+      "cycle_novel_camera_psnr": 16.683753967285156,
+      "cycle_foreground_psnr": 13.378900527954102,
+      "first_image_psnr": 16.78648567199707,
+      "last_image_psnr": 18.80759048461914,
+      "six_view_psnr": 17.84668731689453,
+      "embedding_mse": 0.023602770641446114,
+      "embedding_cosine": 0.6943029165267944,
+      "independent_image_to_text_cosine": 0.48644790053367615,
+      "independent_field_to_text_cosine": 0.2639729678630829,
+      "retrieved_description": "Bench",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 13.867372512817383,
+      "last_image_fg_psnr": 13.52775764465332,
+      "six_view_fg_psnr": 14.096317291259766
+    },
+    "Streetlamp": {
+      "teacher_iso_psnr": 35.10603332519531,
+      "teacher_novel_camera_psnr": 33.471771240234375,
+      "teacher_foreground_psnr": 18.41192626953125,
+      "direct_iso_psnr": 24.212491989135742,
+      "direct_novel_camera_psnr": 23.72989845275879,
+      "direct_foreground_psnr": 20.90118408203125,
+      "cycle_iso_psnr": 17.89321517944336,
+      "cycle_novel_camera_psnr": 17.82048225402832,
+      "cycle_foreground_psnr": 14.84139347076416,
+      "first_image_psnr": 17.134374618530273,
+      "last_image_psnr": 22.108848571777344,
+      "six_view_psnr": 18.615148544311523,
+      "embedding_mse": 0.03139316663146019,
+      "embedding_cosine": 0.6626843214035034,
+      "independent_image_to_text_cosine": 0.5866687297821045,
+      "independent_field_to_text_cosine": 0.24338304996490479,
+      "retrieved_description": "Streetlamp",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 20.999536514282227,
+      "last_image_fg_psnr": 24.122610092163086,
+      "six_view_fg_psnr": 18.612119674682617
+    },
+    "Bench vise": {
+      "teacher_iso_psnr": 21.837215423583984,
+      "teacher_novel_camera_psnr": 27.183677673339844,
+      "teacher_foreground_psnr": 21.253204345703125,
+      "direct_iso_psnr": 21.657581329345703,
+      "direct_novel_camera_psnr": 23.423259735107422,
+      "direct_foreground_psnr": 22.92401885986328,
+      "cycle_iso_psnr": 15.446456909179688,
+      "cycle_novel_camera_psnr": 15.547199249267578,
+      "cycle_foreground_psnr": 15.542160034179688,
+      "first_image_psnr": 18.248682022094727,
+      "last_image_psnr": 21.33226203918457,
+      "six_view_psnr": 18.850425720214844,
+      "embedding_mse": 0.0271474439650774,
+      "embedding_cosine": 0.7229201197624207,
+      "independent_image_to_text_cosine": 0.5348474979400635,
+      "independent_field_to_text_cosine": 0.25856542587280273,
+      "retrieved_description": "Bench vise",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 17.121753692626953,
+      "last_image_fg_psnr": 17.473739624023438,
+      "six_view_fg_psnr": 16.913047790527344
+    },
+    "Apple": {
+      "teacher_iso_psnr": 23.305076599121094,
+      "teacher_novel_camera_psnr": 22.926530838012695,
+      "teacher_foreground_psnr": 19.98052406311035,
+      "direct_iso_psnr": 21.966720581054688,
+      "direct_novel_camera_psnr": 22.662660598754883,
+      "direct_foreground_psnr": 25.74050521850586,
+      "cycle_iso_psnr": 14.88254165649414,
+      "cycle_novel_camera_psnr": 14.27513313293457,
+      "cycle_foreground_psnr": 13.792299270629883,
+      "first_image_psnr": 18.450712203979492,
+      "last_image_psnr": 21.33373260498047,
+      "six_view_psnr": 17.194910049438477,
+      "embedding_mse": 0.027643663808703423,
+      "embedding_cosine": 0.8772268891334534,
+      "independent_image_to_text_cosine": 0.526370644569397,
+      "independent_field_to_text_cosine": 0.21653690934181213,
+      "retrieved_description": "Apple",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 16.22097396850586,
+      "last_image_fg_psnr": 19.843481063842773,
+      "six_view_fg_psnr": 14.91625690460205
+    },
+    "Espresso machine": {
+      "teacher_iso_psnr": 14.419716835021973,
+      "teacher_novel_camera_psnr": 17.440528869628906,
+      "teacher_foreground_psnr": 14.616300582885742,
+      "direct_iso_psnr": 13.992729187011719,
+      "direct_novel_camera_psnr": 17.00605010986328,
+      "direct_foreground_psnr": 16.08356285095215,
+      "cycle_iso_psnr": 12.51868724822998,
+      "cycle_novel_camera_psnr": 14.916601181030273,
+      "cycle_foreground_psnr": 13.461237907409668,
+      "first_image_psnr": 12.30699634552002,
+      "last_image_psnr": 16.545730590820312,
+      "six_view_psnr": 15.030267715454102,
+      "embedding_mse": 0.02545587532222271,
+      "embedding_cosine": 0.8746175169944763,
+      "independent_image_to_text_cosine": 0.3766844868659973,
+      "independent_field_to_text_cosine": 0.2897891104221344,
+      "retrieved_description": "Espresso machine",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 9.282190322875977,
+      "last_image_fg_psnr": 14.048857688903809,
+      "six_view_fg_psnr": 11.101469993591309
+    }
+  },
+  "baseline_feature_matches": {
+    "text_to_image": {
+      "correct": 1,
+      "nearest": [
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise"
+      ],
+      "distances": [
+        [
+          0.02624397911131382,
+          0.007000681944191456,
+          0.01001920085400343,
+          0.0057601323351264,
+          0.0070290230214595795,
+          0.040049999952316284
+        ],
+        [
+          0.025572622194886208,
+          0.00812168512493372,
+          0.011813120916485786,
+          0.006918194238096476,
+          0.00795704685151577,
+          0.037345826625823975
+        ],
+        [
+          0.025716109201312065,
+          0.007854846306145191,
+          0.011332811787724495,
+          0.006652554031461477,
+          0.007697528228163719,
+          0.03796958550810814
+        ],
+        [
+          0.02617529034614563,
+          0.007230596616864204,
+          0.010362041182816029,
+          0.006015571765601635,
+          0.007210463751107454,
+          0.039281707257032394
+        ],
+        [
+          0.026760917156934738,
+          0.006555233616381884,
+          0.00914735533297062,
+          0.00531342439353466,
+          0.006646366324275732,
+          0.04150021821260452
+        ],
+        [
+          0.02630719169974327,
+          0.006969374138861895,
+          0.010141800157725811,
+          0.005766214337199926,
+          0.00708354264497757,
+          0.03987152874469757
+        ]
+      ]
+    },
+    "image_to_multiview": {
+      "correct": 1,
+      "nearest": [
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise"
+      ],
+      "distances": [
+        [
+          0.011194858700037003,
+          0.007779108826071024,
+          0.009119330905377865,
+          0.006582765374332666,
+          0.009460162371397018,
+          0.01732940413057804
+        ],
+        [
+          0.011299699544906616,
+          0.006432773545384407,
+          0.006930646952241659,
+          0.004928520414978266,
+          0.009207900613546371,
+          0.01885913871228695
+        ],
+        [
+          0.011655859649181366,
+          0.006077630911022425,
+          0.006097655743360519,
+          0.004399523604661226,
+          0.009359084069728851,
+          0.01990802027285099
+        ],
+        [
+          0.011124048382043839,
+          0.007052054163068533,
+          0.007985331118106842,
+          0.005699176341295242,
+          0.009214100427925587,
+          0.017941737547516823
+        ],
+        [
+          0.011300284415483475,
+          0.00784304365515709,
+          0.009283281862735748,
+          0.006712771952152252,
+          0.009555158205330372,
+          0.017352106049656868
+        ],
+        [
+          0.011420720256865025,
+          0.006509742233902216,
+          0.007291929330676794,
+          0.005164396017789841,
+          0.009311823174357414,
+          0.018646007403731346
+        ]
+      ]
+    },
+    "multiview_to_field": {
+      "correct": 4,
+      "nearest": [
+        "Car",
+        "Bench",
+        "Bench",
+        "Bench vise",
+        "Espresso machine",
+        "Espresso machine"
+      ],
+      "distances": [
+        [
+          0.01737695001065731,
+          0.0328502282500267,
+          0.04068036004900932,
+          0.022082751616835594,
+          0.0315144881606102,
+          0.022363625466823578
+        ],
+        [
+          0.012039422057569027,
+          0.001820978126488626,
+          0.005936999339610338,
+          0.004485395736992359,
+          0.01024255994707346,
+          0.011804579757153988
+        ],
+        [
+          0.011761456727981567,
+          0.0009339808020740747,
+          0.0023359591141343117,
+          0.005941764917224646,
+          0.008714830502867699,
+          0.014065025374293327
+        ],
+        [
+          0.013334984891116619,
+          0.015104994177818298,
+          0.022482411935925484,
+          0.007089161314070225,
+          0.021919013932347298,
+          0.014869404956698418
+        ],
+        [
+          0.04717082902789116,
+          0.06798645108938217,
+          0.0785221979022026,
+          0.05565629526972771,
+          0.05191534385085106,
+          0.040940042585134506
+        ],
+        [
+          0.026061691343784332,
+          0.0328383594751358,
+          0.041291531175374985,
+          0.02698519080877304,
+          0.027920208871364594,
+          0.014192438684403896
+        ]
+      ]
+    },
+    "field_to_image": {
+      "correct": 4,
+      "nearest": [
+        "Car",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Apple",
+        "Espresso machine"
+      ],
+      "distances": [
+        [
+          0.007931302301585674,
+          0.02719249203801155,
+          0.035371504724025726,
+          0.02240319922566414,
+          0.021183030679821968,
+          0.021303871646523476
+        ],
+        [
+          0.027301708236336708,
+          0.004689221270382404,
+          0.00806152168661356,
+          0.003569826716557145,
+          0.006788937374949455,
+          0.04710904881358147
+        ],
+        [
+          0.0373774953186512,
+          0.002423421014100313,
+          0.002786801429465413,
+          0.0017607344780117273,
+          0.006670372094959021,
+          0.06356044113636017
+        ],
+        [
+          0.031881872564554214,
+          0.0032155674416571856,
+          0.004417113959789276,
+          0.0020098532550036907,
+          0.005168590694665909,
+          0.05636874586343765
+        ],
+        [
+          0.029120387509465218,
+          0.006682174745947123,
+          0.00828821212053299,
+          0.005839176941663027,
+          0.002213639672845602,
+          0.051126185804605484
+        ],
+        [
+          0.024157173931598663,
+          0.06191270425915718,
+          0.07152384519577026,
+          0.057431407272815704,
+          0.0504542738199234,
+          0.0031212593894451857
+        ]
+      ]
+    }
+  },
+  "feature_matches": {
+    "text_to_image": {
+      "correct": 1,
+      "nearest": [
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise"
+      ],
+      "distances": [
+        [
+          0.02488872781395912,
+          0.008640774525702,
+          0.01234098058193922,
+          0.007335599046200514,
+          0.008202874101698399,
+          0.03673328459262848
+        ],
+        [
+          0.024586735293269157,
+          0.009613201022148132,
+          0.013809066265821457,
+          0.008337845094501972,
+          0.009049160405993462,
+          0.035003792494535446
+        ],
+        [
+          0.024690872058272362,
+          0.009367176331579685,
+          0.013421001844108105,
+          0.00809336919337511,
+          0.008833092637360096,
+          0.035447683185338974
+        ],
+        [
+          0.024854134768247604,
+          0.008827175945043564,
+          0.012606404721736908,
+          0.0075323753990232944,
+          0.00834998581558466,
+          0.03625885397195816
+        ],
+        [
+          0.02510354109108448,
+          0.008260081522166729,
+          0.011669456958770752,
+          0.006940597668290138,
+          0.007840815931558609,
+          0.03756119683384895
+        ],
+        [
+          0.02481514774262905,
+          0.008886116556823254,
+          0.012809894979000092,
+          0.007593141868710518,
+          0.008442442864179611,
+          0.03611370548605919
+        ]
+      ]
+    },
+    "image_to_multiview": {
+      "correct": 1,
+      "nearest": [
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise"
+      ],
+      "distances": [
+        [
+          0.010919064283370972,
+          0.006970346439629793,
+          0.008388754911720753,
+          0.005842892453074455,
+          0.009106503799557686,
+          0.016917740926146507
+        ],
+        [
+          0.010955306701362133,
+          0.006176066119223833,
+          0.007150830235332251,
+          0.004895568825304508,
+          0.008933044038712978,
+          0.017733259126544
+        ],
+        [
+          0.011028415523469448,
+          0.005965971853584051,
+          0.006739158183336258,
+          0.004610206466168165,
+          0.008920492604374886,
+          0.01809665746986866
+        ],
+        [
+          0.010912706144154072,
+          0.00658385781571269,
+          0.007781863212585449,
+          0.0053758821450173855,
+          0.008991609327495098,
+          0.017294129356741905
+        ],
+        [
+          0.010955535806715488,
+          0.007070471998304129,
+          0.008527513593435287,
+          0.00596184516325593,
+          0.009151703678071499,
+          0.016898611560463905
+        ],
+        [
+          0.010991044342517853,
+          0.0062719956040382385,
+          0.007368534803390503,
+          0.005046909209340811,
+          0.008978777565062046,
+          0.01761065609753132
+        ]
+      ]
+    },
+    "multiview_to_field": {
+      "correct": 4,
+      "nearest": [
+        "Car",
+        "Bench",
+        "Bench",
+        "Bench vise",
+        "Espresso machine",
+        "Espresso machine"
+      ],
+      "distances": [
+        [
+          0.01878480054438114,
+          0.03635788336396217,
+          0.04370493069291115,
+          0.025416096672415733,
+          0.032775409519672394,
+          0.023810910061001778
+        ],
+        [
+          0.011971523053944111,
+          0.0021755739580839872,
+          0.006920060142874718,
+          0.003531313966959715,
+          0.011873684823513031,
+          0.01395048201084137
+        ],
+        [
+          0.011884325183928013,
+          0.0008045333670452237,
+          0.003692440688610077,
+          0.00468295905739069,
+          0.009716636501252651,
+          0.014626975171267986
+        ],
+        [
+          0.013109738938510418,
+          0.015976490452885628,
+          0.02357531152665615,
+          0.007216055877506733,
+          0.02341429889202118,
+          0.018714644014835358
+        ],
+        [
+          0.046469323337078094,
+          0.06829885393381119,
+          0.07709506154060364,
+          0.05679035186767578,
+          0.04965672641992569,
+          0.04008070379495621
+        ],
+        [
+          0.029914557933807373,
+          0.04329269751906395,
+          0.05078454315662384,
+          0.036284323781728745,
+          0.03317630663514137,
+          0.02059493027627468
+        ]
+      ]
+    },
+    "field_to_image": {
+      "correct": 4,
+      "nearest": [
+        "Car",
+        "Bench vise",
+        "Bench vise",
+        "Bench vise",
+        "Apple",
+        "Espresso machine"
+      ],
+      "distances": [
+        [
+          0.006584933493286371,
+          0.03016011230647564,
+          0.03661093860864639,
+          0.024310771375894547,
+          0.022365154698491096,
+          0.0231602992862463
+        ],
+        [
+          0.030368080362677574,
+          0.003802512539550662,
+          0.006541507784277201,
+          0.0027344869449734688,
+          0.007238263729959726,
+          0.05107266083359718
+        ],
+        [
+          0.035694848746061325,
+          0.0025718258693814278,
+          0.0034970962442457676,
+          0.0017408403800800443,
+          0.006722777150571346,
+          0.0597180500626564
+        ],
+        [
+          0.03372238948941231,
+          0.0031352918595075607,
+          0.003558240830898285,
+          0.0017757797613739967,
+          0.005461434833705425,
+          0.059442680329084396
+        ],
+        [
+          0.031844157725572586,
+          0.007634742185473442,
+          0.008879140950739384,
+          0.0069976551458239555,
+          0.001695776591077447,
+          0.05499609559774399
+        ],
+        [
+          0.019794175401329994,
+          0.05777586251497269,
+          0.06678244471549988,
+          0.05293009802699089,
+          0.04576420411467552,
+          0.0038817550521343946
+        ]
+      ]
+    }
+  },
+  "observation": "At this tested setting, the sampled matching objective does not resolve blurry object averages. Mean final-image PSNR changes only +0.06 dB and foreground image PSNR +0.11 dB versus C, while physical novel-camera PSNR falls 0.33 dB and physical foreground PSNR falls 0.72 dB. Every object's physical full-image score is lower. Fixed-feature nearest-target counts remain unchanged: 1/6 at the first image, 1/6 at six views, 4/6 at the field, and 4/6 at the last image. Embedding retrieval remains 6/6. A declining contrastive loss can improve scores or margins without changing those nearest-target decisions; it has not delivered sharper reconstruction here. The previews still show ghosting and strong banding. This tests one small matching weight, temperature, feature map, and negative count, not every contrastive formulation."
+}
