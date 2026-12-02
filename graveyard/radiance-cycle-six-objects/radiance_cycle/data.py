@@ -1,0 +1,87 @@
+"""Deterministic local mesh teachers and the existing frozen text embedding."""
+from pathlib import Path
+import json
+import hashlib
+import numpy as np
+import torch
+import trimesh
+from .core import BACKGROUND, FACES, ISO
+from .mesh import load_object, render_mesh
+
+UPRIGHT = (-0.07358083873987198,0.08095066249370575,-0.20533037185668945,0.9725596308708192)
+
+def object_specs(root, include_assets=True):
+    specs = [
+        dict(name='Car',path=root/'pages/3d_games_and_rendering_research/models/flying-cars/hover-van.glb',
+             description='An orange and cream hovering delivery van with blue windows.',upright=UPRIGHT),
+        dict(name='Bench',path=root/'pages/3d_games_and_rendering_research/neural-lod/jobines/bench.glb',
+             description='A wooden park bench with a slatted seat, backrest, and dark metal legs.',upright=None),
+        dict(name='Streetlamp',path=root/'pages/3d_games_and_rendering_research/neural-lod/jobines/lamp.glb',
+             description='A tall green metal streetlamp with a curved arm and a glowing lamp.',upright=None),
+    ]
+    if include_assets:
+        additions = json.loads(Path(__file__).with_name('assets.json').read_text())['assets']
+        for asset in additions:
+            path = root/asset['path']
+            if not path.exists():
+                raise FileNotFoundError(f"Missing selected asset {asset['id']}: {path}. Run python -m radiance_cycle.fetch_assets with PYTHONPATH=graveyard/radiance-cycle-six-objects.")
+            if hashlib.sha256(path.read_bytes()).hexdigest()!=asset['source_sha256']:
+                raise ValueError(f"Selected asset hash differs: {asset['id']}")
+            specs.append(dict(asset,path=path,upright=None))
+    return specs
+
+
+def surface_field(obj, side, samples=300_000, seed=731565):
+    """Rasterize a one-cell-thick surface shell. Not a watertight solid inference.
+
+    Mean material opacity per occupied node is opacity over reference spacing h.
+    This preserves windows as partial opacity. Thin geometry and overlaps are
+    approximations to measure against mesh renders before training the network.
+    """
+    mesh = obj['mesh']
+    points,face = trimesh.sample.sample_surface(mesh,samples,seed=seed)
+    bary = trimesh.triangles.points_to_barycentric(mesh.triangles[face],points)
+    rgba = (obj['rgba'][mesh.faces[face]]*bary[...,None]).sum(1)
+    normals = (mesh.vertex_normals[mesh.faces[face]]*bary[...,None]).sum(1)
+    lengths = np.sqrt((normals*normals).sum(1,keepdims=True))
+    unit = normals/np.maximum(lengths,1e-8)
+    light = np.array([-0.4,0.8,0.6])/np.sqrt(1.16)
+    rgba[:,:3] *= (0.42+0.58*np.maximum(0,unit@light))[:,None]
+    cells = np.rint((points+1)*(side-1)/2).astype(int).clip(0,side-1)
+    index = np.ravel_multi_index(cells.T,(side,side,side))
+    counts = np.bincount(index,minlength=side**3)
+    channels = [np.bincount(index,weights=rgba[:,i],minlength=side**3)/np.maximum(counts,1) for i in range(4)]
+    return torch.from_numpy(np.stack(channels,-1).reshape(side,side,side,4).astype('float32'))
+
+
+def embed(specs, root, offline=True):
+    from transformers import AutoTokenizer, AutoModel
+    kwargs = dict(cache_dir=root/'.venv/model-cache',local_files_only=offline)
+    tokenizer = AutoTokenizer.from_pretrained('sentence-transformers/all-MiniLM-L6-v2',**kwargs)
+    encoder = AutoModel.from_pretrained('sentence-transformers/all-MiniLM-L6-v2',use_safetensors=True,**kwargs).eval()
+    tokens = tokenizer([s['description'] for s in specs],padding=True,truncation=True,max_length=128,return_tensors='pt')
+    with torch.no_grad():
+        hidden = encoder(**tokens).last_hidden_state
+        mask = tokens['attention_mask'][...,None]
+        vectors = (hidden*mask).sum(1)/mask.sum(1).clamp_min(1)
+    return vectors.clone()
+
+
+def build_dataset(root, config, samples=300_000, offline=True, include_assets=True):
+    specs = object_specs(Path(root),include_assets=include_assets)
+    fields,images,multiview,heldout = [],[],[],[]
+    def rgb(image):
+        return torch.from_numpy((image[...,:3]*image[...,3:]+np.array(BACKGROUND)*(1-image[...,3:])).astype('float32'))
+    for i,spec in enumerate(specs):
+        obj = load_object(spec)
+        fields.append(surface_field(obj,config.field_side,samples,731565+i))
+        images.append(rgb(render_mesh(obj,*ISO,config.image_side)))
+        views = [rgb(render_mesh(obj,yaw,pitch,config.image_side)) for _,yaw,pitch in FACES]
+        multiview.append(torch.cat((torch.cat(views[:3],1),torch.cat(views[3:],1)),0))
+        heldout.append(torch.stack([rgb(render_mesh(obj,yaw,pitch,config.image_side))
+                                   for yaw,pitch in ((31,17),(211,-23),(77,52))]))
+    vectors = embed(specs,Path(root),offline)
+    if vectors.shape[1]!=config.text_dim:
+        raise ValueError('Embedding size and config.text_dim differ')
+    return dict(text=vectors,image=torch.stack(images),multiview=torch.stack(multiview),
+                field=torch.stack(fields),heldout=torch.stack(heldout),specs=[{k:v for k,v in s.items() if k!='path'} for s in specs])

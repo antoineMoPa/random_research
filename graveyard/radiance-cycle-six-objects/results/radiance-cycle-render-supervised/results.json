@@ -1,0 +1,461 @@
+{
+  "settings": {
+    "config": {
+      "text_dim": 384,
+      "image_side": 64,
+      "field_side": 32,
+      "tokens": 8,
+      "width": 32,
+      "heads": 4,
+      "blocks": 2
+    },
+    "steps": 2000,
+    "pretrain_steps": 600,
+    "lr": 0.002,
+    "joint_lr": 0.0002,
+    "reset_joint_optimizer": true,
+    "joint_teacher_weight": 0.5,
+    "cycle_weight": 1.0,
+    "foreground_balanced": false,
+    "contrastive_weight": 0.0,
+    "seed": 731566,
+    "physical_weight": 1.0,
+    "physical_steps": 64,
+    "physical_foreground_balanced": true,
+    "physical_side": 64,
+    "camera_schedule": "(global_step - 1) % 6",
+    "training_mode": "pretrain_then_joint",
+    "started_at": "2026-12-02T20:32:05.509877+00:00",
+    "minutes": 8.377991309032465,
+    "completed_at": "2026-12-02T20:40:28.200142+00:00"
+  },
+  "metrics": {
+    "Car": {
+      "teacher_iso_psnr": 15.337736129760742,
+      "teacher_novel_camera_psnr": 17.916759490966797,
+      "teacher_foreground_psnr": 13.45490837097168,
+      "direct_iso_psnr": 14.89753246307373,
+      "direct_novel_camera_psnr": 16.30876350402832,
+      "direct_foreground_psnr": 14.590166091918945,
+      "cycle_iso_psnr": 14.76633071899414,
+      "cycle_novel_camera_psnr": 16.997480392456055,
+      "cycle_foreground_psnr": 13.59242057800293,
+      "first_image_psnr": 24.8648681640625,
+      "last_image_psnr": 21.07921600341797,
+      "six_view_psnr": 27.473278045654297,
+      "embedding_mse": 0.0014115652302280068,
+      "embedding_cosine": 0.9894533157348633,
+      "independent_image_to_text_cosine": 0.9881330728530884,
+      "independent_field_to_text_cosine": 0.8876757621765137,
+      "retrieved_description": "Car",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 22.35536766052246,
+      "last_image_fg_psnr": 17.673246383666992,
+      "six_view_fg_psnr": 23.9432373046875
+    },
+    "Bench": {
+      "teacher_iso_psnr": 21.390830993652344,
+      "teacher_novel_camera_psnr": 22.141687393188477,
+      "teacher_foreground_psnr": 15.437569618225098,
+      "direct_iso_psnr": 18.471593856811523,
+      "direct_novel_camera_psnr": 19.725801467895508,
+      "direct_foreground_psnr": 18.9578800201416,
+      "cycle_iso_psnr": 19.940895080566406,
+      "cycle_novel_camera_psnr": 21.294696807861328,
+      "cycle_foreground_psnr": 15.696660041809082,
+      "first_image_psnr": 26.146364212036133,
+      "last_image_psnr": 23.124027252197266,
+      "six_view_psnr": 27.456375122070312,
+      "embedding_mse": 0.002770417369902134,
+      "embedding_cosine": 0.9690240621566772,
+      "independent_image_to_text_cosine": 0.9705973863601685,
+      "independent_field_to_text_cosine": 0.8806458711624146,
+      "retrieved_description": "Bench",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 19.328960418701172,
+      "last_image_fg_psnr": 16.29425811767578,
+      "six_view_fg_psnr": 21.087535858154297
+    },
+    "Streetlamp": {
+      "teacher_iso_psnr": 35.10603332519531,
+      "teacher_novel_camera_psnr": 33.471771240234375,
+      "teacher_foreground_psnr": 18.41192626953125,
+      "direct_iso_psnr": 24.212491989135742,
+      "direct_novel_camera_psnr": 23.72989845275879,
+      "direct_foreground_psnr": 20.90118408203125,
+      "cycle_iso_psnr": 21.631784439086914,
+      "cycle_novel_camera_psnr": 20.991146087646484,
+      "cycle_foreground_psnr": 19.890573501586914,
+      "first_image_psnr": 31.379680633544922,
+      "last_image_psnr": 29.017107009887695,
+      "six_view_psnr": 27.930744171142578,
+      "embedding_mse": 0.004060628358274698,
+      "embedding_cosine": 0.9630391001701355,
+      "independent_image_to_text_cosine": 0.9601568579673767,
+      "independent_field_to_text_cosine": 0.9156399369239807,
+      "retrieved_description": "Streetlamp",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 16.535724639892578,
+      "last_image_fg_psnr": 14.792333602905273,
+      "six_view_fg_psnr": 11.900489807128906
+    },
+    "Bench vise": {
+      "teacher_iso_psnr": 21.837215423583984,
+      "teacher_novel_camera_psnr": 27.183677673339844,
+      "teacher_foreground_psnr": 21.253204345703125,
+      "direct_iso_psnr": 21.657581329345703,
+      "direct_novel_camera_psnr": 23.423259735107422,
+      "direct_foreground_psnr": 22.92401885986328,
+      "cycle_iso_psnr": 21.2741756439209,
+      "cycle_novel_camera_psnr": 22.646942138671875,
+      "cycle_foreground_psnr": 20.664798736572266,
+      "first_image_psnr": 25.124109268188477,
+      "last_image_psnr": 24.311527252197266,
+      "six_view_psnr": 26.785076141357422,
+      "embedding_mse": 0.002634569304063916,
+      "embedding_cosine": 0.9765233993530273,
+      "independent_image_to_text_cosine": 0.9752268195152283,
+      "independent_field_to_text_cosine": 0.8976372480392456,
+      "retrieved_description": "Bench vise",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 20.220949172973633,
+      "last_image_fg_psnr": 19.513689041137695,
+      "six_view_fg_psnr": 21.68926239013672
+    },
+    "Apple": {
+      "teacher_iso_psnr": 23.305076599121094,
+      "teacher_novel_camera_psnr": 22.926530838012695,
+      "teacher_foreground_psnr": 19.98052406311035,
+      "direct_iso_psnr": 21.966720581054688,
+      "direct_novel_camera_psnr": 22.662660598754883,
+      "direct_foreground_psnr": 25.74050521850586,
+      "cycle_iso_psnr": 21.11301040649414,
+      "cycle_novel_camera_psnr": 21.698497772216797,
+      "cycle_foreground_psnr": 20.144458770751953,
+      "first_image_psnr": 28.141876220703125,
+      "last_image_psnr": 25.957500457763672,
+      "six_view_psnr": 25.886737823486328,
+      "embedding_mse": 0.0012585909571498632,
+      "embedding_cosine": 0.9947010278701782,
+      "independent_image_to_text_cosine": 0.9935399293899536,
+      "independent_field_to_text_cosine": 0.9157657027244568,
+      "retrieved_description": "Apple",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 26.330232620239258,
+      "last_image_fg_psnr": 23.383790969848633,
+      "six_view_fg_psnr": 24.049774169921875
+    },
+    "Espresso machine": {
+      "teacher_iso_psnr": 14.419716835021973,
+      "teacher_novel_camera_psnr": 17.440528869628906,
+      "teacher_foreground_psnr": 14.616300582885742,
+      "direct_iso_psnr": 13.992729187011719,
+      "direct_novel_camera_psnr": 17.00605010986328,
+      "direct_foreground_psnr": 16.08356285095215,
+      "cycle_iso_psnr": 15.119019508361816,
+      "cycle_novel_camera_psnr": 17.327110290527344,
+      "cycle_foreground_psnr": 15.417622566223145,
+      "first_image_psnr": 26.77303123474121,
+      "last_image_psnr": 24.544231414794922,
+      "six_view_psnr": 26.057004928588867,
+      "embedding_mse": 0.0010235548252239823,
+      "embedding_cosine": 0.9952879548072815,
+      "independent_image_to_text_cosine": 0.9951550960540771,
+      "independent_field_to_text_cosine": 0.9922525882720947,
+      "retrieved_description": "Espresso machine",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 25.134654998779297,
+      "last_image_fg_psnr": 22.92583465576172,
+      "six_view_fg_psnr": 23.153383255004883
+    }
+  },
+  "baseline_metrics": {
+    "Car": {
+      "teacher_iso_psnr": 15.337736129760742,
+      "teacher_novel_camera_psnr": 17.916759490966797,
+      "teacher_foreground_psnr": 13.45490837097168,
+      "direct_iso_psnr": 14.89753246307373,
+      "direct_novel_camera_psnr": 16.30876350402832,
+      "direct_foreground_psnr": 14.590166091918945,
+      "cycle_iso_psnr": 13.748546600341797,
+      "cycle_novel_camera_psnr": 15.611673355102539,
+      "cycle_foreground_psnr": 12.906984329223633,
+      "first_image_psnr": 24.876625061035156,
+      "last_image_psnr": 21.140323638916016,
+      "six_view_psnr": 27.51459503173828,
+      "embedding_mse": 0.0015106118516996503,
+      "embedding_cosine": 0.9886861443519592,
+      "independent_image_to_text_cosine": 0.98722243309021,
+      "independent_field_to_text_cosine": 0.9027491211891174,
+      "retrieved_description": "Car",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 22.318931579589844,
+      "last_image_fg_psnr": 17.75051498413086,
+      "six_view_fg_psnr": 23.737564086914062
+    },
+    "Bench": {
+      "teacher_iso_psnr": 21.390830993652344,
+      "teacher_novel_camera_psnr": 22.141687393188477,
+      "teacher_foreground_psnr": 15.437569618225098,
+      "direct_iso_psnr": 18.471593856811523,
+      "direct_novel_camera_psnr": 19.725801467895508,
+      "direct_foreground_psnr": 18.9578800201416,
+      "cycle_iso_psnr": 18.50775909423828,
+      "cycle_novel_camera_psnr": 18.913942337036133,
+      "cycle_foreground_psnr": 16.220426559448242,
+      "first_image_psnr": 26.004718780517578,
+      "last_image_psnr": 22.541378021240234,
+      "six_view_psnr": 27.62895393371582,
+      "embedding_mse": 0.0033356144558638334,
+      "embedding_cosine": 0.9624495506286621,
+      "independent_image_to_text_cosine": 0.9690406918525696,
+      "independent_field_to_text_cosine": 0.9024316072463989,
+      "retrieved_description": "Bench",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 19.044965744018555,
+      "last_image_fg_psnr": 15.652321815490723,
+      "six_view_fg_psnr": 20.975872039794922
+    },
+    "Streetlamp": {
+      "teacher_iso_psnr": 35.10603332519531,
+      "teacher_novel_camera_psnr": 33.471771240234375,
+      "teacher_foreground_psnr": 18.41192626953125,
+      "direct_iso_psnr": 24.212491989135742,
+      "direct_novel_camera_psnr": 23.72989845275879,
+      "direct_foreground_psnr": 20.90118408203125,
+      "cycle_iso_psnr": 17.3717041015625,
+      "cycle_novel_camera_psnr": 16.555021286010742,
+      "cycle_foreground_psnr": 17.57169532775879,
+      "first_image_psnr": 31.732513427734375,
+      "last_image_psnr": 29.054256439208984,
+      "six_view_psnr": 28.84151840209961,
+      "embedding_mse": 0.004398754332214594,
+      "embedding_cosine": 0.9601733684539795,
+      "independent_image_to_text_cosine": 0.9568990468978882,
+      "independent_field_to_text_cosine": 0.9233036041259766,
+      "retrieved_description": "Streetlamp",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 16.78495216369629,
+      "last_image_fg_psnr": 15.309015274047852,
+      "six_view_fg_psnr": 12.163572311401367
+    },
+    "Bench vise": {
+      "teacher_iso_psnr": 21.837215423583984,
+      "teacher_novel_camera_psnr": 27.183677673339844,
+      "teacher_foreground_psnr": 21.253204345703125,
+      "direct_iso_psnr": 21.657581329345703,
+      "direct_novel_camera_psnr": 23.423259735107422,
+      "direct_foreground_psnr": 22.92401885986328,
+      "cycle_iso_psnr": 17.831613540649414,
+      "cycle_novel_camera_psnr": 17.761577606201172,
+      "cycle_foreground_psnr": 16.682056427001953,
+      "first_image_psnr": 25.1723690032959,
+      "last_image_psnr": 23.872390747070312,
+      "six_view_psnr": 27.013399124145508,
+      "embedding_mse": 0.002810792298987508,
+      "embedding_cosine": 0.9750767946243286,
+      "independent_image_to_text_cosine": 0.975606381893158,
+      "independent_field_to_text_cosine": 0.9153054356575012,
+      "retrieved_description": "Bench vise",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 20.122501373291016,
+      "last_image_fg_psnr": 19.19603729248047,
+      "six_view_fg_psnr": 22.022659301757812
+    },
+    "Apple": {
+      "teacher_iso_psnr": 23.305076599121094,
+      "teacher_novel_camera_psnr": 22.926530838012695,
+      "teacher_foreground_psnr": 19.98052406311035,
+      "direct_iso_psnr": 21.966720581054688,
+      "direct_novel_camera_psnr": 22.662660598754883,
+      "direct_foreground_psnr": 25.74050521850586,
+      "cycle_iso_psnr": 17.043678283691406,
+      "cycle_novel_camera_psnr": 17.2177734375,
+      "cycle_foreground_psnr": 16.350322723388672,
+      "first_image_psnr": 28.25852394104004,
+      "last_image_psnr": 25.97034454345703,
+      "six_view_psnr": 25.870695114135742,
+      "embedding_mse": 0.0013679632684215903,
+      "embedding_cosine": 0.9943272471427917,
+      "independent_image_to_text_cosine": 0.9930063486099243,
+      "independent_field_to_text_cosine": 0.8720390200614929,
+      "retrieved_description": "Apple",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 26.334964752197266,
+      "last_image_fg_psnr": 23.49185562133789,
+      "six_view_fg_psnr": 24.05992889404297
+    },
+    "Espresso machine": {
+      "teacher_iso_psnr": 14.419716835021973,
+      "teacher_novel_camera_psnr": 17.440528869628906,
+      "teacher_foreground_psnr": 14.616300582885742,
+      "direct_iso_psnr": 13.992729187011719,
+      "direct_novel_camera_psnr": 17.00605010986328,
+      "direct_foreground_psnr": 16.08356285095215,
+      "cycle_iso_psnr": 13.843063354492188,
+      "cycle_novel_camera_psnr": 16.22738265991211,
+      "cycle_foreground_psnr": 14.921928405761719,
+      "first_image_psnr": 26.793624877929688,
+      "last_image_psnr": 24.9476318359375,
+      "six_view_psnr": 26.252517700195312,
+      "embedding_mse": 0.0008525767480023205,
+      "embedding_cosine": 0.9960668087005615,
+      "independent_image_to_text_cosine": 0.9953385591506958,
+      "independent_field_to_text_cosine": 0.9922786951065063,
+      "retrieved_description": "Espresso machine",
+      "retrieval_correct": true,
+      "first_image_fg_psnr": 25.13449478149414,
+      "last_image_fg_psnr": 23.256132125854492,
+      "six_view_fg_psnr": 23.364727020263672
+    }
+  },
+  "independent_metrics": {
+    "Car": {
+      "first_image_psnr": 24.8648681640625,
+      "six_view_psnr": 26.433578491210938,
+      "field_loss": 0.0689801350235939,
+      "last_image_psnr": 26.39127540588379,
+      "embedding_cosine": 0.9881330728530884
+    },
+    "Bench": {
+      "first_image_psnr": 26.146364212036133,
+      "six_view_psnr": 28.324138641357422,
+      "field_loss": 0.03414709493517876,
+      "last_image_psnr": 29.492328643798828,
+      "embedding_cosine": 0.9705973863601685
+    },
+    "Streetlamp": {
+      "first_image_psnr": 31.379680633544922,
+      "six_view_psnr": 29.87230682373047,
+      "field_loss": 0.1351553499698639,
+      "last_image_psnr": 32.02317810058594,
+      "embedding_cosine": 0.9601568579673767
+    },
+    "Bench vise": {
+      "first_image_psnr": 25.124109268188477,
+      "six_view_psnr": 27.984172821044922,
+      "field_loss": 0.03859209641814232,
+      "last_image_psnr": 25.83856773376465,
+      "embedding_cosine": 0.9752268195152283
+    },
+    "Apple": {
+      "first_image_psnr": 28.141876220703125,
+      "six_view_psnr": 26.55493927001953,
+      "field_loss": 0.07391984015703201,
+      "last_image_psnr": 27.841758728027344,
+      "embedding_cosine": 0.9935399293899536
+    },
+    "Espresso machine": {
+      "first_image_psnr": 26.77303123474121,
+      "six_view_psnr": 26.148563385009766,
+      "field_loss": 0.1252116709947586,
+      "last_image_psnr": 24.49060821533203,
+      "embedding_cosine": 0.9951550960540771
+    }
+  },
+  "cube_metrics": {
+    "Car": {
+      "cube_psnr": 18.419553756713867,
+      "cube_fg_psnr": 15.03311538696289,
+      "empty_space_opacity": 0.0666758120059967
+    },
+    "Bench": {
+      "cube_psnr": 22.618520736694336,
+      "cube_fg_psnr": 16.435726165771484,
+      "empty_space_opacity": 0.018009845167398453
+    },
+    "Streetlamp": {
+      "cube_psnr": 22.724227905273438,
+      "cube_fg_psnr": 22.87868881225586,
+      "empty_space_opacity": 0.015745537355542183
+    },
+    "Bench vise": {
+      "cube_psnr": 23.45397186279297,
+      "cube_fg_psnr": 20.111919403076172,
+      "empty_space_opacity": 0.030768750235438347
+    },
+    "Apple": {
+      "cube_psnr": 22.340740203857422,
+      "cube_fg_psnr": 20.724987030029297,
+      "empty_space_opacity": 0.07461484521627426
+    },
+    "Espresso machine": {
+      "cube_psnr": 18.968748092651367,
+      "cube_fg_psnr": 17.429166793823242,
+      "empty_space_opacity": 0.1298949271440506
+    }
+  },
+  "baseline_cube_metrics": {
+    "Car": {
+      "cube_psnr": 15.795103073120117,
+      "cube_fg_psnr": 13.769111633300781,
+      "empty_space_opacity": 0.06324899196624756
+    },
+    "Bench": {
+      "cube_psnr": 18.739974975585938,
+      "cube_fg_psnr": 16.15726089477539,
+      "empty_space_opacity": 0.01872478425502777
+    },
+    "Streetlamp": {
+      "cube_psnr": 17.112937927246094,
+      "cube_fg_psnr": 16.699975967407227,
+      "empty_space_opacity": 0.021081455051898956
+    },
+    "Bench vise": {
+      "cube_psnr": 17.638437271118164,
+      "cube_fg_psnr": 16.387069702148438,
+      "empty_space_opacity": 0.02770204097032547
+    },
+    "Apple": {
+      "cube_psnr": 17.22966957092285,
+      "cube_fg_psnr": 17.018678665161133,
+      "empty_space_opacity": 0.11104600131511688
+    },
+    "Espresso machine": {
+      "cube_psnr": 15.846735000610352,
+      "cube_fg_psnr": 15.548439025878906,
+      "empty_space_opacity": 0.10304463654756546
+    }
+  },
+  "observation": "Physical novel-camera PSNR improves for all six fitted objects, with mean 17.05\u219220.16 dB and mean foreground 15.78\u219217.57 dB. The van improves 15.61\u219217.00 dB (foreground 12.91\u219213.59), but its learned field is still visibly distorted and blurry. Its side views do not recover the target silhouette. Mean opacity in target-empty van voxels increases 0.06325\u21920.06668; the better image score does not establish successful fog removal. The rendered voxel target still preserves recognizable van structure, so 32\u00b3 resolution alone does not explain the learned failure. Mean learned last-image PSNR is essentially unchanged, 24.59\u219224.67 dB; van last-image PSNR slightly drops 21.14\u219221.08 dB. Independent clean-field\u2192image mean remains 27.68 dB, and clean-image embedding cosine is 0.9805. This is a useful physical-render improvement, not a solved van reconstruction.",
+  "baseline_clean_multiview_metrics": {
+    "Car": {
+      "novel_camera_psnr": 15.627506256103516
+    },
+    "Bench": {
+      "novel_camera_psnr": 18.811315536499023
+    },
+    "Streetlamp": {
+      "novel_camera_psnr": 16.547481536865234
+    },
+    "Bench vise": {
+      "novel_camera_psnr": 17.863752365112305
+    },
+    "Apple": {
+      "novel_camera_psnr": 17.271080017089844
+    },
+    "Espresso machine": {
+      "novel_camera_psnr": 16.22275733947754
+    }
+  },
+  "clean_multiview_metrics": {
+    "Car": {
+      "novel_camera_psnr": 16.977394104003906
+    },
+    "Bench": {
+      "novel_camera_psnr": 21.211416244506836
+    },
+    "Streetlamp": {
+      "novel_camera_psnr": 21.125497817993164
+    },
+    "Bench vise": {
+      "novel_camera_psnr": 22.572050094604492
+    },
+    "Apple": {
+      "novel_camera_psnr": 21.699691772460938
+    },
+    "Espresso machine": {
+      "novel_camera_psnr": 17.319862365722656
+    }
+  }
+}

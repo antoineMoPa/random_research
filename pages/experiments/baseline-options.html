@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Choose the restart baseline</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:Canvas;color:CanvasText;--line:color-mix(in srgb,CanvasText 18%,Canvas);--soft:color-mix(in srgb,CanvasText 5%,Canvas)}
+*{box-sizing:border-box}body{margin:0}main{max-width:1460px;margin:auto;padding:28px}a{color:LinkText}nav{display:flex;flex-wrap:wrap;gap:18px;font-size:14px}h1{font-size:clamp(30px,4vw,48px);letter-spacing:-.04em;margin:28px 0 12px}h2{font-size:24px;line-height:1.2;margin:0}p{line-height:1.6}.intro{max-width:920px}.jump{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}.jump a,.pill{background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:9px 13px;text-decoration:none}.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}.option{border:1px solid var(--line);border-radius:18px;padding:22px;scroll-margin-top:20px;min-width:0}.heading{display:flex;gap:14px;align-items:flex-start}.number{display:grid;place-items:center;flex:0 0 46px;height:46px;border-radius:50%;background:CanvasText;color:Canvas;font-weight:750;font-size:24px}.status{font-size:13px;font-weight:650;margin:8px 0 0}.facts{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;font-size:14px;line-height:1.5;margin:20px 0}.facts dt{font-weight:650}.facts dd{margin:0}.preview{display:block;width:100%;height:auto;border-radius:8px;background:var(--soft)}figure{margin:20px 0 0}figcaption{font-size:13px;line-height:1.5;margin-top:9px}.links{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-top:20px}.third{grid-column:1/-1;display:grid;grid-template-columns:1fr 1.2fr;gap:28px;align-items:center}.third figure{margin:0}.note{padding:18px 22px;border-radius:12px;background:var(--soft);margin-top:24px}.note p{margin:4px 0}footer{font-size:14px;margin-top:26px;line-height:1.6}@media(max-width:850px){main{padding:20px}.choices{grid-template-columns:1fr}.third{display:block}.third figure{margin-top:20px}.facts{grid-template-columns:100px 1fr}}
+</style>
+</head>
+<body><main>
+<nav><a href="../../index.html">Research home</a><a href="../graveyard/neural-radiance-cycle.html">Archived six-object cycle</a></nav>
+<h1>Choose the restart baseline</h1>
+<p class="intro">Three earlier experiments, shown with their existing saved results. <strong>Option 2 selected.</strong> The original three-object radiance cycle is restored and fixed for a commit. No training was rerun.</p>
+<div class="jump" aria-label="Options"><a href="#option-1">1 · Three-object SDF</a><a href="#option-2">2 · Three-object radiance cycle</a><a href="#option-3">3 · Single-object SDF</a></div>
+<div class="choices">
+<section class="option" id="option-1">
+<div class="heading"><span class="number">1</span><div><h2>Three-object text-conditioned SDF</h2><p class="status">Alternative for recognizable 3D</p></div></div>
+<p>One shared field, selected by the existing description embedding. The saved preview distinguishes the van, bench, and streetlamp in actual volume renders.</p>
+<dl class="facts"><dt>Objects</dt><dd>Van, bench, streetlamp</dd><dt>Mapping</dt><dd>XYZ + text embedding → signed distance + RGBA</dd><dt>Preview</dt><dd>256×256 pixels; 64³ sampled volume</dd><dt>Notebook settings</dt><dd>12,000 steps · LR 0.0005</dd><dt>Continue from</dt><dd>Recognizable text-conditioned geometry before adding image bottlenecks.</dd></dl>
+<figure><a href="baseline-options-assets/option-1.png" target="_blank" rel="noopener"><img class="preview" src="baseline-options-assets/option-1.png" alt="Three-object SDF saved preview: source mesh on the left and shared-network volume render on the right, for the van, bench and streetlamp."></a><figcaption>Saved notebook output: source mesh versus the shared network. Click to inspect the full image. Soft detail remains.</figcaption></figure>
+<div class="links"><a href="../notebooks/neural-sdf-multi-object.html">Saved report</a><a href="../../notebooks/neural-sdf-multi-object.ipynb" download>Notebook</a></div>
+</section>
+<section class="option" id="option-2">
+<div class="heading"><span class="number">2</span><div><h2>Original three-object radiance cycle</h2><p class="status">Selected · restored as the active baseline</p></div></div>
+<p>The earlier text → image → six views → field → image → embedding pipeline. Its final learned images are recognizable, while physical field renders still lose the van’s shape.</p>
+<dl class="facts"><dt>Objects</dt><dd>Van, bench, streetlamp</dd><dt>Mapping</dt><dd>The full modular cycle, including independently reusable stages</dd><dt>Resolution</dt><dd>64×64 images; 32³ radiance field</dd><dt>Schedule</dt><dd>600 pretrain steps at 0.002 + 1,400 joint steps at 0.0002</dd><dt>Continue from</dt><dd>The modular cycle, accepting that its 3D field remains a separate unsolved problem.</dd></dl>
+<figure><a href="baseline-options-assets/option-2.png" target="_blank" rel="noopener"><img class="preview" src="baseline-options-assets/option-2.png" alt="Original three-object radiance cycle: source mesh, physically rendered field, and learned final image. Learned images are sharp, but physical van geometry is poor."></a><figcaption>Original saved checkpoint, rendered without training. Columns explicitly separate the physical field from the learned image decoder.</figcaption></figure>
+<div class="links"><a href="../../output/radiance-cycle/report.html">Original saved report</a><a href="../../output/radiance-cycle/metrics.json">Original metrics</a></div>
+</section>
+<section class="option third" id="option-3">
+<div><div class="heading"><span class="number">3</span><div><h2>Single-object neural SDF</h2><p class="status">Simplest geometry baseline</p></div></div>
+<p>Return to fitting just the van. This removes text conditioning and multi-object competition, giving us a smaller experiment for improving shape and detail.</p>
+<dl class="facts"><dt>Objects</dt><dd>Van only</dd><dt>Mapping</dt><dd>XYZ → signed distance + RGBA</dd><dt>Preview</dt><dd>256×256 pixels; 64³ sampled volume</dd><dt>Notebook settings</dt><dd>4,000 steps · LR 0.002</dd><dt>Tradeoff</dt><dd>No text selection or modular image cycle.</dd></dl>
+<div class="links"><a href="../notebooks/neural-sdf-pytorch.html">Saved report</a><a href="../../notebooks/neural-sdf-pytorch.ipynb" download>Notebook</a></div></div>
+<figure><a href="baseline-options-assets/option-3.png" target="_blank" rel="noopener"><img class="preview" src="baseline-options-assets/option-3.png" alt="Single-object SDF saved source and learned van volume render."></a><figcaption>Existing single-object notebook output. Click to inspect the full image.</figcaption></figure>
+</section>
+</div>
+<aside class="note"><p><strong>How to compare:</strong> the SDF previews show volume-rendered geometry. The radiance-cycle card shows both physical rendering and learned image decoding. Resolutions, training budgets, and objectives differ; this is a visual baseline choice, not a controlled performance ranking.</p><p>The six-object A–G branch is in the <a href="../graveyard/neural-radiance-cycle.html">Graveyard</a>. Its source, observations, and trained checkpoints are preserved. Skip-connection experiments have not been started.</p></aside>
+<footer>These are saved known-object fitting experiments. The preview images do not establish unseen-object or unseen-description generation. The selected baseline is fixed for a commit before testing additional objects.</footer>
+</main></body></html>
