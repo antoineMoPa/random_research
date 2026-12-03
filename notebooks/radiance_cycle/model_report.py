@@ -24,10 +24,7 @@ def model_size(model):
                 buffer_bytes=sum(b.numel()*b.element_size() for b in buffers))
 
 
-def write_model_report(config, destination):
-    """Write a Markdown report plus JSON counts without advancing training's RNG."""
-    destination = Path(destination)
-    destination.parent.mkdir(parents=True, exist_ok=True)
+def _describe_model(config):
     with torch.random.fork_rng(devices=[]):
         cycle, direct = Cycle(config), DirectField(config)
     sizes = {name: model_size(cycle.stages[name]) for name in STAGES}
@@ -73,12 +70,26 @@ def write_model_report(config, destination):
              'moment tensors, approximately four times the parameter storage in total, before activations, targets, '
              'attention workspaces, and framework overhead. Serialized checkpoints include metadata and may include optimizer '
              'state; their file sizes are not the raw weight-storage figures above.', '']
+    return report, lines
+
+
+def write_model_report(config, destination, comparison_config=None):
+    """Keep reference and optional wider-model details in one existing report."""
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    report, lines = _describe_model(config)
+    if comparison_config is not None:
+        comparison, extra = _describe_model(comparison_config)
+        report['comparison'] = comparison
+        lines[4:4] = [f'## Reference model (width {config.width})', '']
+        lines.extend(['', f'## Wider model (width {comparison_config.width})', '', *extra[4:]])
     destination.write_text('\n'.join(lines))
     destination.with_suffix('.json').write_text(json.dumps(report, indent=2)+'\n')
     # Keep the linked page beside the source notebook; export rewrites its relative link.
     import nbformat
     from nbconvert import HTMLExporter
-    page = nbformat.v4.new_notebook(cells=[nbformat.v4.new_markdown_cell(destination.read_text())])
+    cell = nbformat.v4.new_markdown_cell(destination.read_text(), id='model-details')
+    page = nbformat.v4.new_notebook(cells=[cell])
     html, _ = HTMLExporter(exclude_input_prompt=True, exclude_output_prompt=True).from_notebook_node(page)
     destination.with_suffix('.html').write_text(html)
     return report

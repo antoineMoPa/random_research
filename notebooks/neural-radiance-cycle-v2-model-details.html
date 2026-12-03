@@ -7796,13 +7796,13 @@ a.anchor-link {
 <!-- End of mermaid configuration --></head>
 <body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light">
 <main>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=bbf4a29a">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=model-details">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h1 id="Radiance-cycle-v2:-model-details-and-size">Radiance cycle v2: model details and size<a class="anchor-link" href="#Radiance-cycle-v2:-model-details-and-size">¶</a></h1><p>Generated from <code>radiance_cycle.core.Cycle</code> and <code>DirectField</code> with the notebook configuration. These counts apply to both the three- and four-object runs: object count changes batch size, not model size.</p>
-<div class="highlight"><pre><span></span><span class="p">{</span>
+<h2 id="Reference-model-(width-32)">Reference model (width 32)<a class="anchor-link" href="#Reference-model-(width-32)">¶</a></h2><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"text_dim"</span><span class="p">:</span><span class="w"> </span><span class="mi">384</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"image_side"</span><span class="p">:</span><span class="w"> </span><span class="mi">64</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"field_side"</span><span class="p">:</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span>
@@ -7960,6 +7960,167 @@ a.anchor-link {
     (1-2): 2 x Linear(in_features=160, out_features=128, bias=True)
   )
   (output): Linear(in_features=160, out_features=4, bias=True)
+)
+</pre></div>
+<h2 id="What-the-sizes-include">What the sizes include<a class="anchor-link" href="#What-the-sizes-include">¶</a></h2><p>MiB means 1,048,576 bytes. Counts use actual parameter tensors and their dtypes; current weights are FP32. The frozen text encoder is external to these counts and is used only to prepare 384-value teacher embeddings (MiniLM in this notebook). The physical volume renderer has no trainable parameters. Adam training additionally stores gradients and two moment tensors, approximately four times the parameter storage in total, before activations, targets, attention workspaces, and framework overhead. Serialized checkpoints include metadata and may include optimizer state; their file sizes are not the raw weight-storage figures above.</p>
+<h2 id="Wider-model-(width-48)">Wider model (width 48)<a class="anchor-link" href="#Wider-model-(width-48)">¶</a></h2><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"text_dim"</span><span class="p">:</span><span class="w"> </span><span class="mi">384</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"image_side"</span><span class="p">:</span><span class="w"> </span><span class="mi">64</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"field_side"</span><span class="p">:</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"tokens"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"width"</span><span class="p">:</span><span class="w"> </span><span class="mi">48</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"heads"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"blocks"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span>
+<span class="p">}</span>
+</pre></div>
+<h2 id="Five-trainable-stages">Five trainable stages<a class="anchor-link" href="#Five-trainable-stages">¶</a></h2><p>Text embedding → image → six views → radiance field → image → text embedding. Each stage has its own weights. Tensor shapes below omit batch dimension.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Input → output</th>
+<th style="text-align:right">Parameters</th>
+<th style="text-align:right">FP32 weights</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Text embedding → image</td>
+<td><code>(384,)</code> → <code>(64, 64, 3)</code></td>
+<td style="text-align:right">115,608</td>
+<td style="text-align:right">0.441 MiB</td>
+</tr>
+<tr>
+<td>Image → six views</td>
+<td><code>(64, 64, 3)</code> → <code>(128, 192, 3)</code></td>
+<td style="text-align:right">563,352</td>
+<td style="text-align:right">2.149 MiB</td>
+</tr>
+<tr>
+<td>Six views → radiance field</td>
+<td><code>(128, 192, 3)</code> → <code>(32, 32, 32, 4)</code></td>
+<td style="text-align:right">1,283,224</td>
+<td style="text-align:right">4.895 MiB</td>
+</tr>
+<tr>
+<td>Radiance field → image (learned decoder)</td>
+<td><code>(32, 32, 32, 4)</code> → <code>(64, 64, 3)</code></td>
+<td style="text-align:right">899,736</td>
+<td style="text-align:right">3.432 MiB</td>
+</tr>
+<tr>
+<td>Image → text embedding</td>
+<td><code>(64, 64, 3)</code> → <code>(384,)</code></td>
+<td style="text-align:right">114,120</td>
+<td style="text-align:right">0.435 MiB</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Full chain: 2,976,040 trainable parameters, 11.353 MiB of FP32 weights.</strong></p>
+<p>Each stage flattens and zero-pads its input into 8 contiguous chunks, projects each chunk to width 48, and adds a learned position embedding. 2 blocks each apply 4-head self-attention and a 48 → 96 → 48 GELU MLP, with scaled residual additions. A learned 8 → 8 token mix and an output projection produce the next tensor. The first four stages use sigmoid outputs; image→embedding is unbounded. There are no normalization layers or text/object-identity bypasses in these trainable stages. Chunks are contiguous flattened tensor segments, not a spatial patch grid.</p>
+<div class="highlight"><pre><span></span>Cycle(
+  (stages): ModuleDict(
+    (text_to_image): DenseAttention(
+      (input): Linear(in_features=48, out_features=48, bias=True)
+      (attention): ModuleList(
+        (0-1): 2 x MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=48, out_features=48, bias=True)
+        )
+      )
+      (dense): ModuleList(
+        (0-1): 2 x Sequential(
+          (0): Linear(in_features=48, out_features=96, bias=True)
+          (1): GELU(approximate='none')
+          (2): Linear(in_features=96, out_features=48, bias=True)
+        )
+      )
+      (token_mix): Linear(in_features=8, out_features=8, bias=True)
+      (output): Linear(in_features=48, out_features=1536, bias=True)
+    )
+    (image_to_multiview): DenseAttention(
+      (input): Linear(in_features=1536, out_features=48, bias=True)
+      (attention): ModuleList(
+        (0-1): 2 x MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=48, out_features=48, bias=True)
+        )
+      )
+      (dense): ModuleList(
+        (0-1): 2 x Sequential(
+          (0): Linear(in_features=48, out_features=96, bias=True)
+          (1): GELU(approximate='none')
+          (2): Linear(in_features=96, out_features=48, bias=True)
+        )
+      )
+      (token_mix): Linear(in_features=8, out_features=8, bias=True)
+      (output): Linear(in_features=48, out_features=9216, bias=True)
+    )
+    (multiview_to_field): DenseAttention(
+      (input): Linear(in_features=9216, out_features=48, bias=True)
+      (attention): ModuleList(
+        (0-1): 2 x MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=48, out_features=48, bias=True)
+        )
+      )
+      (dense): ModuleList(
+        (0-1): 2 x Sequential(
+          (0): Linear(in_features=48, out_features=96, bias=True)
+          (1): GELU(approximate='none')
+          (2): Linear(in_features=96, out_features=48, bias=True)
+        )
+      )
+      (token_mix): Linear(in_features=8, out_features=8, bias=True)
+      (output): Linear(in_features=48, out_features=16384, bias=True)
+    )
+    (field_to_image): DenseAttention(
+      (input): Linear(in_features=16384, out_features=48, bias=True)
+      (attention): ModuleList(
+        (0-1): 2 x MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=48, out_features=48, bias=True)
+        )
+      )
+      (dense): ModuleList(
+        (0-1): 2 x Sequential(
+          (0): Linear(in_features=48, out_features=96, bias=True)
+          (1): GELU(approximate='none')
+          (2): Linear(in_features=96, out_features=48, bias=True)
+        )
+      )
+      (token_mix): Linear(in_features=8, out_features=8, bias=True)
+      (output): Linear(in_features=48, out_features=1536, bias=True)
+    )
+    (image_to_text): DenseAttention(
+      (input): Linear(in_features=1536, out_features=48, bias=True)
+      (attention): ModuleList(
+        (0-1): 2 x MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=48, out_features=48, bias=True)
+        )
+      )
+      (dense): ModuleList(
+        (0-1): 2 x Sequential(
+          (0): Linear(in_features=48, out_features=96, bias=True)
+          (1): GELU(approximate='none')
+          (2): Linear(in_features=96, out_features=48, bias=True)
+        )
+      )
+      (token_mix): Linear(in_features=8, out_features=8, bias=True)
+      (output): Linear(in_features=48, out_features=48, bias=True)
+    )
+  )
+)
+</pre></div>
+<h2 id="Separate-coordinate-+-text-%E2%86%92-radiance-field-baseline">Separate coordinate + text → radiance-field baseline<a class="anchor-link" href="#Separate-coordinate-+-text-%E2%86%92-radiance-field-baseline">¶</a></h2><p><strong>99,092 trainable parameters, 0.378 MiB of FP32 weights</strong>, plus 16 bytes of fixed frequency buffers.</p>
+<p>XYZ produces three coordinate tokens using the raw coordinate and sine/cosine features at four frequencies (9 features per axis). A 9 → 48 projection and 4-head attention yield 144 flattened features. The text embedding has a separate 384 → 48 projection. Three GELU hidden layers use 128 units each, concatenating the 48-value text condition at every layer. A final 176 → 4 sigmoid output predicts RGB and opacity. This model is a comparator; its weights do not initialize any of the five stages.</p>
+<div class="highlight"><pre><span></span>DirectField(
+  (position): Linear(in_features=9, out_features=48, bias=True)
+  (attention): MultiheadAttention(
+    (out_proj): NonDynamicallyQuantizableLinear(in_features=48, out_features=48, bias=True)
+  )
+  (condition): Linear(in_features=384, out_features=48, bias=True)
+  (hidden): ModuleList(
+    (0): Linear(in_features=192, out_features=128, bias=True)
+    (1-2): 2 x Linear(in_features=176, out_features=128, bias=True)
+  )
+  (output): Linear(in_features=176, out_features=4, bias=True)
 )
 </pre></div>
 <h2 id="What-the-sizes-include">What the sizes include<a class="anchor-link" href="#What-the-sizes-include">¶</a></h2><p>MiB means 1,048,576 bytes. Counts use actual parameter tensors and their dtypes; current weights are FP32. The frozen text encoder is external to these counts and is used only to prepare 384-value teacher embeddings (MiniLM in this notebook). The physical volume renderer has no trainable parameters. Adam training additionally stores gradients and two moment tensors, approximately four times the parameter storage in total, before activations, targets, attention workspaces, and framework overhead. Serialized checkpoints include metadata and may include optimizer state; their file sizes are not the raw weight-storage figures above.</p>
