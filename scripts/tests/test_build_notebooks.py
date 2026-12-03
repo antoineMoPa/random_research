@@ -104,5 +104,51 @@ class NotebookResourceLinksTest(unittest.TestCase):
             self.assertIn('href="missing.html"', result)
 
 
+class NumberedExperimentsTest(unittest.TestCase):
+    def test_numeric_order_data_exports_and_locked_outputs(self):
+        import runpy
+        helpers = runpy.run_path(str(SCRIPT))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / 'radiance-fields-experiments'
+            folder.mkdir()
+            (root/'index.html').write_text('<main>\n    <section aria-labelledby="graveyard-title">Old</section>\n</main>')
+            for number in (10, 2, 1):
+                notebook = nbformat.v4.new_notebook(cells=[
+                    nbformat.v4.new_markdown_cell(f'# Experiment {number}'),
+                    nbformat.v4.new_code_cell("raise RuntimeError('locked results must never execute')",
+                        execution_count=1, outputs=[nbformat.v4.new_output('stream',name='stdout',text='locked result\n')]),
+                ])
+                notebook.metadata['radiance_experiment'] = dict(number=number, locked=True)
+                nbformat.write(notebook, folder/f'{number}.ipynb')
+            hidden = folder/'data/not-a-version.ipynb'
+            hidden.parent.mkdir(); hidden.write_text('not valid JSON')
+            legacy = root/'notebooks/old.ipynb'
+            legacy.parent.mkdir()
+            nbformat.write(nbformat.v4.new_notebook(cells=[
+                nbformat.v4.new_markdown_cell('# Legacy'),
+                nbformat.v4.new_code_cell("raise RuntimeError('unselected notebook must not execute')", execution_count=1,
+                    outputs=[nbformat.v4.new_output('stream',name='stdout',text='old output')]),
+            ]),legacy)
+            old_page=root/'pages/notebooks/old.html';old_page.parent.mkdir(parents=True)
+            old_page.write_text('unchanged old page')
+            old_cache=root/'pages/notebooks/.build-state.json'
+            old_cache.write_text('{"old.ipynb":"stale-but-preserved"}')
+            targets = helpers['notebook_targets'](root)
+            self.assertEqual([path.name for path,*_rest in targets if path.parent==folder], ['1.ipynb','2.ipynb','10.ipynb'])
+            helpers['build'](root,force=True,only=('radiance-fields-experiments',))
+            self.assertEqual(old_page.read_text(),'unchanged old page')
+            self.assertIn('stale-but-preserved',old_cache.read_text())
+            index=(root/'index.html').read_text()
+            self.assertLess(index.index('data/1/index.html'),index.index('data/2/index.html'))
+            self.assertLess(index.index('data/2/index.html'),index.index('data/10/index.html'))
+            self.assertTrue((folder/'data/build-state.json').exists())
+            for number in (1,2,10):
+                output=folder/f'data/{number}/index.html'
+                self.assertIn('locked result',output.read_text())
+                self.assertIn(f'href="../../{number}.ipynb"',output.read_text())
+            self.assertEqual({p.name for p in folder.iterdir()},{'1.ipynb','2.ipynb','10.ipynb','data'})
+
+
 if __name__ == "__main__":
     unittest.main()

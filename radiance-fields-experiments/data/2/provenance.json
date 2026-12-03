@@ -1,0 +1,26 @@
+{
+  "number": 2,
+  "parent": 1,
+  "locked": false,
+  "reference_commit": "6df884f",
+  "config": {
+    "text_dim": 384,
+    "image_side": 64,
+    "field_side": 32,
+    "tokens": 8,
+    "width": 72,
+    "heads": 4,
+    "blocks": 2
+  },
+  "schedule": {
+    "coordinate_text_to_field": 3000,
+    "each_stage_pretrain": 1750,
+    "full_chain_finetune": 1750,
+    "extra_full_chain": 1750
+  },
+  "activation": "GELU",
+  "dataset_sha256": "3e6a0602c88999fa044848ed8c823c63787fdd67f0707882823044aff9358c62",
+  "checkpoint": "runs/width72/post-joined-stages/post_joint-01750/training.pt",
+  "checkpoint_sha256": "6646184a2b422791588c306a33bd2cffc061123b0a04642086e6e6d93d21f53e",
+  "shared_model_sha256": "cd0e53494b5a35f51b6aac2d1b142d8edc81efb7ec4723b1329960f183c526aa"
+}

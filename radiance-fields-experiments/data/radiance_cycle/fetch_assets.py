@@ -7,7 +7,7 @@ from urllib.request import urlopen
 
 
 def main():
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[3]
     assets = json.loads(Path(__file__).with_name('assets.json').read_text())['assets']
     for asset in assets.values():
         destination = root / asset['path']

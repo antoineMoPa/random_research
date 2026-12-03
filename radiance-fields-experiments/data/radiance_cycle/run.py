@@ -7,11 +7,12 @@ import torch
 from .core import Config, render_field
 from .data import build_dataset
 from .experiment import train_direct,train_cycle,evaluate
+from .reporting import print_metrics
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output',type=Path,default=Path('output/radiance-cycle'))
+    parser.add_argument('--output',type=Path,default=Path('radiance-fields-experiments/data/manual/runs'))
     parser.add_argument('--direct-steps',type=int,default=2400)
     parser.add_argument('--teacher-steps',type=int,default=600)
     parser.add_argument('--joint-steps',type=int,default=1400)
@@ -21,7 +22,7 @@ def main():
     parser.add_argument('--report-every',type=int,default=250)
     parser.add_argument('--allow-download',action='store_true')
     args=parser.parse_args()
-    root=Path(__file__).resolve().parents[2]
+    root=Path(__file__).resolve().parents[3]
     torch.manual_seed(731565)
     torch.set_num_threads(4)
     config=Config(image_side=args.image_side,field_side=args.field_side,tokens=8,width=32,blocks=2)
@@ -37,7 +38,7 @@ def main():
     model,_=train_cycle(data,config,args.output/'stages',teacher_steps=args.teacher_steps,joint_steps=args.joint_steps,report_every=args.report_every)
     report=evaluate(model,data,fields)
     (args.output/'metrics.json').write_text(json.dumps(report,indent=2))
-    print(json.dumps(report,indent=2))
+    print_metrics(report)
     # Representation / direct baseline visual comparison, independent of the cycle.
     import matplotlib
     matplotlib.use('Agg')

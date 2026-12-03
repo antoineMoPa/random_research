@@ -257,9 +257,9 @@ def capacity_preview(reference, larger, data, path):
               (small['text_to_image']-data['image']).abs()*4,
               (wide['text_to_image']-data['image']).abs()*4,
               data['heldout'][:,0], reference_views, larger_views)
-    titles = ('Mesh target', 'Width 32: text → image', 'Width 48: text → image',
-              'Width 32: |error| ×4', 'Width 48: |error| ×4',
-              'Novel-camera mesh', 'Width 32: physical field', 'Width 48: physical field')
+    titles = ('Mesh target', f'Width {reference.config.width}: text → image', f'Width {larger.config.width}: text → image',
+              f'Width {reference.config.width}: |error| ×4', f'Width {larger.config.width}: |error| ×4',
+              'Novel-camera mesh', f'Width {reference.config.width}: physical field', f'Width {larger.config.width}: physical field')
     for i, spec in enumerate(data['specs']):
         for ax, images, title in zip(axes[i], panels, titles):
             ax.imshow(images[i].detach().cpu().clamp(0,1), origin='lower')

@@ -3,7 +3,7 @@
 <html lang="en">
 <head><meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>neural-radiance-cycle-v2</title><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.1.10/require.min.js"></script>
+<title>1</title><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.1.10/require.min.js"></script>
 <style type="text/css">
     pre { line-height: 125%; }
 td.linenos .normal { color: inherit; background-color: transparent; padding-left: 5px; padding-right: 5px; }
@@ -7794,19 +7794,20 @@ a.anchor-link {
   }
 </style>
 <!-- End of mermaid configuration --></head>
-<body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light"><nav aria-label="Research navigation" style="padding:16px 24px;font:14px system-ui;line-height:1.6"><a href="../../index.html">Research home</a> · <a href="../../notebooks/neural-radiance-cycle-v2.ipynb" download>Download notebook</a> · Static export of saved results</nav>
+<body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light"><nav aria-label="Research navigation" style="padding:16px 24px;font:14px system-ui;line-height:1.6"><a href="../../../index.html">Research home</a> · <a href="../../1.ipynb" download>Download notebook</a> · Static export of saved results</nav>
 <main>
 <div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=d6b1e67f">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Radiance-cycle-v2-%E2%80%94-post-joint-continuation">Radiance cycle v2 — post-joint continuation<a class="anchor-link" href="#Radiance-cycle-v2-%E2%80%94-post-joint-continuation">¶</a></h1><p>A copy of the original <strong>three-object, 64×64 image / 32³ field</strong> experiment, with an additional <strong>1,400 joint steps</strong> after the baseline's 600 independent + 1,400 joint steps. The extra phase keeps the same losses, 0.5 teacher-input supervision, learning rate (0.0002), and Adam moments. It tests whether more optimization improves the existing fit; it adds no objects or architectural changes.</p>
-<p>Run All in the project's Python environment. Existing baseline artifacts are copied into <code>output/radiance-cycle-v2</code> on the first run, when available; otherwise the copied baseline recipe trains from scratch. The original notebook and artifacts remain the comparison reference. Set <code>OFFLINE=False</code> if MiniLM weights need their first download. <code>RETRAIN=True</code> rebuilds this copy's entire experiment.</p>
+<h1 id="Radiance-fields-%C2%B7-experiment-1-%E2%80%94-locked-width-48-baseline">Radiance fields · experiment 1 — locked width-48 baseline<a class="anchor-link" href="#Radiance-fields-%C2%B7-experiment-1-%E2%80%94-locked-width-48-baseline">¶</a></h1><p>A copy of the original <strong>three-object, 64×64 image / 32³ field</strong> experiment, with an additional <strong>1,400 joint steps</strong> after the baseline's 600 independent + 1,400 joint steps. The extra phase keeps the same losses, 0.5 teacher-input supervision, learning rate (0.0002), and Adam moments. It tests whether more optimization improves the existing fit; it adds no objects or architectural changes.</p>
+<p>Run All in the project's Python environment. Existing baseline artifacts are copied into <code>radiance-fields-experiments/data/1/runs/three-objects</code> on the first run, when available; otherwise the copied baseline recipe trains from scratch. The original notebook and artifacts remain the comparison reference. Set <code>OFFLINE=False</code> if MiniLM weights need their first download. <code>RETRAIN=True</code> rebuilds this copy's entire experiment.</p>
 <p>Results measure fitting three known objects, not unseen-description generation. Physical field renders and foreground PSNR (Higher is better) are reported alongside learned image quality.</p>
 <p>The final section re-adds <strong>one apple</strong> to the same notebook and runs the same schedule on four objects, with separate artifacts and comparisons against the saved three-object v2 results.</p>
 <p>The model and step controls are explained below. Section 10 tests a 25% increase over the current training settings on the four-object mix.</p>
 <p>Section 12 tests roughly 50% more trainable capacity at the same four-object training schedule. The GELU/ReLU comparison is deferred.</p>
+<p><strong>Locked numerical baseline.</strong> Moved from the former v2 notebook after commit <code>6df884f</code>; only paths and organization changed. The next capacity comparison is <a href="../../2.ipynb">experiment 2</a>.</p>
 </div>
 </div>
 </div>
@@ -7824,9 +7825,9 @@ a.anchor-link {
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">IPython.display</span><span class="w"> </span><span class="kn">import</span> <span class="n">Image</span><span class="p">,</span> <span class="n">Markdown</span><span class="p">,</span> <span class="n">display</span>
 
-<span class="n">ROOT</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">(),</span> <span class="o">*</span><span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span><span class="o">.</span><span class="n">parents</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">p</span> <span class="o">/</span> <span class="s1">'notebooks/radiance_cycle'</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">())</span>
-<span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'notebooks'</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="p">:</span>
-    <span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'notebooks'</span><span class="p">))</span>
+<span class="n">ROOT</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">(),</span> <span class="o">*</span><span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span><span class="o">.</span><span class="n">parents</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">p</span> <span class="o">/</span> <span class="s1">'radiance-fields-experiments/data/radiance_cycle'</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">())</span>
+<span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'radiance-fields-experiments/data'</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="p">:</span>
+    <span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'radiance-fields-experiments/data'</span><span class="p">))</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">radiance_cycle.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Config</span><span class="p">,</span> <span class="n">Cycle</span><span class="p">,</span> <span class="n">STAGES</span><span class="p">,</span> <span class="n">render_field</span><span class="p">,</span> <span class="n">load_module</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">radiance_cycle.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">build_dataset</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">radiance_cycle.experiment</span><span class="w"> </span><span class="kn">import</span> <span class="n">train_direct</span><span class="p">,</span> <span class="n">train_cycle</span><span class="p">,</span> <span class="n">evaluate</span><span class="p">,</span> <span class="n">preview</span><span class="p">,</span> <span class="n">continue_joint</span>
@@ -7845,13 +7846,13 @@ a.anchor-link {
 <span class="n">FULL_CHAIN_FINETUNE_STEPS</span> <span class="o">=</span> <span class="n">BASE_SCHEDULE</span><span class="p">[</span><span class="s1">'full_chain_finetune'</span><span class="p">]</span> <span class="o">*</span> <span class="mi">5</span> <span class="o">//</span> <span class="mi">4</span>
 <span class="n">EXTRA_FULL_CHAIN_STEPS</span> <span class="o">=</span> <span class="n">BASE_SCHEDULE</span><span class="p">[</span><span class="s1">'extra_full_chain'</span><span class="p">]</span> <span class="o">*</span> <span class="mi">5</span> <span class="o">//</span> <span class="mi">4</span>
 <span class="n">OFFLINE</span><span class="p">,</span> <span class="n">RETRAIN</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span>
-<span class="n">ARTIFACTS</span> <span class="o">=</span> <span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'output/radiance-cycle-v2'</span>
+<span class="n">ARTIFACTS</span> <span class="o">=</span> <span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'radiance-fields-experiments/data/1/runs/three-objects'</span>
 <span class="n">ARTIFACTS</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">CONFIG</span><span class="p">)</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">radiance_cycle.model_report</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_model_report</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">radiance_cycle.reporting</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_json</span><span class="p">,</span> <span class="n">print_metrics</span><span class="p">,</span> <span class="n">metric_label</span><span class="p">,</span> <span class="n">metric_title</span>
-<span class="n">details_path</span> <span class="o">=</span> <span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'notebooks/neural-radiance-cycle-v2-model-details.md'</span>
+<span class="n">details_path</span> <span class="o">=</span> <span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'radiance-fields-experiments/data/1/model-details.md'</span>
 <span class="n">model_sizes</span> <span class="o">=</span> <span class="n">write_model_report</span><span class="p">(</span><span class="n">CONFIG</span><span class="p">,</span> <span class="n">details_path</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s1">'Full chain:'</span><span class="p">,</span> <span class="n">model_sizes</span><span class="p">[</span><span class="s1">'cycle'</span><span class="p">])</span>
 <span class="nb">print</span><span class="p">(</span><span class="s1">'Separate coordinate + text → field:'</span><span class="p">,</span> <span class="n">model_sizes</span><span class="p">[</span><span class="s1">'coordinate_text_to_field'</span><span class="p">])</span>
@@ -7885,7 +7886,7 @@ Separate coordinate + text → field: {'parameters': 75236, 'trainable_parameter
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="Architecture,-model-sizes,-and-training-step-controls">Architecture, model sizes, and training-step controls<a class="anchor-link" href="#Architecture,-model-sizes,-and-training-step-controls">¶</a></h2><p><a href="../../notebooks/neural-radiance-cycle-v2-model-details.html">Open model details</a> for exact per-stage parameter counts, FP32 weight sizes, tensor shapes, and full PyTorch module trees. <a href="../../notebooks/neural-radiance-cycle-v2-model-details.json">Counts (JSON)</a> are saved alongside it. Frozen MiniLM weights are separate from these trainable model sizes; the physical renderer has no learned parameters.</p>
+<h2 id="Architecture,-model-sizes,-and-training-step-controls">Architecture, model sizes, and training-step controls<a class="anchor-link" href="#Architecture,-model-sizes,-and-training-step-controls">¶</a></h2><p><a href="model-details.html">Open model details</a> for exact per-stage parameter counts, FP32 weight sizes, tensor shapes, and full PyTorch module trees. <a href="model-details.json">Counts (JSON)</a> are saved alongside it. Frozen MiniLM weights are separate from these trainable model sizes; the physical renderer has no learned parameters.</p>
 <table>
 <thead>
 <tr>
@@ -7956,7 +7957,7 @@ Separate coordinate + text → field: {'parameters': 75236, 'trainable_parameter
 <div class="jp-OutputArea jp-Cell-outputArea">
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Isolated experiment: /Users/antoine/prog/random_research/output/radiance-cycle-v2
+<pre>Isolated experiment: /Users/antoine/prog/random_research/radiance-fields-experiments/data/1/runs/three-objects
 </pre>
 </div>
 </div>
@@ -8433,8 +8434,8 @@ Saved stage directories: ['joint-01400']
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h2 id="7.-Re-add-one-object:-Apple">7. Re-add one object: Apple<a class="anchor-link" href="#7.-Re-add-one-object:-Apple">¶</a></h2><p>Keep the three-object results above as the reference. This section adds only the archived <strong>Apple</strong> asset to Car, Bench, and Streetlamp, and trains the same model from the same cycle initialization seed: <strong>600 independent + 1,400 joint + 1,400 post-joint updates</strong>. Four-object training starts from scratch, so this compares the effect of the expanded mix rather than unequal warm-start schedules. Every update uses all four objects and mean losses; the number of updates stays fixed.</p>
-<p>The pinned NVIDIA SimReady apple has authored USD material colors, with its source URL, SHA-256, and CC BY 4.0 attribution in <code>radiance_cycle/assets.json</code>. For a fresh clone, run <code>PYTHONPATH=notebooks .venv/bin/python -m radiance_cycle.fetch_assets</code> from the repository root after installing <code>requirements-radiance-cycle.txt</code>. The three-object sections need no apple asset. No material fallback colors are accepted.</p>
-<p>Four-object data, direct fits, checkpoints, and comparisons go into <code>output/radiance-cycle-v2-four-objects/</code>. The learned image and physical-field measurements below use the same cameras and tensor contract as the earlier run.</p>
+<p>The pinned NVIDIA SimReady apple has authored USD material colors, with its source URL, SHA-256, and CC BY 4.0 attribution in <code>radiance_cycle/assets.json</code>. For a fresh clone, run <code>PYTHONPATH=radiance-fields-experiments/data .venv/bin/python -m radiance_cycle.fetch_assets</code> from the repository root after installing <code>radiance-fields-experiments/data/requirements.txt</code>. The three-object sections need no apple asset. No material fallback colors are accepted.</p>
+<p>Four-object data, direct fits, checkpoints, and comparisons go into <code>radiance-fields-experiments/data/1/runs/four-objects/</code>. The learned image and physical-field measurements below use the same cameras and tensor contract as the earlier run.</p>
 </div>
 </div>
 </div>
@@ -8445,7 +8446,7 @@ Saved stage directories: ['joint-01400']
 <div class="jp-InputArea jp-Cell-inputArea">
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="n">FOUR_ARTIFACTS</span> <span class="o">=</span> <span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'output/radiance-cycle-v2-four-objects'</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">FOUR_ARTIFACTS</span> <span class="o">=</span> <span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'radiance-fields-experiments/data/1/runs/four-objects'</span>
 <span class="n">FOUR_ARTIFACTS</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="n">EXTRA_OBJECTS</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'apple'</span><span class="p">,)</span>
 <span class="n">four_dataset_path</span> <span class="o">=</span> <span class="n">FOUR_ARTIFACTS</span> <span class="o">/</span> <span class="s1">'dataset.pt'</span>
@@ -8793,7 +8794,7 @@ Apple after joint → after post-joint:
   Embedding MSE (Lower is better): 0.000047 → 0.000014
   Embedding cosine (Higher is better): 0.999804 → 0.999942
   Independent field → embedding cosine (Higher is better): 0.985527 → 0.991622
-Four-object final modules: /Users/antoine/prog/random_research/output/radiance-cycle-v2-four-objects/post-joined-stages/post_joint-01400
+Four-object final modules: /Users/antoine/prog/random_research/radiance-fields-experiments/data/1/runs/four-objects/post-joined-stages/post_joint-01400
 </pre>
 </div>
 </div>
@@ -8866,9 +8867,7 @@ Four-object final modules: /Users/antoine/prog/random_research/output/radiance-c
 <div class="highlight hl-ipython3"><pre><span></span><span class="n">LONG_SCHEDULE</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">coordinate_text_to_field</span><span class="o">=</span><span class="n">COORD_TEXT_TO_FIELD_STEPS</span><span class="p">,</span>
     <span class="n">each_stage_pretrain</span><span class="o">=</span><span class="n">EACH_STAGE_PRETRAIN_STEPS</span><span class="p">,</span> <span class="n">full_chain_finetune</span><span class="o">=</span><span class="n">FULL_CHAIN_FINETUNE_STEPS</span><span class="p">,</span>
     <span class="n">extra_full_chain</span><span class="o">=</span><span class="n">EXTRA_FULL_CHAIN_STEPS</span><span class="p">)</span>
-<span class="n">LONG_ARTIFACTS</span> <span class="o">=</span> <span class="n">ROOT</span> <span class="o">/</span> <span class="p">(</span><span class="s1">'output/radiance-cycle-v2-four-objects-steps-'</span>
-    <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">COORD_TEXT_TO_FIELD_STEPS</span><span class="si">}</span><span class="s1">-</span><span class="si">{</span><span class="n">EACH_STAGE_PRETRAIN_STEPS</span><span class="si">}</span><span class="s1">-'</span>
-    <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">FULL_CHAIN_FINETUNE_STEPS</span><span class="si">}</span><span class="s1">-</span><span class="si">{</span><span class="n">EXTRA_FULL_CHAIN_STEPS</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
+<span class="n">LONG_ARTIFACTS</span> <span class="o">=</span> <span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'radiance-fields-experiments/data/1/runs/width32'</span>
 <span class="n">LONG_ARTIFACTS</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="n">long_manifest</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="n">asdict</span><span class="p">(</span><span class="n">CONFIG</span><span class="p">),</span> <span class="n">extra_objects</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="n">EXTRA_OBJECTS</span><span class="p">),</span>
                      <span class="n">schedule</span><span class="o">=</span><span class="n">LONG_SCHEDULE</span><span class="p">,</span> <span class="n">surface_samples</span><span class="o">=</span><span class="mi">640_000</span><span class="p">,</span> <span class="n">cycle_seed</span><span class="o">=</span><span class="mi">731566</span><span class="p">)</span>
@@ -8898,7 +8897,7 @@ Four-object final modules: /Users/antoine/prog/random_research/output/radiance-c
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>Longer schedule: {'coordinate_text_to_field': 3000, 'each_stage_pretrain': 1750, 'full_chain_finetune': 1750, 'extra_full_chain': 1750}
-Isolated output: /Users/antoine/prog/random_research/output/radiance-cycle-v2-four-objects-steps-3000-1750-1750-1750
+Isolated output: /Users/antoine/prog/random_research/radiance-fields-experiments/data/1/runs/width32
 </pre>
 </div>
 </div>
@@ -9180,7 +9179,7 @@ Apple
   Embedding cosine (Higher is better): 0.999942 → 0.999989 (Δ +0.000047)
   Independent field → embedding cosine (Higher is better): 0.991622 → 0.998981 (Δ +0.007358)
   Coordinate/text field novel-camera foreground PSNR (dB) (Higher is better): 24.886114 → 21.972513 (Δ -2.913601)
-Reusable modules: /Users/antoine/prog/random_research/output/radiance-cycle-v2-four-objects-steps-3000-1750-1750-1750/post-joined-stages/post_joint-01750
+Reusable modules: /Users/antoine/prog/random_research/radiance-fields-experiments/data/1/runs/width32/post-joined-stages/post_joint-01750
 </pre>
 </div>
 </div>
@@ -9257,9 +9256,7 @@ Reusable modules: /Users/antoine/prog/random_research/output/radiance-cycle-v2-f
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">radiance_cycle.experiment</span><span class="w"> </span><span class="kn">import</span> <span class="n">noise_diagnostics</span><span class="p">,</span> <span class="n">capacity_preview</span><span class="p">,</span> <span class="n">multiview_preview</span>
 <span class="n">LARGE_CONFIG</span> <span class="o">=</span> <span class="n">Config</span><span class="p">(</span><span class="o">**</span><span class="p">{</span><span class="o">**</span><span class="n">asdict</span><span class="p">(</span><span class="n">CONFIG</span><span class="p">),</span> <span class="s1">'width'</span><span class="p">:</span> <span class="mi">48</span><span class="p">})</span>
-<span class="n">LARGE_ARTIFACTS</span> <span class="o">=</span> <span class="n">ROOT</span> <span class="o">/</span> <span class="p">(</span><span class="s1">'output/radiance-cycle-v2-four-objects-width48-steps-'</span>
-    <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">COORD_TEXT_TO_FIELD_STEPS</span><span class="si">}</span><span class="s1">-</span><span class="si">{</span><span class="n">EACH_STAGE_PRETRAIN_STEPS</span><span class="si">}</span><span class="s1">-'</span>
-    <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">FULL_CHAIN_FINETUNE_STEPS</span><span class="si">}</span><span class="s1">-</span><span class="si">{</span><span class="n">EXTRA_FULL_CHAIN_STEPS</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
+<span class="n">LARGE_ARTIFACTS</span> <span class="o">=</span> <span class="n">ROOT</span> <span class="o">/</span> <span class="s1">'radiance-fields-experiments/data/1/runs/width48'</span>
 <span class="n">LARGE_ARTIFACTS</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="n">large_sizes</span> <span class="o">=</span> <span class="n">write_model_report</span><span class="p">(</span><span class="n">CONFIG</span><span class="p">,</span> <span class="n">details_path</span><span class="p">,</span> <span class="n">comparison_config</span><span class="o">=</span><span class="n">LARGE_CONFIG</span><span class="p">)[</span><span class="s1">'comparison'</span><span class="p">]</span>
 <span class="nb">print</span><span class="p">(</span><span class="s1">'Reference full-chain parameters:'</span><span class="p">,</span> <span class="n">model_sizes</span><span class="p">[</span><span class="s1">'cycle'</span><span class="p">][</span><span class="s1">'parameters'</span><span class="p">])</span>
@@ -9675,7 +9672,7 @@ Apple — residual diagnostics (Lower is better)
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Wider reusable modules: /Users/antoine/prog/random_research/output/radiance-cycle-v2-four-objects-width48-steps-3000-1750-1750-1750/post-joined-stages/post_joint-01750
+<pre>Wider reusable modules: /Users/antoine/prog/random_research/radiance-fields-experiments/data/1/runs/width48/post-joined-stages/post_joint-01750
 </pre>
 </div>
 </div>
