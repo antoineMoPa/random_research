@@ -1,5 +1,7 @@
 """Deterministic local mesh teachers and the existing frozen text embedding."""
 from pathlib import Path
+import hashlib
+import json
 import numpy as np
 import torch
 import trimesh
@@ -8,8 +10,8 @@ from .mesh import load_object, render_mesh
 
 UPRIGHT = (-0.07358083873987198,0.08095066249370575,-0.20533037185668945,0.9725596308708192)
 
-def object_specs(root):
-    return [
+def object_specs(root, extra_objects=()):
+    specs = [
         dict(name='Car',path=root/'pages/3d_games_and_rendering_research/models/flying-cars/hover-van.glb',
              description='An orange and cream hovering delivery van with blue windows.',upright=UPRIGHT),
         dict(name='Bench',path=root/'pages/3d_games_and_rendering_research/neural-lod/jobines/bench.glb',
@@ -17,6 +19,21 @@ def object_specs(root):
         dict(name='Streetlamp',path=root/'pages/3d_games_and_rendering_research/neural-lod/jobines/lamp.glb',
              description='A tall green metal streetlamp with a curved arm and a glowing lamp.',upright=None),
     ]
+
+    if len(set(extra_objects)) != len(extra_objects):
+        raise ValueError('Extra objects must be unique')
+    assets = json.loads(Path(__file__).with_name('assets.json').read_text())['assets']
+    for key in extra_objects:
+        if key not in assets:
+            raise ValueError(f'Unknown extra object: {key}. Available: {tuple(assets)}')
+        asset = assets[key]
+        path = root / asset['path']
+        if not path.exists():
+            raise FileNotFoundError(f'Missing {key}: {path}. Run PYTHONPATH=notebooks python -m radiance_cycle.fetch_assets')
+        if hashlib.sha256(path.read_bytes()).hexdigest() != asset['source_sha256']:
+            raise ValueError(f'Selected asset hash differs: {key}')
+        specs.append(dict(asset, path=path, upright=None))
+    return specs
 
 
 def surface_field(obj, side, samples=300_000, seed=731565):
@@ -55,8 +72,8 @@ def embed(specs, root, offline=True):
     return vectors.clone()
 
 
-def build_dataset(root, config, samples=300_000, offline=True):
-    specs = object_specs(Path(root))
+def build_dataset(root, config, samples=300_000, offline=True, extra_objects=()):
+    specs = object_specs(Path(root), extra_objects=extra_objects)
     fields,images,multiview,heldout = [],[],[],[]
     def rgb(image):
         return torch.from_numpy((image[...,:3]*image[...,3:]+np.array(BACKGROUND)*(1-image[...,3:])).astype('float32'))

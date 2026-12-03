@@ -48,3 +48,30 @@ This notebook runs independently of other notebooks: it builds targets from loca
 Joint fine-tuning restarts Adam at one tenth the independent-stage learning rate, protecting the learned decoders while their inputs shift from teacher tensors to predicted tensors. Cycle initialization uses its own fixed seed, independent of direct-fit training length.
 
 Each face of the six-view target is 64×64 (the full grid is 192×128). Training uses 640,000 surface samples per object. Saved HTML results are linked from the homepage’s Notebooks section.
+
+## V2: additional joint training
+
+`../neural-radiance-cycle-v2.ipynb` copies the baseline and adds 1,400 joint updates from its saved `joint-01400` checkpoint. It preserves Adam moments, LR 0.0002, intermediate supervision, image-cycle loss, and 0.5 × teacher-input losses. The copy uses `output/radiance-cycle-v2/`; the original notebook and checkpoint are preserved. When local baseline tensors exist they are copied; a fresh clone runs the copied baseline recipe before continuation.
+
+`continue_joint(data, config, checkpoint, directory, steps=1400)` accepts a joint checkpoint directory and writes `post_joint-NNNNN` stage exports, training states, previews, and intermediates to a separate directory. `source.json` records the source checkpoint, source step, additional steps, and saved learning rates. Post-joint step numbers count additional updates. The notebook saves and displays before/after measurements, including physical novel-camera foreground PSNR (Higher is better) and independent entry-point embedding cosine. Change the output directory or set `RETRAIN=True` after changing settings.
+
+The **same v2 notebook**, sections 7–8, also tests adding only `apple` to make four objects. `build_dataset(..., extra_objects=('apple',))` opts into that asset; the default remains the original three. Install the radiance requirements (including `usd-core`) and run `PYTHONPATH=notebooks .venv/bin/python -m radiance_cycle.fetch_assets` once to fetch or verify the pinned apple. The manifest contains its source, SHA-256, license, and attribution. USD meshes retain authored material/display colors and explicit up-axis mapping; unsupported or missing colors are rejected.
+
+The four-object run uses `output/radiance-cycle-v2-four-objects/` and repeats the same 2,400 direct, 600 independent, 1,400 joint, and 1,400 post-joint steps from scratch. It retains the three-object outputs above it, checks that the original targets match, and saves `three-vs-four.json` with per-object differences. No separate four-object notebook is needed.
+
+## Architecture and explicit step controls
+
+The v2 notebook generates [model details](../neural-radiance-cycle-v2-model-details.md) and [JSON counts](../neural-radiance-cycle-v2-model-details.json). The five-stage chain has 1,952,760 trainable parameters (7.449 MiB of FP32 weights); the separate coordinate/text field comparator has 75,236 parameters (0.287 MiB). The report includes every stage's tensor shapes and counts, complete PyTorch module trees, and the distinction between raw weights, optimizer memory, and the external frozen text encoder.
+
+The v2 notebook uses these names:
+
+| Notebook setting | Trained mapping(s) |
+|---|---|
+| `COORD_TEXT_TO_FIELD_STEPS` | Separate XYZ + embedding → field comparator |
+| `EACH_STAGE_PRETRAIN_STEPS` | All five stages, each using clean teacher inputs: embedding→image, image→six views, six views→field, field→image, image→embedding |
+| `FULL_CHAIN_FINETUNE_STEPS` | All five in one differentiable embedding→image→six views→field→image→embedding chain, retaining teacher-input losses |
+| `EXTRA_FULL_CHAIN_STEPS` | Additional full-chain updates using the same saved Adam state |
+
+There is no single image→field module. The route is image→six views→field. Each pretraining step updates all five stages, so the count applies to each stage rather than being divided among them. Trainer keyword arguments `teacher_steps` and `joint_steps` are retained for compatibility and receive the explicitly named notebook values.
+
+Section 10 reruns four objects with +25% over the current settings: 3,000 coordinate-field steps and 1,750 steps in each of the three chain-training phases. Current pretraining settings had been changed to 1,400 before this request; the previous executed reference used 600. The notebook records both schedules rather than describing the saved-reference comparison as a uniform 25% increase. Historical sections retain their completed 2,400/600/1,400/1,400 recipe via `REFERENCE_SCHEDULE`; the longer run uses a separate directory whose name includes all four step counts, plus a manifest and dataset hash.

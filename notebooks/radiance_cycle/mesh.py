@@ -7,6 +7,21 @@ import trimesh
 from trimesh.ray.ray_pyembree import RayMeshIntersector
 
 def load_object(spec):
+    if spec['path'].suffix == '.usda':
+        from .usd import read_usd_mesh, linear_rgb_to_srgb, ColorSource
+        mesh, _, up_axis = read_usd_mesh(spec['path'])
+        provenance = mesh.metadata['color_source']
+        if not np.all(np.isin(provenance, [ColorSource.MATERIAL, ColorSource.DISPLAY_COLOR])):
+            raise ValueError('USD target contains missing or unsupported material colors')
+        rgba = mesh.metadata['rgba_linear'].copy()
+        rgba[:, :3] = linear_rgb_to_srgb(rgba[:, :3])
+        mesh.visual = trimesh.visual.ColorVisuals(mesh=mesh, vertex_colors=np.rint(rgba*255).astype(np.uint8))
+        # Explicit world-axis maps preserve handedness and make Y the vertical axis.
+        axes = {'Y': np.eye(3), 'Z': np.array([[1,0,0],[0,0,1],[0,-1,0]]),
+                'X': np.array([[0,-1,0],[1,0,0],[0,0,1]])}
+        mesh.vertices = mesh.vertices @ axes[up_axis].T
+        mesh.vertices = (mesh.vertices-mesh.bounds.mean(axis=0)) * (1.65/np.ptp(mesh.vertices,axis=0).max())
+        return dict(spec=spec, mesh=mesh, rays=RayMeshIntersector(mesh), rgba=mesh.visual.vertex_colors.astype(np.float32)/255)
     scene = trimesh.load_scene(spec['path'], process=False)
     parts = []
     for node in scene.graph.nodes_geometry:
