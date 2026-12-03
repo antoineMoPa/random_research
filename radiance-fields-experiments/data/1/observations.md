@@ -1,8 +1,8 @@
 # Radiance cycle v2: post-joint continuation
 
-Notebook: [neural-radiance-cycle-v2.ipynb](neural-radiance-cycle-v2.ipynb). Saved HTML: [v2 results](../pages/notebooks/neural-radiance-cycle-v2.html).
+Notebook: [experiment 1](../../1.ipynb). Saved HTML: [saved results](index.html).
 
-Copied the restored three-object baseline and continued `joint-01400` for another 1,400 updates. Adam moments and LR 0.0002 were retained. Losses, 0.5 teacher-input supervision, seeds, architecture, target data, and evaluation cameras were unchanged. The original notebook and `output/radiance-cycle/` tensors were preserved. V2 tensors and machine-readable comparisons live locally under `output/radiance-cycle-v2/`; results and plots are embedded in the notebook for review without tensors.
+Copied the restored three-object baseline and continued `joint-01400` for another 1,400 updates. Adam moments and LR 0.0002 were retained. Losses, 0.5 teacher-input supervision, seeds, architecture, target data, and evaluation cameras were unchanged. The original notebook and `output/radiance-cycle/` tensors were preserved. V2 tensors and machine-readable comparisons live locally under `radiance-fields-experiments/data/1/runs/three-objects/`; results and plots are embedded in the notebook for review without tensors.
 
 | Object | Learned last-image PSNR (Higher is better), before → after | Physical novel-camera foreground PSNR (Higher is better), before → after |
 |---|---:|---:|
@@ -29,7 +29,7 @@ Apple: **32.99 dB (Higher is better)** learned final-image PSNR (Higher is bette
 
 These are one-seed fitting results for the known training objects. The physically rendered field and learned image decoder must be assessed separately; a convincing learned image does not establish accurate geometry.
 
-Optional asset: pinned NVIDIA SimReady apple, with authored material colors and CC BY 4.0 attribution in `radiance_cycle/assets.json`. Run `PYTHONPATH=notebooks .venv/bin/python -m radiance_cycle.fetch_assets` to retrieve it. Artifacts are isolated under `output/radiance-cycle-v2-four-objects/`. The three-object sections remain in this notebook above the four-object extension. Four-object cycle training starts from scratch; 600 independent, 1,400 joint, and 1,400 post-joint updates. The direct comparator is refit for 2,400 steps. The extra post-joint phase retains Adam moments and LR 0.0002. Nine tests pass; full notebook execution validates both experiments.
+Optional asset: pinned NVIDIA SimReady apple, with authored material colors and CC BY 4.0 attribution in `radiance_cycle/assets.json`. Run `PYTHONPATH=radiance-fields-experiments/data .venv/bin/python -m radiance_cycle.fetch_assets` to retrieve it. Artifacts are isolated under `radiance-fields-experiments/data/1/runs/four-objects/`. The three-object sections remain in this notebook above the four-object extension. Four-object cycle training starts from scratch; 600 independent, 1,400 joint, and 1,400 post-joint updates. The direct comparator is refit for 2,400 steps. The extra post-joint phase retains Adam moments and LR 0.0002. Nine tests pass; full notebook execution validates both experiments.
 
 Adding the apple leaves the learned final images broadly comparable: car −0.01 dB (Higher is better), bench +0.88 dB (Higher is better), and streetlamp −0.18 dB (Higher is better). Physical novel-camera foreground PSNR (Higher is better) changes by −0.98, −0.24, and +0.53 dB (Higher is better), respectively. The apple is recognizable through the learned image decoder, but its physically rendered field remains noisy. For the apple, the extra post-joint phase improves learned-image PSNR (Higher is better) from 30.32 to 32.99 dB (Higher is better) while physical foreground PSNR (Higher is better) declines from 17.39 to 16.99 dB (Higher is better); the image/geometry gap persists.
 
@@ -47,7 +47,7 @@ The current settings increased by 25%: **2,400/1,400/1,400/1,400 → 3,000/1,750
 
 Mean per-object change: **+5.42 dB (Higher is better)** learned final-image PSNR (Higher is better) and **+0.26 dB (Higher is better)** physical novel-camera foreground PSNR (Higher is better). These are arithmetic averages of per-object dB (Higher is better) values, not pooled-pixel PSNR (Higher is better). See the previews and individual rows for regressions. This single-seed fit does not establish generalization or isolate the effect of each phase. The physical renderer remains the geometry check; the learned decoder can produce good images from noisy fields.
 
-Model details: [Markdown](neural-radiance-cycle-v2-model-details.md), [JSON](neural-radiance-cycle-v2-model-details.json). Ten tests pass, including a check that architecture inspection preserves the next seeded model initialization. The full v2 notebook was re-executed from a fresh kernel, with the prior completed schedules retained. New artifacts are isolated under `output/radiance-cycle-v2-four-objects-steps-3000-1750-1750-1750`.
+Model details: [Markdown](model-details.md), [JSON](model-details.json). Ten tests pass, including a check that architecture inspection preserves the next seeded model initialization. The full v2 notebook was re-executed from a fresh kernel, with the prior completed schedules retained. New artifacts are isolated under `radiance-fields-experiments/data/1/runs/width32`.
 
 All four learned final-image scores improve in this run. The apple accounts for most of the physical-field gain (+1.00 dB (Higher is better) foreground PSNR (Higher is better)); car +0.02 dB (Higher is better), bench −0.03 dB (Higher is better), and streetlamp +0.06 dB (Higher is better) are nearly unchanged. The cleaner learned images therefore do not indicate that the noisy physical-field bottleneck has been resolved.
 
@@ -76,7 +76,7 @@ Mean per-object learned final-image PSNR (Higher is better) changes by **+2.04 d
 
 Mean residual first-difference RMS (Lower is better) changes by **-27.3%** for text→image background, **-15.4%** for learned-image background, and **-5.1%** for physical novel-camera foreground. Negative percentages mean less high-frequency residual error. These target-relative scores also include structured errors from missing details or misplaced geometry, so they are not a pure noise estimate. Use the side-by-side previews to judge appearance. The activation comparison remains deferred.
 
-[Shared model details](neural-radiance-cycle-v2-model-details.html). Artifacts: `output/radiance-cycle-v2-four-objects-width48-steps-3000-1750-1750-1750`. Thirteen notebook tests pass, including constant-bias/checkerboard/boundary-mask diagnostics. Full same-notebook fresh-kernel execution completed with 23 code cells.
+[Shared model details](model-details.html). Artifacts: `radiance-fields-experiments/data/1/runs/width48`. Thirteen notebook tests pass, including constant-bias/checkerboard/boundary-mask diagnostics. Full same-notebook fresh-kernel execution completed with 23 code cells.
 
 In this run, more capacity reduces image speckle: mean background residual first-difference RMS (Lower is better) drops 27.3% for text→image and 15.4% for the learned final image. Physical novel-camera foreground residual first-difference RMS (Lower is better) drops only 5.1%, and the physically rendered fields remain visibly mottled. Physical foreground PSNR (Higher is better) improves for car, bench, and apple, while streetlamp declines by 0.09 dB (Higher is better). The gain is stronger in the learned images than in the 3D field, and is not uniform across objects.
 

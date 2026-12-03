@@ -1,0 +1,110 @@
+{
+  "config": {
+    "text_dim": 384,
+    "image_side": 64,
+    "field_side": 32,
+    "tokens": 8,
+    "width": 48,
+    "heads": 4,
+    "blocks": 2
+  },
+  "stages": {
+    "text_to_image": {
+      "parameters": 115608,
+      "trainable_parameters": 115608,
+      "parameter_bytes": 462432,
+      "buffer_bytes": 0
+    },
+    "image_to_multiview": {
+      "parameters": 563352,
+      "trainable_parameters": 563352,
+      "parameter_bytes": 2253408,
+      "buffer_bytes": 0
+    },
+    "multiview_to_field": {
+      "parameters": 1283224,
+      "trainable_parameters": 1283224,
+      "parameter_bytes": 5132896,
+      "buffer_bytes": 0
+    },
+    "field_to_image": {
+      "parameters": 899736,
+      "trainable_parameters": 899736,
+      "parameter_bytes": 3598944,
+      "buffer_bytes": 0
+    },
+    "image_to_text": {
+      "parameters": 114120,
+      "trainable_parameters": 114120,
+      "parameter_bytes": 456480,
+      "buffer_bytes": 0
+    }
+  },
+  "cycle": {
+    "parameters": 2976040,
+    "trainable_parameters": 2976040,
+    "parameter_bytes": 11904160,
+    "buffer_bytes": 0
+  },
+  "coordinate_text_to_field": {
+    "parameters": 99092,
+    "trainable_parameters": 99092,
+    "parameter_bytes": 396368,
+    "buffer_bytes": 16
+  },
+  "comparison": {
+    "config": {
+      "text_dim": 384,
+      "image_side": 64,
+      "field_side": 32,
+      "tokens": 8,
+      "width": 72,
+      "heads": 4,
+      "blocks": 2
+    },
+    "stages": {
+      "text_to_image": {
+        "parameters": 200256,
+        "trainable_parameters": 200256,
+        "parameter_bytes": 801024,
+        "buffer_bytes": 0
+      },
+      "image_to_multiview": {
+        "parameters": 868032,
+        "trainable_parameters": 868032,
+        "parameter_bytes": 3472128,
+        "buffer_bytes": 0
+      },
+      "multiview_to_field": {
+        "parameters": 1944256,
+        "trainable_parameters": 1944256,
+        "parameter_bytes": 7777024,
+        "buffer_bytes": 0
+      },
+      "field_to_image": {
+        "parameters": 1376448,
+        "trainable_parameters": 1376448,
+        "parameter_bytes": 5505792,
+        "buffer_bytes": 0
+      },
+      "image_to_text": {
+        "parameters": 198768,
+        "trainable_parameters": 198768,
+        "parameter_bytes": 795072,
+        "buffer_bytes": 0
+      }
+    },
+    "cycle": {
+      "parameters": 4587760,
+      "trainable_parameters": 4587760,
+      "parameter_bytes": 18351040,
+      "buffer_bytes": 0
+    },
+    "coordinate_text_to_field": {
+      "parameters": 138716,
+      "trainable_parameters": 138716,
+      "parameter_bytes": 554864,
+      "buffer_bytes": 16
+    }
+  }
+}

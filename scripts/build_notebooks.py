@@ -71,6 +71,33 @@ def rewrite_notebook_links(html, source, output, root):
     return re.sub(r"href=([\"'])(.*?)\1", replace, html)
 
 
+def entry_order(entry):
+    title, source, _output = entry
+    if source.parent.name == 'radiance-fields-experiments' and source.stem.isdecimal():
+        return (1, int(source.stem), title)
+    return (0, title, source.as_posix())
+
+
+def notebook_targets(root):
+    """Numbered experiments keep every generated file under their data/ folder."""
+    sources = root / 'notebooks'
+    targets = []
+    for path in sorted(sources.rglob('*.ipynb')):
+        relative = path.relative_to(sources)
+        if any(part.startswith('.') for part in relative.parts):
+            continue
+        targets.append((path, root/'pages/notebooks'/relative.with_suffix('.html'),
+                        root/'pages/notebooks/.build-state.json', relative.as_posix()))
+    experiments = root / 'radiance-fields-experiments'
+    numbered = list(experiments.glob('*.ipynb'))
+    if any(not path.stem.isdecimal() or int(path.stem)<1 for path in numbered):
+        raise ValueError('Radiance experiments must use positive numbered notebook filenames')
+    for path in sorted(numbered, key=lambda item:int(item.stem)):
+        targets.append((path, experiments/'data'/path.stem/'index.html',
+                        experiments/'data/build-state.json', path.name))
+    return targets
+
+
 def update_index(root, entries):
     index = root / "index.html"
     text = index.read_text(encoding="utf-8")
@@ -78,9 +105,15 @@ def update_index(root, entries):
              '      <h2 id="notebooks-title">Notebooks</h2>',
              '      <p>Saved code, plots, and results. Download a notebook to run it in Jupyter.</p>',
              "      <ul>"]
-    for title, source, output in sorted(entries):
+    legacy_titles = {'neural-radiance-cycle.ipynb': 'Radiance cycle · original three-object baseline'}
+    for title, source, output in sorted(entries, key=entry_order):
+        title = legacy_titles.get(source.name, title)
+        extra = ''
+        options = root / 'pages/experiments/baseline-options.html'
+        if source == root / 'notebooks/neural-radiance-cycle.ipynb' and options.exists():
+            extra = f' · <a href="{relative_url(options, root)}">baseline options</a>'
         lines.append(f'        <li><a href="{relative_url(output, root)}">{escape(title)}</a>'
-                     f' (<a href="{relative_url(source, root)}" download>.ipynb</a>)</li>')
+                     f' (<a href="{relative_url(source, root)}" download>.ipynb</a>{extra})</li>')
     lines += ["      </ul>", "    </section>", END]
     section = "\n".join(lines)
     if START in text and END in text:
@@ -96,24 +129,35 @@ def update_index(root, entries):
     atomic_write(index, text)
 
 
-def build(root, force=False, timeout=3600):
-    sources = root / "notebooks"
-    destination = root / "pages/notebooks"
-    state_path = destination / ".build-state.json"
-    state = json.loads(state_path.read_text()) if state_path.exists() else {}
-    paths = sorted(path for path in sources.rglob("*.ipynb")
-                   if not any(part.startswith(".") for part in path.relative_to(sources).parts))
-    if not paths:
-        raise ValueError(f"No notebooks found in {sources}")
+def build(root, force=False, timeout=3600, only=()):
+    targets = notebook_targets(root)
+    if not targets:
+        raise ValueError(f"No notebooks found in {root}")
+    states, next_states = {}, {}
+    for _path, _output, state_path, _key in targets:
+        if state_path not in states:
+            states[state_path] = json.loads(state_path.read_text()) if state_path.exists() else {}
+            next_states[state_path] = {}
+    selected = [(root / path).resolve() for path in only]
     exporter = HTMLExporter(embed_images=True, exclude_input_prompt=True, exclude_output_prompt=True)
-    entries, next_state = [], {}
-    for path in paths:
+    entries = []
+    for path, output, state_path, key in targets:
+        state = states[state_path]
         original = path.read_bytes()
         notebook = nbformat.reads(original.decode("utf-8"), as_version=4)
-        relative = path.relative_to(sources)
-        key = relative.as_posix()
+        relative = (path.relative_to(root / 'notebooks') if path.is_relative_to(root / 'notebooks')
+                    else path.relative_to(root))
+        if selected and not any(path.resolve() == choice or path.resolve().is_relative_to(choice) for choice in selected):
+            if key in state:
+                next_states[state_path][key] = state[key]
+            if output.exists():
+                entries.append((notebook_title(notebook, path.stem), path, output))
+            continue
         digest = code_hash(notebook)
-        if needs_execution(notebook, state.get(key), force):
+        locked = notebook.metadata.get('radiance_experiment', {}).get('locked', False)
+        if locked and needs_execution(notebook, None):
+            raise ValueError(f'Locked experiment has missing or failed saved outputs: {relative}')
+        if not locked and needs_execution(notebook, state.get(key), force):
             print(f"Executing: {relative}", flush=True)
             # A fresh kernel in this Python environment reconstructs all dependent state.
             NotebookClient(notebook, timeout=timeout, kernel_name="python3").execute(cwd=str(path.parent))
@@ -122,7 +166,6 @@ def build(root, force=False, timeout=3600):
             atomic_write(path, nbformat.writes(notebook))
         else:
             print(f"Using saved outputs: {relative}", flush=True)
-        output = destination / relative.with_suffix(".html")
         title = notebook_title(notebook, path.stem)
         html, _resources = exporter.from_notebook_node(notebook,
             resources={"metadata": {"name": path.stem, "path": str(path.parent)}})
@@ -133,14 +176,15 @@ def build(root, force=False, timeout=3600):
                       ' · Static export of saved results</nav>')
         html = re.sub(r"(<body\b[^>]*>)", lambda match: match.group(1) + navigation, html, count=1)
         atomic_write(output, html)
-        next_state[key] = digest
+        next_states[state_path][key] = digest
         # Keep successful work cached even if a later notebook fails.
         state[key] = digest
         atomic_write(state_path, json.dumps(state, indent=2) + "\n")
         entries.append((title, path, output))
         print(f"Exported: {output.relative_to(root)}", flush=True)
     update_index(root, entries)
-    atomic_write(state_path, json.dumps(next_state, indent=2) + "\n")
+    for state_path, next_state in next_states.items():
+        atomic_write(state_path, json.dumps(next_state, indent=2) + "\n")
     print(f"Built {len(entries)} notebook page(s); updated index.html.", flush=True)
 
 
@@ -149,8 +193,10 @@ def main():
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--force", action="store_true", help="Execute every notebook, including completed ones.")
     parser.add_argument("--timeout", type=int, default=3600, help="Execution timeout per cell, in seconds.")
+    parser.add_argument('--only', action='append', default=[], metavar='PATH',
+                        help='Build only this notebook or directory; repeat to select more. Keep other existing index entries.')
     args = parser.parse_args()
-    build(args.root.resolve(), args.force, args.timeout)
+    build(args.root.resolve(), args.force, args.timeout, only=args.only)
 
 
 if __name__ == "__main__":

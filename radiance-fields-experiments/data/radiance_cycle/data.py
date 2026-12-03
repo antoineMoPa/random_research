@@ -29,7 +29,7 @@ def object_specs(root, extra_objects=()):
         asset = assets[key]
         path = root / asset['path']
         if not path.exists():
-            raise FileNotFoundError(f'Missing {key}: {path}. Run PYTHONPATH=notebooks python -m radiance_cycle.fetch_assets')
+            raise FileNotFoundError(f'Missing {key}: {path}. Run PYTHONPATH=radiance-fields-experiments/data python -m radiance_cycle.fetch_assets')
         if hashlib.sha256(path.read_bytes()).hexdigest() != asset['source_sha256']:
             raise ValueError(f'Selected asset hash differs: {key}')
         specs.append(dict(asset, path=path, upright=None))

@@ -50,7 +50,8 @@ def main():
             sys.executable, "-m", "notebook", "--no-browser",
             "--ServerApp.ip=127.0.0.1",
             f"--ServerApp.root_dir={root}",
-            "--ServerApp.default_url=/tree/notebooks",
+            "--ServerApp.default_url=/tree/radiance-fields-experiments"
+            if (root / "radiance-fields-experiments").is_dir() else "--ServerApp.default_url=/tree/notebooks",
             f"--ServerApp.port={args.notebook_port}",
             "--ServerApp.port_retries=20",
         ], cwd=root, start_new_session=True)

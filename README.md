@@ -21,6 +21,8 @@ On Windows, use `py -3.13 -m venv .venv`, replace `.venv/bin/python` with `.venv
 
 Open `notebooks/neural-radiance-cycle.ipynb`. Saved outputs show the baseline without training. A fresh clone has no checkpoint tensors: set `OFFLINE=False` for the first public MiniLM model download, then Run All to build targets and reproduce the fit. Afterwards, `OFFLINE=True` reuses cached text weights. The existing dataset is exactly three objects; Sand3D is not required for this notebook. `RETRAIN=True` deliberately regenerates its results. Preserve an old run directory before changing settings.
 
+Radiance-field versions are in `radiance-fields-experiments/`: `1.ipynb` is the locked width-48 baseline and `2.ipynb` tests width 72. Only numbered notebooks appear at that level; reports, code, tests, HTML, and local runs live in `radiance-fields-experiments/data/`. See [the experiment guide](radiance-fields-experiments/data/README.md). Locked notebooks export saved outputs without automatic execution.
+
 `make notebooks` executes unfinished or changed notebooks before exporting HTML, so use it when you intend to run those experiments. The saved static pages can be viewed through `make serve` without retraining.
 
 ## Rebuild our shared browser library
@@ -53,7 +55,7 @@ The voxelizer writes sparse color/opacity grids under `data/voxels/` and invokes
 ## Checks
 
 ```sh
-PYTHONPATH=notebooks .venv/bin/python -m unittest discover -s notebooks/tests -v
+PYTHONPATH=radiance-fields-experiments/data .venv/bin/python -m unittest discover -s radiance-fields-experiments/data/tests -v
 .venv/bin/python -m unittest discover -s scripts/tests -v
 ```
 

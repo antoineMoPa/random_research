@@ -1,0 +1,20 @@
+{
+  "source_commit": "6df884f",
+  "reference_checkpoint_sha256": "4d6619f621f12d1033e11806760004300473715eab0e346587f38779d00e8ae8",
+  "reference_run": "runs/width48",
+  "config": {
+    "image_side": 64,
+    "field_side": 32,
+    "tokens": 8,
+    "width": 48,
+    "blocks": 2,
+    "heads": 4,
+    "text_dim": 384
+  },
+  "schedule": {
+    "coordinate_text_to_field": 3000,
+    "each_stage_pretrain": 1750,
+    "full_chain_finetune": 1750,
+    "extra_full_chain": 1750
+  }
+}
