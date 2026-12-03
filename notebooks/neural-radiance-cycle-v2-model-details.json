@@ -1,0 +1,55 @@
+{
+  "config": {
+    "text_dim": 384,
+    "image_side": 64,
+    "field_side": 32,
+    "tokens": 8,
+    "width": 32,
+    "heads": 4,
+    "blocks": 2
+  },
+  "stages": {
+    "text_to_image": {
+      "parameters": 69416,
+      "trainable_parameters": 69416,
+      "parameter_bytes": 277664,
+      "buffer_bytes": 0
+    },
+    "image_to_multiview": {
+      "parameters": 370472,
+      "trainable_parameters": 370472,
+      "parameter_bytes": 1481888,
+      "buffer_bytes": 0
+    },
+    "multiview_to_field": {
+      "parameters": 852776,
+      "trainable_parameters": 852776,
+      "parameter_bytes": 3411104,
+      "buffer_bytes": 0
+    },
+    "field_to_image": {
+      "parameters": 592168,
+      "trainable_parameters": 592168,
+      "parameter_bytes": 2368672,
+      "buffer_bytes": 0
+    },
+    "image_to_text": {
+      "parameters": 67928,
+      "trainable_parameters": 67928,
+      "parameter_bytes": 271712,
+      "buffer_bytes": 0
+    }
+  },
+  "cycle": {
+    "parameters": 1952760,
+    "trainable_parameters": 1952760,
+    "parameter_bytes": 7811040,
+    "buffer_bytes": 0
+  },
+  "coordinate_text_to_field": {
+    "parameters": 75236,
+    "trainable_parameters": 75236,
+    "parameter_bytes": 300944,
+    "buffer_bytes": 16
+  }
+}

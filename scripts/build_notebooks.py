@@ -2,13 +2,13 @@
 
 import argparse
 import hashlib
-from html import escape
+from html import escape, unescape
 import json
 import os
 from pathlib import Path
 import re
 import tempfile
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 import nbformat
 from nbclient import NotebookClient
@@ -55,6 +55,20 @@ def notebook_title(notebook, fallback):
 
 def relative_url(target, directory):
     return quote(Path(os.path.relpath(target, directory)).as_posix())
+
+
+def rewrite_notebook_links(html, source, output, root):
+    """Keep links to existing local notebook resources valid after HTML export."""
+    def replace(match):
+        url = urlsplit(unescape(match.group(2)))
+        if url.scheme or url.netloc or not url.path or url.path.startswith('/'):
+            return match.group(0)
+        target = (source.parent / unquote(url.path)).resolve()
+        if not target.is_file() or not target.is_relative_to(root.resolve()):
+            return match.group(0)
+        destination = urlunsplit(('', '', relative_url(target, output.parent.resolve()), url.query, url.fragment))
+        return f'href={match.group(1)}{escape(destination, quote=True)}{match.group(1)}'
+    return re.sub(r"href=([\"'])(.*?)\1", replace, html)
 
 
 def update_index(root, entries):
@@ -112,6 +126,7 @@ def build(root, force=False, timeout=3600):
         title = notebook_title(notebook, path.stem)
         html, _resources = exporter.from_notebook_node(notebook,
             resources={"metadata": {"name": path.stem, "path": str(path.parent)}})
+        html = rewrite_notebook_links(html, path, output, root)
         navigation = (f'<nav aria-label="Research navigation" style="padding:16px 24px;font:14px system-ui;line-height:1.6">'
                       f'<a href="{relative_url(root / "index.html", output.parent)}">Research home</a> · '
                       f'<a href="{relative_url(path, output.parent)}" download>Download notebook</a>'

@@ -1,8 +1,11 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 import torch
 from radiance_cycle.core import Config,Cycle,STAGES,FACES,render_field,ray_samples,save_modules,load_module,field_loss
+
+from radiance_cycle.experiment import train_cycle, continue_joint
 
 class RadianceCycleTests(unittest.TestCase):
     def setUp(self):
@@ -57,6 +60,38 @@ class RadianceCycleTests(unittest.TestCase):
                 value=module(value)
                 torch.testing.assert_close(value,outputs[name])
         torch.testing.assert_close(model.run(outputs['multiview_to_field'],start='field_to_image'),outputs['image_to_text'])
+
+    def test_post_joint_preserves_adam_and_matches_uninterrupted_training(self):
+        data = dict(text=torch.randn(2,12), image=torch.rand(2,4,4,3),
+                    multiview=torch.rand(2,8,12,3), field=torch.rand(2,4,4,4,4))
+        with tempfile.TemporaryDirectory() as temp, patch('radiance_cycle.experiment.preview'):
+            root = Path(temp)
+            full, _ = train_cycle(data, self.config, root/'full', teacher_steps=1,
+                                  joint_steps=3, report_every=3)
+            train_cycle(data, self.config, root/'split', teacher_steps=1,
+                        joint_steps=1, report_every=1)
+            source = root/'split/joint-00001'
+            original = (source/'training.pt').read_bytes()
+            resumed, history = continue_joint(data, self.config, source, root/'post',
+                                             steps=2, report_every=2)
+            for name, value in full.state_dict().items():
+                torch.testing.assert_close(value, resumed.state_dict()[name], rtol=0, atol=0)
+            saved = torch.load(root/'post/post_joint-00002/training.pt', weights_only=True)
+            self.assertEqual(saved['optimizer']['param_groups'][0]['lr'], 0.0002)
+            self.assertTrue(all(int(s['step']) == 3 for s in saved['optimizer']['state'].values()))
+            self.assertEqual([r['phase'] for r in history],
+                             ['independent', 'joint', 'post_joint', 'post_joint'])
+            self.assertEqual(original, (source/'training.pt').read_bytes())
+            for stage in STAGES:
+                torch.testing.assert_close(load_module(root/'post/post_joint-00002'/f'{stage}.pt').state_dict(),
+                                           resumed.stages[stage].state_dict())
+            for destination in (source, source.parent, source/'nested', source.parent/'sibling'):
+                with self.assertRaisesRegex(ValueError, 'separate'):
+                    continue_joint(data, self.config, source, destination, steps=1)
+            with self.assertRaisesRegex(ValueError, 'joint checkpoint'):
+                continue_joint(data, self.config, root/'split/independent-00001', root/'invalid', steps=1)
+            with self.assertRaisesRegex(ValueError, 'configuration'):
+                continue_joint(data, Config(), source, root/'invalid', steps=1)
 
     def test_independent_stage_rejects_wrong_shape(self):
         with self.assertRaises(ValueError):

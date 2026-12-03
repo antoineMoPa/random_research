@@ -38,8 +38,42 @@ def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, rep
     torch.manual_seed(seed)
     model = Cycle(config).to(device)
     optimizer = torch.optim.Adam(model.parameters(),lr=lr)
-    history=[]
-    for phase,steps in (('independent',teacher_steps),('joint',joint_steps)):
+    return _fit_cycle(model, data, directory, optimizer, [],
+                      (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr)
+
+
+def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu'):
+    """Continue a completed joint checkpoint with its Adam moments and learning rate.
+
+    Writes only to a separate directory; step numbers in post_joint are additional
+    steps, while history retains the original independent/joint measurements.
+    """
+    checkpoint, directory = Path(checkpoint).resolve(), Path(directory).resolve()
+    if directory == checkpoint or directory in checkpoint.parents or checkpoint.parent in directory.parents:
+        raise ValueError('Continuation output must be separate from the source checkpoint tree')
+    if steps < 1 or report_every < 1:
+        raise ValueError('Continuation steps and reporting interval must be positive')
+    saved = torch.load(checkpoint / 'training.pt', map_location=device, weights_only=True)
+    if saved['config'] != asdict(config):
+        raise ValueError('Checkpoint configuration does not match the requested model')
+    if saved['phase'] != 'joint':
+        raise ValueError('Post-joint training requires a joint checkpoint')
+    model = Cycle(config).to(device)
+    model.load_state_dict(saved['state'])
+    optimizer = torch.optim.Adam(model.parameters())
+    optimizer.load_state_dict(saved['optimizer'])
+    data = {k:v.to(device) if torch.is_tensor(v) else v for k,v in data.items()}
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / 'source.json').write_text(json.dumps(dict(checkpoint=str(checkpoint),
+        source_phase=saved['phase'], source_step=saved['step'], additional_steps=steps,
+        learning_rates=[group['lr'] for group in optimizer.param_groups]), indent=2))
+    return _fit_cycle(model, data, directory, optimizer, list(saved['history']),
+                      (('post_joint', steps),), report_every)
+
+
+def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None):
+    config = model.config
+    for phase,steps in phases:
         if phase=='joint':
             # Generated intermediates initially differ from teacher inputs.
             # Restart Adam gently to protect pretrained downstream decoders.
@@ -49,7 +83,7 @@ def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, rep
             optimizer.zero_grad(set_to_none=True)
             losses,_ = cycle_losses(model,data,teacher=phase=='independent')
             # Keep independent entry points usable after end-to-end fine-tuning.
-            if phase=='joint':
+            if phase in ('joint', 'post_joint'):
                 local,_ = cycle_losses(model,data,teacher=True)
                 loss = sum(losses.values())+0.5*sum(local.values())
             else:

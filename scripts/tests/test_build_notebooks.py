@@ -83,5 +83,26 @@ class NotebookBuildTest(unittest.TestCase):
             self.assertEqual(rendered.read_bytes(), previous_html)
 
 
+class NotebookResourceLinksTest(unittest.TestCase):
+    def test_local_report_link_survives_export_to_another_directory(self):
+        import runpy
+        rewrite = runpy.run_path(str(SCRIPT))['rewrite_notebook_links']
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'notebooks/nested/example.ipynb'
+            source.parent.mkdir(parents=True)
+            report = source.parent / 'model details.html'
+            report.write_text('<h1>Model details</h1>')
+            output = root / 'pages/notebooks/nested/example.html'
+            html = ('<a href="model%20details.html?view=full&amp;x=1#sizes">Open model details</a>'
+                    '<a href="https://example.com/report.html">External</a>'
+                    '<a href="#section">Jump</a><a href="missing.html">Missing</a>')
+            result = rewrite(html, source, output, root)
+            self.assertIn('href="../../../notebooks/nested/model%20details.html?view=full&amp;x=1#sizes"', result)
+            self.assertIn('href="https://example.com/report.html"', result)
+            self.assertIn('href="#section"', result)
+            self.assertIn('href="missing.html"', result)
+
+
 if __name__ == "__main__":
     unittest.main()
