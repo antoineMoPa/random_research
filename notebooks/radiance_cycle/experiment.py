@@ -5,7 +5,7 @@ import json
 import torch
 from torch.nn import functional as F
 from .core import (Config, Cycle, DirectField, STAGES, field_loss, render_field,
-                   save_modules, ISO)
+                   save_modules, ISO, BACKGROUND)
 
 
 def psnr(a,b):
@@ -191,3 +191,97 @@ def evaluate(model,data,direct_fields):
         row['independent_field_to_text_cosine'] = float(F.cosine_similarity(independent_model_text[i:i+1],data['text'][i:i+1]))
         report[spec['name']] = row
     return report
+
+
+@torch.no_grad()
+def residual_scores(prediction, target, mask):
+    """RGB RMSE and RMS first-differences of residuals within a fixed mask.
+
+    Both are lower-is-better, in RGB [0,1] units, without dB conversion. Adjacent
+    pairs must lie wholly inside the region, excluding foreground/background edges.
+    Difference RMS is sensitive to high-frequency errors, not a pure noise estimate:
+    missing geometry and misplaced details can increase it too.
+    """
+    residual = prediction - target
+    if prediction.shape != target.shape or mask.shape != target.shape[:-1]:
+        raise ValueError('Prediction, target, and region shapes must agree')
+    if not mask.any():
+        raise ValueError('The evaluated region must contain pixels')
+    dx = residual[..., :, 1:, :] - residual[..., :, :-1, :]
+    dy = residual[..., 1:, :, :] - residual[..., :-1, :, :]
+    mx = mask[..., :, 1:] & mask[..., :, :-1]
+    my = mask[..., 1:, :] & mask[..., :-1, :]
+    pairs = mx.sum() + my.sum()
+    if not pairs:
+        raise ValueError('The evaluated region needs adjacent pixels')
+    high_frequency = ((dx.square()*mx[..., None]).sum() +
+                      (dy.square()*my[..., None]).sum()) / (3*pairs)
+    return dict(rmse=float(residual[mask].square().mean().sqrt()),
+                difference_rms=float(high_frequency.sqrt()))
+
+
+@torch.no_grad()
+def noise_diagnostics(model, data):
+    """Use fixed mesh-derived foreground/background masks for both compared models."""
+    model.eval()
+    outputs = model(data['text'])
+    report = {}
+    background = data['image'].new_tensor(BACKGROUND)
+    for i, spec in enumerate(data['specs']):
+        physical = torch.stack([render_field(outputs['multiview_to_field'][i:i+1], yaw, pitch,
+                                model.config.image_side)[0]
+                                for yaw, pitch in ((31,17), (211,-23), (77,52))])
+        row = {}
+        for label, prediction, target in (
+                ('text_image', outputs['text_to_image'][i], data['image'][i]),
+                ('learned_image', outputs['field_to_image'][i], data['image'][i]),
+                ('physical_novel', physical, data['heldout'][i])):
+            foreground = (target-background).abs().amax(-1) > 1e-5
+            for region, mask in (('foreground', foreground), ('background', ~foreground)):
+                scores = residual_scores(prediction, target, mask)
+                row.update({f'{label}_{region}_{key}': value for key,value in scores.items()})
+        report[spec['name']] = row
+    return report
+
+
+@torch.no_grad()
+def capacity_preview(reference, larger, data, path):
+    """Fixed camera, RGB scale, and residual magnification for both models."""
+    import matplotlib.pyplot as plt
+    reference.eval(); larger.eval()
+    small, wide = reference(data['text']), larger(data['text'])
+    reference_views = render_field(small['multiview_to_field'], 31, 17, reference.config.image_side)
+    larger_views = render_field(wide['multiview_to_field'], 31, 17, larger.config.image_side)
+    fig, axes = plt.subplots(len(data['specs']), 8, figsize=(20, 2.6*len(data['specs'])), squeeze=False)
+    panels = (data['image'], small['text_to_image'], wide['text_to_image'],
+              (small['text_to_image']-data['image']).abs()*4,
+              (wide['text_to_image']-data['image']).abs()*4,
+              data['heldout'][:,0], reference_views, larger_views)
+    titles = ('Mesh target', 'Width 32: text → image', 'Width 48: text → image',
+              'Width 32: |error| ×4', 'Width 48: |error| ×4',
+              'Novel-camera mesh', 'Width 32: physical field', 'Width 48: physical field')
+    for i, spec in enumerate(data['specs']):
+        for ax, images, title in zip(axes[i], panels, titles):
+            ax.imshow(images[i].detach().cpu().clamp(0,1), origin='lower')
+            ax.set_title(title, fontsize=9); ax.axis('off')
+        axes[i,0].set_title(spec['name']+'\n'+titles[0], fontsize=9)
+    fig.tight_layout(); fig.savefig(path, dpi=120); plt.close(fig)
+
+
+@torch.no_grad()
+def multiview_preview(reference, larger, data, path):
+    """Show the six-view target and both image-to-six-view predictions explicitly."""
+    import matplotlib.pyplot as plt
+    reference.eval(); larger.eval()
+    small = reference(data['text'])['image_to_multiview']
+    wide = larger(data['text'])['image_to_multiview']
+    fig, axes = plt.subplots(len(data['specs']), 3, figsize=(14, 2.8*len(data['specs'])), squeeze=False)
+    for i, spec in enumerate(data['specs']):
+        panels = (data['multiview'][i], small[i], wide[i])
+        titles = (spec['name']+' — mesh six-view target',
+                  f'Width {reference.config.width}: image → six views\nPSNR (Higher is better): {psnr(small[i],data["multiview"][i]):.2f} dB (Higher is better)',
+                  f'Width {larger.config.width}: image → six views\nPSNR (Higher is better): {psnr(wide[i],data["multiview"][i]):.2f} dB (Higher is better)')
+        for ax, panel, title in zip(axes[i],panels,titles):
+            ax.imshow(panel.detach().cpu().clamp(0,1),origin='lower')
+            ax.set_title(title,fontsize=9); ax.axis('off')
+    fig.tight_layout(); fig.savefig(path,dpi=120); plt.close(fig)

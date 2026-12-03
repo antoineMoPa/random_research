@@ -5,7 +5,7 @@ from pathlib import Path
 import torch
 from radiance_cycle.core import Config,Cycle,STAGES,FACES,render_field,ray_samples,save_modules,load_module,field_loss
 
-from radiance_cycle.experiment import train_cycle, continue_joint
+from radiance_cycle.experiment import train_cycle, continue_joint, residual_scores
 
 class RadianceCycleTests(unittest.TestCase):
     def setUp(self):
@@ -96,6 +96,29 @@ class RadianceCycleTests(unittest.TestCase):
     def test_independent_stage_rejects_wrong_shape(self):
         with self.assertRaises(ValueError):
             Cycle(self.config).stages['field_to_image'](torch.rand(1,12))
+
+class ResidualScoresTests(unittest.TestCase):
+    def test_constant_bias_has_error_but_no_high_frequency_residual(self):
+        target = torch.zeros(2, 6, 6, 3)
+        scores = residual_scores(target+0.2, target, torch.ones(2,6,6,dtype=torch.bool))
+        self.assertAlmostEqual(scores['rmse'], 0.2, places=6)
+        self.assertEqual(scores['difference_rms'], 0)
+
+    def test_checkerboard_residual_increases_difference_score(self):
+        target = torch.zeros(6, 6, 3)
+        grid = torch.arange(6)[:,None] + torch.arange(6)[None,:]
+        prediction = (grid%2)[...,None].expand(6,6,3).float()*0.2
+        scores = residual_scores(prediction, target, torch.ones(6,6,dtype=torch.bool))
+        self.assertAlmostEqual(scores['difference_rms'], 0.2, places=6)
+
+    def test_mask_excludes_foreground_boundary(self):
+        target = torch.zeros(6, 6, 3)
+        prediction = target.clone(); prediction[:,3:] = 0.2
+        mask = torch.zeros(6,6,dtype=torch.bool); mask[:,:3] = True
+        self.assertEqual(residual_scores(prediction,target,mask)['difference_rms'], 0)
+        with self.assertRaisesRegex(ValueError,'contain pixels'):
+            residual_scores(prediction,target,torch.zeros_like(mask))
+
 
 if __name__=='__main__':
     unittest.main()

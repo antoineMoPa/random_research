@@ -50,3 +50,34 @@ Mean per-object change: **+5.42 dB (Higher is better)** learned final-image PSNR
 Model details: [Markdown](neural-radiance-cycle-v2-model-details.md), [JSON](neural-radiance-cycle-v2-model-details.json). Ten tests pass, including a check that architecture inspection preserves the next seeded model initialization. The full v2 notebook was re-executed from a fresh kernel, with the prior completed schedules retained. New artifacts are isolated under `output/radiance-cycle-v2-four-objects-steps-3000-1750-1750-1750`.
 
 All four learned final-image scores improve in this run. The apple accounts for most of the physical-field gain (+1.00 dB (Higher is better) foreground PSNR (Higher is better)); car +0.02 dB (Higher is better), bench −0.03 dB (Higher is better), and streetlamp +0.06 dB (Higher is better) are nearly unchanged. The cleaner learned images therefore do not indicate that the noisy physical-field bottleneck has been resolved.
+
+
+## 14. Wider-model result
+
+Width 32 → 48 increases the chain by **52.4%** and combined trainable models by **51.6%**. The four targets, GELU, losses, optimizer policy, and 3,000/1,750/1,750/1,750 update schedule are held fixed. The comparison is one seeded fit per width; it does not establish variability across seeds.
+
+| Object | Learned final-image PSNR (Higher is better), dB (Higher is better): width 32 → 48 | Physical novel-camera foreground PSNR (Higher is better), dB (Higher is better): width 32 → 48 |
+|---|---:|---:|
+| Car | 41.22 → 42.64 | 12.83 → 13.67 |
+| Bench | 39.88 → 40.22 | 17.58 → 17.94 |
+| Streetlamp | 37.78 → 40.47 | 18.79 → 18.69 |
+| Apple | 39.63 → 43.34 | 17.99 → 18.48 |
+
+Residual first-difference RMS **(Lower is better)**, in RGB [0,1] units:
+
+| Object | Text→image background (Lower is better): width 32 → 48 | Learned-image background (Lower is better): width 32 → 48 | Physical novel-camera foreground (Lower is better): width 32 → 48 |
+|---|---:|---:|---:|
+| Car | 0.008634 → 0.008262 | 0.009716 → 0.009103 | 0.170603 → 0.161938 |
+| Bench | 0.010840 → 0.007069 | 0.010657 → 0.010086 | 0.115897 → 0.116664 |
+| Streetlamp | 0.008193 → 0.006295 | 0.010295 → 0.007692 | 0.101630 → 0.097933 |
+| Apple | 0.009537 → 0.005426 | 0.008690 → 0.006405 | 0.087988 → 0.075187 |
+
+Mean per-object learned final-image PSNR (Higher is better) changes by **+2.04 dB (Higher is better)**; physical novel-camera foreground PSNR (Higher is better) changes by **+0.40 dB (Higher is better)**. These are arithmetic means of per-object scores rather than pooled-pixel scores.
+
+Mean residual first-difference RMS (Lower is better) changes by **-27.3%** for text→image background, **-15.4%** for learned-image background, and **-5.1%** for physical novel-camera foreground. Negative percentages mean less high-frequency residual error. These target-relative scores also include structured errors from missing details or misplaced geometry, so they are not a pure noise estimate. Use the side-by-side previews to judge appearance. The activation comparison remains deferred.
+
+[Shared model details](neural-radiance-cycle-v2-model-details.html). Artifacts: `output/radiance-cycle-v2-four-objects-width48-steps-3000-1750-1750-1750`. Thirteen notebook tests pass, including constant-bias/checkerboard/boundary-mask diagnostics. Full same-notebook fresh-kernel execution completed with 23 code cells.
+
+In this run, more capacity reduces image speckle: mean background residual first-difference RMS (Lower is better) drops 27.3% for text→image and 15.4% for the learned final image. Physical novel-camera foreground residual first-difference RMS (Lower is better) drops only 5.1%, and the physically rendered fields remain visibly mottled. Physical foreground PSNR (Higher is better) improves for car, bench, and apple, while streetlamp declines by 0.09 dB (Higher is better). The gain is stronger in the learned images than in the 3D field, and is not uniform across objects.
+
+Presentation and file consolidation: the capacity comparison now explicitly shows image→six views for all four objects, with mesh targets and width-32/width-48 predictions in complete 2×3 camera grids. Both model sizes share the existing model-details report. Residual diagnostics and preview code live in `radiance_cycle/experiment.py`, with tests in `tests/test_radiance_cycle.py`; the five extra report/helper/test files were removed. Saved outputs and HTML were refreshed from existing checkpoints without retraining. All thirteen tests pass.
