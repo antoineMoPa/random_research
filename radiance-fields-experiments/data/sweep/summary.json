@@ -1,0 +1,71 @@
+{
+  "status": "complete",
+  "started_utc": "2026-12-03T13:47:03+00:00",
+  "controller_started_utc": "2026-12-03T13:54:20.060242+00:00",
+  "hard_deadline_utc": "2026-12-03T14:47:03+00:00",
+  "hard_deadline_epoch": 1796309223.0,
+  "training_deadline_epoch": 1796309103.0,
+  "stop_policy": {
+    "image_gain_db": 0.5,
+    "physical_gain_db": 0.2,
+    "consecutive_weak_runs": 2
+  },
+  "baseline": 2,
+  "source_commit": "07851d916925527e80a527623d77847239d97d79",
+  "pid": 86065,
+  "runs": [
+    {
+      "number": 3,
+      "parent": 2,
+      "width": 104,
+      "parameters": {
+        "chain": 6880080,
+        "direct": 198716,
+        "total": 7078796
+      },
+      "status": "complete",
+      "elapsed_seconds": 312.6531751155853,
+      "deltas": {
+        "first_image_psnr": -26.54500675201416,
+        "six_view_psnr": -24.829495906829834,
+        "last_image_psnr": -23.353232383728027,
+        "cycle_foreground_psnr": -0.33038949966430664
+      },
+      "noise_changes": {
+        "text_image_background_difference_rms": 680.8218921471544,
+        "learned_image_background_difference_rms": 407.0883211662268,
+        "physical_novel_foreground_difference_rms": -4.091968992565631
+      },
+      "mean_image_gain": -24.909245014190674,
+      "physical_gain": -0.33038949966430664
+    },
+    {
+      "number": 4,
+      "parent": 3,
+      "width": 148,
+      "parameters": {
+        "chain": 10299540,
+        "direct": 294592,
+        "total": 10594132
+      },
+      "status": "complete",
+      "elapsed_seconds": 446.4844617843628,
+      "deltas": {
+        "first_image_psnr": 2.9686684608459473,
+        "six_view_psnr": -8.085803985595703,
+        "last_image_psnr": -8.393537521362305,
+        "cycle_foreground_psnr": -1.766524314880371
+      },
+      "noise_changes": {
+        "text_image_background_difference_rms": -64.91653910178438,
+        "learned_image_background_difference_rms": 41.952011077234005,
+        "physical_novel_foreground_difference_rms": -4.683107607637071
+      },
+      "mean_image_gain": -4.5035576820373535,
+      "physical_gain": -1.766524314880371
+    }
+  ],
+  "stop_reason": "diminishing_returns: two successive weak image and physical gains",
+  "finished_utc": "2026-12-03T14:07:01.451040+00:00",
+  "interpretation": "The stopping rule fired on two regressions, not on a smooth capacity plateau. Width 72 remains the best tested model under this fixed recipe. Width 104 had poor image pretraining; width 148 saturated its image\u2192six-views output and lost object distinctions. This points to a training/optimization limit at the unchanged schedule and learning rates, not proof of an intrinsic parameter ceiling. The reduced physical high-frequency residuals do not imply better geometry: collapsed or blurred predictions can lower that score while fidelity worsens."
+}

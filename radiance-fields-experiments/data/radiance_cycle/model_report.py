@@ -82,7 +82,7 @@ def write_model_report(config, destination, comparison_config=None):
         comparison, extra = _describe_model(comparison_config)
         report['comparison'] = comparison
         lines[4:4] = [f'## Reference model (width {config.width})', '']
-        lines.extend(['', f'## Wider model (width {comparison_config.width})', '', *extra[4:]])
+        lines.extend(['', f'## Comparison model (width {comparison_config.width})', '', *extra[4:]])
     destination.write_text('\n'.join(lines))
     destination.with_suffix('.json').write_text(json.dumps(report, indent=2)+'\n')
     # Keep the linked page beside the source notebook; export rewrites its relative link.

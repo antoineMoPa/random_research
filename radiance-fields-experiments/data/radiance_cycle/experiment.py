@@ -2,6 +2,7 @@
 from dataclasses import asdict
 from pathlib import Path
 import json
+import time
 import torch
 from torch.nn import functional as F
 from .core import (Config, Cycle, DirectField, STAGES, field_loss, render_field,
@@ -31,7 +32,7 @@ def cycle_losses(model, data, teacher=False):
     return losses,outputs
 
 
-def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, report_every=100, lr=0.002, device='cpu', seed=731566):
+def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, report_every=100, lr=0.002, device='cpu', seed=731566, deadline=None):
     directory = Path(directory)
     directory.mkdir(parents=True,exist_ok=True)
     data = {k:v.to(device) if torch.is_tensor(v) else v for k,v in data.items()}
@@ -39,10 +40,10 @@ def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, rep
     model = Cycle(config).to(device)
     optimizer = torch.optim.Adam(model.parameters(),lr=lr)
     return _fit_cycle(model, data, directory, optimizer, [],
-                      (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr)
+                      (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr, deadline)
 
 
-def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu'):
+def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None):
     """Continue a completed joint checkpoint with its Adam moments and learning rate.
 
     Writes only to a separate directory; step numbers in post_joint are additional
@@ -68,10 +69,10 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
         source_phase=saved['phase'], source_step=saved['step'], additional_steps=steps,
         learning_rates=[group['lr'] for group in optimizer.param_groups]), indent=2))
     return _fit_cycle(model, data, directory, optimizer, list(saved['history']),
-                      (('post_joint', steps),), report_every)
+                      (('post_joint', steps),), report_every, deadline=deadline)
 
 
-def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None):
+def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None, deadline=None):
     config = model.config
     for phase,steps in phases:
         if phase=='joint':
@@ -79,6 +80,11 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
             # Restart Adam gently to protect pretrained downstream decoders.
             optimizer = torch.optim.Adam(model.parameters(),lr=lr*0.1)
         for step in range(1,steps+1):
+            if deadline is not None and time.time() >= deadline:
+                torch.save(dict(config=asdict(config), state=model.state_dict(),
+                    optimizer=optimizer.state_dict(), phase=phase, step=step-1, history=history,
+                    status='time_limit'), directory/'time-limit.pt')
+                raise TimeoutError('Training time limit reached; partial state saved to time-limit.pt')
             model.train()
             optimizer.zero_grad(set_to_none=True)
             losses,_ = cycle_losses(model,data,teacher=phase=='independent')
@@ -110,7 +116,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
     return model,history
 
 
-def train_direct(data, config, steps=600, batch=768, lr=0.002, device='cpu'):
+def train_direct(data, config, steps=600, batch=768, lr=0.002, device='cpu', deadline=None):
     model = DirectField(config).to(device)
     optimizer = torch.optim.Adam(model.parameters(),lr=lr)
     fields = data['field'].to(device).flatten(1,3)
@@ -126,6 +132,8 @@ def train_direct(data, config, steps=600, batch=768, lr=0.002, device='cpu'):
     occupied = [train_ids[fields[i,train_ids,3]>0] for i in range(len(fields))]
     history=[]
     for step in range(1,steps+1):
+        if deadline is not None and time.time() >= deadline:
+            raise TimeoutError('Training time limit reached during coordinate-field fitting')
         object_ids = torch.arange(batch,device=device)%len(fields)
         point_ids = train_ids[torch.randint(len(train_ids),(batch,),device=device)]
         for i,choices in enumerate(occupied):
@@ -245,10 +253,12 @@ def noise_diagnostics(model, data):
 
 
 @torch.no_grad()
-def capacity_preview(reference, larger, data, path):
+def capacity_preview(reference, larger, data, path, reference_label=None, comparison_label=None):
     """Fixed camera, RGB scale, and residual magnification for both models."""
     import matplotlib.pyplot as plt
     reference.eval(); larger.eval()
+    reference_label = reference_label or f'Width {reference.config.width}'
+    comparison_label = comparison_label or f'Width {larger.config.width}'
     small, wide = reference(data['text']), larger(data['text'])
     reference_views = render_field(small['multiview_to_field'], 31, 17, reference.config.image_side)
     larger_views = render_field(wide['multiview_to_field'], 31, 17, larger.config.image_side)
@@ -257,9 +267,9 @@ def capacity_preview(reference, larger, data, path):
               (small['text_to_image']-data['image']).abs()*4,
               (wide['text_to_image']-data['image']).abs()*4,
               data['heldout'][:,0], reference_views, larger_views)
-    titles = ('Mesh target', f'Width {reference.config.width}: text → image', f'Width {larger.config.width}: text → image',
-              f'Width {reference.config.width}: |error| ×4', f'Width {larger.config.width}: |error| ×4',
-              'Novel-camera mesh', f'Width {reference.config.width}: physical field', f'Width {larger.config.width}: physical field')
+    titles = ('Mesh target', f'{reference_label}: text → image', f'{comparison_label}: text → image',
+              f'{reference_label}: |error| ×4', f'{comparison_label}: |error| ×4',
+              'Novel-camera mesh', f'{reference_label}: physical field', f'{comparison_label}: physical field')
     for i, spec in enumerate(data['specs']):
         for ax, images, title in zip(axes[i], panels, titles):
             ax.imshow(images[i].detach().cpu().clamp(0,1), origin='lower')
@@ -269,18 +279,20 @@ def capacity_preview(reference, larger, data, path):
 
 
 @torch.no_grad()
-def multiview_preview(reference, larger, data, path):
+def multiview_preview(reference, larger, data, path, reference_label=None, comparison_label=None):
     """Show the six-view target and both image-to-six-view predictions explicitly."""
     import matplotlib.pyplot as plt
     reference.eval(); larger.eval()
+    reference_label = reference_label or f'Width {reference.config.width}'
+    comparison_label = comparison_label or f'Width {larger.config.width}'
     small = reference(data['text'])['image_to_multiview']
     wide = larger(data['text'])['image_to_multiview']
     fig, axes = plt.subplots(len(data['specs']), 3, figsize=(14, 2.8*len(data['specs'])), squeeze=False)
     for i, spec in enumerate(data['specs']):
         panels = (data['multiview'][i], small[i], wide[i])
         titles = (spec['name']+' — mesh six-view target',
-                  f'Width {reference.config.width}: image → six views\nPSNR (Higher is better): {psnr(small[i],data["multiview"][i]):.2f} dB (Higher is better)',
-                  f'Width {larger.config.width}: image → six views\nPSNR (Higher is better): {psnr(wide[i],data["multiview"][i]):.2f} dB (Higher is better)')
+                  f'{reference_label}: image → six views\nPSNR (Higher is better): {psnr(small[i],data["multiview"][i]):.2f} dB (Higher is better)',
+                  f'{comparison_label}: image → six views\nPSNR (Higher is better): {psnr(wide[i],data["multiview"][i]):.2f} dB (Higher is better)')
         for ax, panel, title in zip(axes[i],panels,titles):
             ax.imshow(panel.detach().cpu().clamp(0,1),origin='lower')
             ax.set_title(title,fontsize=9); ax.axis('off')
