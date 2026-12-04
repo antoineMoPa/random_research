@@ -305,5 +305,52 @@ class ObjectCountQualityTests(unittest.TestCase):
             self.assertTrue(torch.equal(again['text'],result['text']))
 
 
+class ContinuationBudgetTests(unittest.TestCase):
+    def test_new_budget_keeps_prior_study_and_initial_anchors(self):
+        import json
+        from radiance_cycle.object_series import continue_study
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);prior=root/'radiance-fields-experiments/data/object-sweep';prior.mkdir(parents=True)
+            state=dict(status='time_limit',runs=[dict(number=i,gate=dict(passed=True),elapsed_seconds=10) for i in range(11,16)])
+            (prior/'summary.json').write_text(json.dumps(state));original=(prior/'summary.json').read_bytes()
+            snapshot=dict(noise={'A':{'physical_novel_foreground_rmse':0.1}},anchors={'A':0.1,'B':0.2})
+            (prior/'baseline.json').write_text(json.dumps(snapshot))
+            with patch('radiance_cycle.object_series.time.time',return_value=2000),patch('radiance_cycle.object_series.run_additions',return_value='ready') as run:
+                self.assertEqual(continue_study(root,6400,1000),'ready')
+            self.assertEqual(original,(prior/'summary.json').read_bytes())
+            new=json.loads((prior.parent/'object-sweep-2/baseline.json').read_text())
+            self.assertEqual(new['initial_anchors'],snapshot['anchors'])
+            self.assertEqual(run.call_args.args[5],5)
+            with self.assertRaises(FileExistsError):continue_study(root,6400,1000)
+
+    def test_continuation_resume_cannot_reset_deadline_or_cross_failure(self):
+        import json
+        from radiance_cycle.object_series import resume_continuation
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);folder=root/'radiance-fields-experiments/data/object-sweep-2';folder.mkdir(parents=True)
+            state=dict(hard_deadline_epoch=100,status='stopped',runs=[dict(gate=dict(passed=False))])
+            (folder/'summary.json').write_text(json.dumps(state))
+            with self.assertRaisesRegex(ValueError,'declared hard deadline'):resume_continuation(root,200)
+            with self.assertRaisesRegex(ValueError,'quality failure'):resume_continuation(root,100)
+
+    def test_phase_end_checkpoints_preserve_weights_and_optimizer(self):
+        from radiance_cycle.experiment import CheckpointPolicy
+        config=Config(text_dim=12,image_side=4,field_side=4,tokens=4,width=8,heads=2,blocks=1)
+        data=dict(text=torch.randn(2,12),image=torch.rand(2,4,4,3),multiview=torch.rand(2,8,12,3),field=torch.rand(2,4,4,4,4))
+        with tempfile.TemporaryDirectory() as directory,patch('radiance_cycle.experiment.preview'):
+            root=Path(directory)
+            for name,policy in [('all',CheckpointPolicy.REPORTS),('ends',CheckpointPolicy.PHASE_ENDS)]:
+                train_cycle(data,config,root/name,teacher_steps=2,joint_steps=2,report_every=1,checkpoint_policy=policy)
+            a=torch.load(root/'all/joint-00002/training.pt',weights_only=True);b=torch.load(root/'ends/joint-00002/training.pt',weights_only=True)
+            self.assertTrue(all(torch.equal(v,b['state'][k]) for k,v in a['state'].items()))
+            for key,row in a['optimizer']['state'].items():
+                for field,value in row.items():self.assertTrue(torch.equal(value,b['optimizer']['state'][key][field]))
+            self.assertTrue((root/'all/joint-00001/training.pt').exists())
+            self.assertFalse((root/'ends/joint-00001').exists())
+            continue_joint(data,config,root/'ends/joint-00002',root/'post',steps=2,report_every=1,checkpoint_policy=CheckpointPolicy.PHASE_ENDS)
+            self.assertTrue((root/'post/post_joint-00002/training.pt').exists())
+            self.assertFalse((root/'post/post_joint-00001').exists())
+
+
 if __name__=='__main__':
     unittest.main()

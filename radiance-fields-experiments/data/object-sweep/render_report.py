@@ -1,13 +1,15 @@
 """Audit completed object-count runs and rebuild the saved overview without training."""
 from pathlib import Path
-import sys,json,hashlib,re,base64,subprocess,math
+import sys,json,hashlib,re,base64,subprocess,math,argparse
 from datetime import datetime
 import torch,nbformat
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from nbconvert import HTMLExporter
-root=Path(__file__).resolve().parents[3];data=root/'radiance-fields-experiments/data';folder=data/'object-sweep'
+root=Path(__file__).resolve().parents[3];data=root/'radiance-fields-experiments/data'
+parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--study',choices=('object-sweep','object-sweep-2'),default='object-sweep')
+args=parser.parse_args();folder=data/args.study
 sys.path.insert(0,str(data))
 from radiance_cycle.core import Config,Cycle,render_field
 from radiance_cycle.object_series import physical_quality_gate,ERROR_KEY
@@ -19,11 +21,14 @@ torch.set_num_threads(4)
 base_data=torch.load(data/'10/runs/width104/dataset.pt',weights_only=True)
 corehash=hashlib.sha256((data/'radiance_cycle/core.py').read_bytes()).hexdigest()
 models={};targets={};metrics={};noise={};notes=[];previous_data=None
-for number in [10]+[r['number'] for r in state['runs']]:
+fresh_numbers={r['number'] for r in state['runs']}
+continued=state.get('continued_from_experiment')
+numbers=[10]+([continued] if continued and continued!=10 else [])+[r['number'] for r in state['runs']]
+for number in numbers:
  p=data/str(number);prov=json.loads((p/'provenance.json').read_text())
  n=nbformat.read(root/f'radiance-fields-experiments/{number}.ipynb',4);nbformat.validate(n)
  assert all(c.execution_count is not None and not any(o.output_type=='error' for o in c.outputs) for c in n.cells if c.cell_type=='code')
- if number != 10:
+ if number in fresh_numbers:
   g=json.loads((p/'quality-gate.json').read_text())
   n.metadata['radiance_experiment']['quality_accepted']=g['passed']
   worst=max(g['objects'].items(),key=lambda item:item[1]['ratio'])
@@ -45,29 +50,35 @@ for number in [10]+[r['number'] for r in state['runs']]:
  assert all(int(s['step'])==7000 for s in saved['optimizer']['state'].values())
  assert hashlib.sha256((p/prov['checkpoint']).read_bytes()).hexdigest()==prov['checkpoint_sha256']
  assert prov['shared_model_sha256']==corehash
- dataset=torch.load(p/'runs/width104/dataset.pt',weights_only=True)
+ dataset_path=p/'runs/width104/dataset.pt'
+ assert hashlib.sha256(dataset_path.read_bytes()).hexdigest()==prov['dataset_sha256']
+ dataset=torch.load(dataset_path,weights_only=True)
  for key in ('text','image','multiview','field','heldout'):assert torch.equal(dataset[key][:4],base_data[key])
  if previous_data is not None:
   count=len(previous_data['specs'])
   for key in ('text','image','multiview','field','heldout'):assert torch.equal(dataset[key][:count],previous_data[key])
  previous_data=dataset
  model=Cycle(Config(**prov['config']));model.load_state_dict(saved['state']);model.eval()
- write_model_report(Config(**prov['config']),p/'model-details.md')
+ if number in fresh_numbers:write_model_report(Config(**prov['config']),p/'model-details.md')
  models[number]=model;targets[number]=dataset
  metrics[number]=json.loads((p/'metrics.json').read_text());noise[number]=json.loads((p/'noise.json').read_text())
  assert list(metrics[number])==list(noise[number])==[spec['name'] for spec in dataset['specs']]
  assert len(metrics[number])==number-6
  assert all(math.isclose(noise[number][name][ERROR_KEY],10**(-row['cycle_foreground_psnr']/20),rel_tol=1e-5) for name,row in metrics[number].items())
- prov.update(locked=True,execution_status='complete',source_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),trainer_sha256=hashlib.sha256((data/'radiance_cycle/experiment.py').read_bytes()).hexdigest())
- if number==10:prov['replication']='Trained from scratch with the same seed and recipe; all metrics exactly match the source run.'
- (p/'provenance.json').write_text(json.dumps(prov,indent=2)+'\n')
+ if number in fresh_numbers:
+  prov.update(locked=True,execution_status='complete')
+  prov.setdefault('source_commit',subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip())
+  prov.setdefault('trainer_sha256',hashlib.sha256((data/'radiance_cycle/experiment.py').read_bytes()).hexdigest())
+  if state.get('checkpoint_policy'):prov['checkpoint_policy']=state['checkpoint_policy']
+  prov['quality_study']=args.study
+  (p/'provenance.json').write_text(json.dumps(prov,indent=2)+'\n')
  for c in n.cells:
   if c.cell_type=='code':
    for output in c.outputs:
     if output.output_type=='stream':assert all('(Higher is better)' in line for line in output.text.splitlines() if 'PSNR' in line)
 assert metrics[10]==json.loads((data/'9/metrics.json').read_text())
 # Re-evaluate sequential decisions with fixed original anchors.
-anchors={name:row[ERROR_KEY] for name,row in noise[10].items()}
+anchors=dict(snapshot.get('initial_anchors',{name:row[ERROR_KEY] for name,row in noise[10].items()}))
 for trial in state['runs']:
  number=trial['number'];g=physical_quality_gate(noise[10],noise[number],anchors)
  assert g==json.loads((data/str(number)/'quality-gate.json').read_text())
@@ -77,7 +88,7 @@ for trial in state['runs']:
   assert number==state['runs'][-1]['number']
   notes.append(f"Experiment {number} is the first quality failure. Failed per-object limits: {', '.join(g['failed_objects']) or 'none'}; all-object mean {'passes' if g['mean_passed'] else 'fails'}. No subsequent addition was trained.")
 accepted=[row for row in state['runs'] if row['gate']['passed']]
-chosen=accepted[-1] if accepted else dict(number=10,objects=4)
+chosen=accepted[-1] if accepted else dict(number=continued or 10,objects=(continued-6) if continued else 4)
 state['largest_accepted_experiment']=chosen['number']
 state['largest_accepted_object_count']=chosen['objects']
 state['quality_boundary_found']=any(not row['gate']['passed'] for row in state['runs'])
@@ -94,10 +105,10 @@ with torch.no_grad():
  views={number:torch.stack([render_field(model(dataset_for_model['text'])['multiview_to_field'],yaw,pitch,64)
          for yaw,pitch in ((31,17),(211,-23),(77,52))],dim=1)
         for number,model in models.items() for dataset_for_model in [targets[number]]}
-display_numbers=[10]
-if state['runs'] and not state['runs'][-1]['gate']['passed'] and last-1>10:
+display_numbers=[continued or 10]
+if state['runs'] and not state['runs'][-1]['gate']['passed'] and last-1>10 and last-1 not in display_numbers:
  display_numbers.append(last-1)
-if last!=10:display_numbers.append(last)
+if last not in display_numbers:display_numbers.append(last)
 fig,axes=plt.subplots(len(dataset['specs']),1+len(display_numbers),figsize=(6*(1+len(display_numbers)),2.8*len(dataset['specs'])),squeeze=False)
 for i,spec in enumerate(dataset['specs']):
  panels=[torch.cat(tuple(dataset['heldout'][i]),dim=1)]
@@ -110,8 +121,8 @@ for i,spec in enumerate(dataset['specs']):
   else:ax.imshow(panel.detach().cpu().clamp(0,1),origin='lower')
   ax.set_title(title,fontsize=9);ax.axis('off')
 fig.tight_layout();fig.savefig(folder/'physical-comparison.png',dpi=130);plt.close(fig)
-fig,axes=plt.subplots(1,2,figsize=(13,4.5))
 names=list(noise[last]);ratios=[];noise_ratios=[]
+fig,axes=plt.subplots(1,2,figsize=(max(13,1.2*len(names)+4),4.8))
 gate=json.loads((data/str(last)/'quality-gate.json').read_text()) if last!=10 else None
 for name in names:
  ratios.append(gate['objects'][name]['ratio'] if gate else 1.)
@@ -119,9 +130,11 @@ for name in names:
  noise_ratios.append(noise[last][name]['physical_novel_foreground_difference_rms']/base['physical_novel_foreground_difference_rms'] if base else float('nan'))
 axes[0].bar(names,ratios);axes[0].axhline(1.15,color='red',linestyle='--',label='15% maximum error increase');axes[0].set(ylabel='Foreground RMSE / fixed anchor (Lower is better)',title='Physical-render quality gate');axes[0].legend()
 axes[1].bar(names[:4],noise_ratios[:4]);axes[1].axhline(1,color='gray',linestyle='--');axes[1].set(ylabel='Residual first-difference RMS / four-object baseline\n(Lower is better)',title='Original objects: high-frequency residuals')
-display_labels={'Streetlamp':'Street\nlamp','Bench vise':'Bench\nvise','Espresso machine':'Espresso\nmachine','Kick scooter':'Kick\nscooter','Cash register':'Cash\nregister','Pedal trash bin':'Pedal\ntrash bin'}
+display_labels={'Streetlamp':'Street\nlamp','Bench vise':'Bench\nvise','Espresso machine':'Espresso\nmachine','Kick scooter':'Kick\nscooter','Cash register':'Cash\nregister','Pedal trash bin':'Pedal\ntrash bin','Food processor':'Food\nprocessor','Drawer cabinet':'Drawer\ncabinet','Vacuum cleaner':'Vacuum\ncleaner'}
 axes[0].set_xticks(range(len(names)),[display_labels.get(name,name) for name in names],fontsize=9)
 for ax in axes:ax.tick_params(axis='x',rotation=0);ax.grid(axis='y',alpha=.2)
+axes[0].tick_params(axis='x',rotation=30)
+for label in axes[0].get_xticklabels():label.set_ha('right')
 fig.tight_layout();fig.savefig(folder/'quality.png',dpi=140);plt.close(fig)
 lines=['','## Findings','',*notes,'',
  '[Pinned optional meshes, source hashes and attributions](../radiance_cycle/assets.json).', '',

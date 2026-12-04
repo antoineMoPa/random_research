@@ -12,6 +12,6 @@ Active notebook: [neural-radiance-cycle.ipynb](neural-radiance-cycle.ipynb). Thi
 
 **Freeze this state for a commit.** The user will commit the good state before experimenting with more objects. Adding objects is a plausible contributor to degradation, not an isolated causal result. Do not expand the dataset as part of this restoration.
 
-The six-object A–G branch, implementation, requirements, tests, observations, and artifact manifest are preserved under [graveyard/radiance-cycle-six-objects](../graveyard/radiance-cycle-six-objects/README.md), with a [saved report](../pages/graveyard/neural-radiance-cycle.html). Trained checkpoint files remain at their existing local paths.
+The six-object A–G branch, implementation, requirements, tests, observations, and artifact manifest are preserved under [graveyard/radiance-cycle-six-objects](../graveyard/radiance-cycle-six-objects/observations.md), with a [saved report](../pages/graveyard/neural-radiance-cycle.html). Trained checkpoint files remain at their existing local paths.
 
 [Numbered baseline comparison](../pages/experiments/baseline-options.html), using cached previews only.

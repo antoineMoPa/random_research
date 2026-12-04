@@ -56,6 +56,10 @@ class NotebookBuildTest(unittest.TestCase):
             self.assertIn("Research home", html)
             self.assertIn('href="../../index.html"', html)
             self.assertIn('href="../../notebooks/example.ipynb"', html)
+            self.assertIn('href="../../experiments/index.html"',html)
+            catalog=(root/'experiments/index.html').read_text()
+            self.assertIn('href="../pages/notebooks/example.html"',catalog)
+            self.assertIn('href="../notebooks/example.ipynb"',catalog)
             self.assertIn(sys.executable, html)
             self.assertIn('href="../../../index.html"', (root / "pages/notebooks/nested/saved.html").read_text())
             saved = nbformat.read(path, as_version=4)
@@ -139,7 +143,10 @@ class NumberedExperimentsTest(unittest.TestCase):
             helpers['build'](root,force=True,only=('radiance-fields-experiments',))
             self.assertEqual(old_page.read_text(),'unchanged old page')
             self.assertIn('stale-but-preserved',old_cache.read_text())
-            index=(root/'index.html').read_text()
+            home=(root/'index.html').read_text()
+            self.assertIn('href="experiments/index.html"',home)
+            self.assertNotIn('data/1/index.html',home)
+            index=(root/'experiments/index.html').read_text()
             self.assertLess(index.index('data/1/index.html'),index.index('data/2/index.html'))
             self.assertLess(index.index('data/2/index.html'),index.index('data/10/index.html'))
             self.assertTrue((folder/'data/build-state.json').exists())
@@ -148,6 +155,28 @@ class NumberedExperimentsTest(unittest.TestCase):
                 self.assertIn('locked result',output.read_text())
                 self.assertIn(f'href="../../{number}.ipynb"',output.read_text())
             self.assertEqual({p.name for p in folder.iterdir()},{'1.ipynb','2.ipynb','10.ipynb','data'})
+
+
+class CatalogRefreshTest(unittest.TestCase):
+    def test_catalog_only_preserves_sources_and_cache_and_lists_drafts(self):
+        import runpy
+        helpers=runpy.run_path(str(SCRIPT))
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);folder=root/'notebooks';folder.mkdir()
+            (root/'index.html').write_text('    <section aria-labelledby="graveyard-title">Old</section>')
+            p=folder/'pending.ipynb'
+            nbformat.write(nbformat.v4.new_notebook(cells=[nbformat.v4.new_markdown_cell('# Pending'),nbformat.v4.new_code_cell("raise RuntimeError('must never execute')")]),p)
+            output=root/'pages/notebooks/saved.html';output.parent.mkdir(parents=True);output.write_bytes(b'<body><h1>Saved output</h1><pre>\rprogress</pre></body>')
+            saved=folder/'saved.ipynb';nbformat.write(nbformat.v4.new_notebook(cells=[nbformat.v4.new_markdown_cell('# Saved')]),saved)
+            cache=output.parent/'.build-state.json';cache.write_text('{"saved.ipynb":"old-hash"}')
+            original=p.read_bytes();helpers['refresh_catalog'](root)
+            self.assertEqual(original,p.read_bytes());self.assertEqual(cache.read_text(),'{"saved.ipynb":"old-hash"}')
+            html=(root/'experiments/index.html').read_text()
+            self.assertIn('results pending',html);self.assertIn('../notebooks/pending.ipynb',html)
+            self.assertIn('../pages/notebooks/saved.html',html)
+            self.assertIn('All experiments',output.read_text())
+            self.assertIn(b'<pre>\rprogress</pre>',output.read_bytes())
+            self.assertNotIn('pending.ipynb',(root/'index.html').read_text())
 
 
 class IncompleteExperimentsTest(unittest.TestCase):
