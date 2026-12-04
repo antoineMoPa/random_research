@@ -16,7 +16,7 @@ import torch
 from .reporting import write_json
 
 # Explicit, pinned local assets; order is declared before training.
-OBJECT_ORDER = ('bench_vise', 'espresso_machine', 'kick_scooter', 'cash_register', 'benchtop_monocular_laboratory_microscope', 'metronome', 'pedal_trash_bin')
+OBJECT_ORDER = ('bench_vise', 'espresso_machine', 'kick_scooter', 'cash_register', 'benchtop_monocular_laboratory_microscope', 'metronome', 'pedal_trash_bin', 'food_processor', 'drawer_cabinet', 'wheelchair', 'vacuum_cleaner')
 ERROR_KEY = 'physical_novel_foreground_rmse'
 
 
@@ -80,8 +80,8 @@ def expanded_targets(root, config, artifacts, extra_objects):
     return data
 
 
-def assess(root, artifacts, noise):
-    folder = Path(root)/'radiance-fields-experiments/data/object-sweep'
+def assess(root, artifacts, noise, study_folder="object-sweep"):
+    folder = Path(root)/"radiance-fields-experiments/data"/study_folder
     snapshot = json.loads((folder/'baseline.json').read_text())
     gate = physical_quality_gate(snapshot['noise'],noise,snapshot['anchors'])
     write_json(Path(artifacts)/'quality-gate.json',gate)
@@ -94,7 +94,7 @@ def assess(root, artifacts, noise):
     return gate
 
 
-def create_notebook(root, number, extra_objects):
+def create_notebook(root, number, extra_objects, study_folder="object-sweep"):
     root=Path(root);base=root/'radiance-fields-experiments';data=base/'data'
     path=base/f'{number}.ipynb';artifacts=data/str(number)
     if path.exists() or artifacts.exists():
@@ -139,6 +139,12 @@ Stop adding objects if any existing object's foreground RGB RMSE (Lower is bette
 This compares linear RGB error, not a percentage of a logarithmic PSNR score. Physical voxel renders, not the learned image decoder, determine acceptance. Residual noise and visual previews remain separate checks.'''),nbformat.v4.new_code_cell('gate = assess(ROOT, ARTIFACTS, noise)')])
     n.metadata['radiance_experiment']=dict(number=number,locked=False,status='ready',object_count=len(names))
     n.metadata.pop('widgets',None)
+    if study_folder != 'object-sweep':
+        n.cells[1].source += f"\nfrom radiance_cycle.experiment import CheckpointPolicy\nSTUDY_FOLDER = {study_folder!r}\n"
+        n.cells[5].source=n.cells[5].source.replace('report_every=1750, deadline=TRAINING_DEADLINE)',
+            'report_every=1750, deadline=TRAINING_DEADLINE, checkpoint_policy=CheckpointPolicy.PHASE_ENDS)')
+        n.cells[-1].source='gate = assess(ROOT, ARTIFACTS, noise, study_folder=STUDY_FOLDER)'
+        n.metadata['radiance_experiment']['quality_study']=study_folder
     artifacts.mkdir()
     (artifacts/'runs/width104').mkdir(parents=True)
     template=json.loads((data/'10/provenance.json').read_text())
@@ -168,7 +174,7 @@ def freeze_baseline(data):
 
 
 def summary(data,state):
-    folder=data/'object-sweep';write_json(folder/'summary.json',state)
+    folder=data/state.get('study_folder','object-sweep');write_json(folder/'summary.json',state)
     lines=['# Object-count sweep','',f"Status: **{state['status']}**. {state.get('reason','')}",'',
            'Fixed four-object physical-render baseline; foreground RGB RMSE (Lower is better) may increase by at most 15%. '
            'One seed, unchanged width/LR/step counts. No unseen-object claim.','',
@@ -196,12 +202,12 @@ def add_deadline_controls(path):
     nbformat.write(n,path)
 
 
-def execute_version(root, number, hard_deadline):
+def execute_version(root, number, hard_deadline, study_folder="object-sweep"):
     if time.time() >= hard_deadline-120:
         return 'deadline',0.0
     data=root/'radiance-fields-experiments/data';path=root/f'radiance-fields-experiments/{number}.ipynb'
     add_deadline_controls(path)
-    logdir=data/'object-sweep/runs';logdir.mkdir(parents=True,exist_ok=True)
+    logdir=data/study_folder/'runs';logdir.mkdir(parents=True,exist_ok=True)
     soft_deadline=hard_deadline-120
     environment=dict(os.environ,MPLBACKEND='Agg',RADIANCE_TRAINING_DEADLINE=str(soft_deadline))
     started=time.time()
@@ -258,17 +264,22 @@ def run_series(root, hard_deadline, resume=False):
         snapshot=freeze_baseline(data)
         start_index=0
     state.update(status='running',reason='Add one object; stop at first gate failure.');summary(data,state)
+    return run_additions(root,data,folder,state,snapshot,start_index,hard_deadline,elapsed)
+
+
+def run_additions(root,data,folder,state,snapshot,start_index,hard_deadline,elapsed):
     for index in range(start_index,len(OBJECT_ORDER)):
         estimate=max(420,elapsed*1.2+60)
         if time.time()+estimate>=hard_deadline-120:
             state.update(status='time_limit',reason='A further complete addition is not predicted to fit the original 90-minute limit.');break
         import shutil
-        if shutil.disk_usage(data).free < 2.5*1024**3:
+        needed = (400*1024**2 + 1024**3) if state.get('study_folder') else 2.5*1024**3
+        if shutil.disk_usage(data).free < needed:
             state.update(status='storage_limit',reason='Preserve room for checkpoints and completed reports.');break
         number=11+index;extras=('apple',*OBJECT_ORDER[:index+1]);path=root/f'radiance-fields-experiments/{number}.ipynb'
-        if not path.exists():create_notebook(root,number,extras)
+        if not path.exists():create_notebook(root,number,extras,study_folder=state.get('study_folder','object-sweep'))
         print(f'Start experiment {number}: {len(extras)+3} objects',flush=True)
-        status,elapsed=execute_version(root,number,hard_deadline)
+        status,elapsed=execute_version(root,number,hard_deadline,study_folder=state.get('study_folder','object-sweep'))
         if status!='complete':
             state.update(status=status,reason=f'Experiment {number} did not complete; no further addition starts.');break
         gate=json.loads((data/str(number)/'quality-gate.json').read_text())
@@ -285,12 +296,68 @@ def run_series(root, hard_deadline, resume=False):
     state['finished_utc']=datetime.now(timezone.utc).isoformat();summary(data,state);return state
 
 
+def continue_study(root, hard_deadline, started_epoch, study_number=2):
+    """A separately authorized budget preserves the first study and its deadline."""
+    if study_number != 2:
+        raise ValueError('This continuation starts from the completed first study')
+    root=Path(root);data=root/'radiance-fields-experiments/data';previous=data/'object-sweep'
+    study_folder=f'object-sweep-{study_number}';folder=data/study_folder
+    if folder.exists():raise FileExistsError('Refusing to overwrite a continuation study')
+    prior=json.loads((previous/'summary.json').read_text())
+    if prior['status'] not in ('time_limit','pool_exhausted') or any(not row['gate']['passed'] for row in prior['runs']):
+        raise ValueError('Only continue a completed passing study; never cross a quality failure')
+    if hard_deadline != started_epoch+5400:
+        raise ValueError('The new session must keep its declared 90-minute budget')
+    if time.time() >= hard_deadline-120:raise TimeoutError('New study budget is already expired')
+    snapshot=json.loads((previous/'baseline.json').read_text())
+    snapshot['initial_anchors']=dict(snapshot['anchors'])
+    snapshot['continued_from_experiment']=prior['runs'][-1]['number']
+    snapshot['previous_study_sha256']=hashlib.sha256((previous/'summary.json').read_bytes()).hexdigest()
+    folder.mkdir();write_json(folder/'baseline.json',snapshot)
+    state=dict(status='running',study_folder=study_folder,runs=[],previous_study='object-sweep',
+               continued_from_experiment=snapshot['continued_from_experiment'],
+               previous_study_sha256=snapshot['previous_study_sha256'],
+               started_utc=datetime.fromtimestamp(started_epoch,timezone.utc).isoformat(),
+               hard_deadline_epoch=hard_deadline,hard_deadline_utc=datetime.fromtimestamp(hard_deadline,timezone.utc).isoformat(),
+               reason='Separate authorized 90-minute continuation; original anchors and completed study preserved.',
+               checkpoint_policy='phase_ends')
+    summary(data,state)
+    return run_additions(root,data,folder,state,snapshot,len(prior['runs']),hard_deadline,prior['runs'][-1]['elapsed_seconds'])
+
+
+
+def resume_continuation(root, hard_deadline, study_number=2):
+    root=Path(root);data=root/'radiance-fields-experiments/data';folder=data/f'object-sweep-{study_number}'
+    state=json.loads((folder/'summary.json').read_text())
+    if state['hard_deadline_epoch'] != hard_deadline:
+        raise ValueError('Resume must retain this session’s declared hard deadline')
+    if state['status'] != 'pool_exhausted' or any(not row['gate']['passed'] for row in state['runs']):
+        raise ValueError('Resume only a passing completed pool; never cross a quality failure')
+    if time.time() >= hard_deadline-120:raise TimeoutError('Continuation budget is expired')
+    prior=json.loads((data/state['previous_study']/'summary.json').read_text())
+    if hashlib.sha256((data/state['previous_study']/'summary.json').read_bytes()).hexdigest()!=state['previous_study_sha256']:
+        raise ValueError('Previous study changed after the continuation began')
+    snapshot=json.loads((folder/'baseline.json').read_text())
+    elapsed=state['runs'][-1]['elapsed_seconds'] if state['runs'] else prior['runs'][-1]['elapsed_seconds']
+    start_index=len(prior['runs'])+len(state['runs'])
+    state.pop('finished_utc',None);state.update(status='running',reason='Continue the declared object order with the unchanged session deadline.')
+    summary(data,state)
+    return run_additions(root,data,folder,state,snapshot,start_index,hard_deadline,elapsed)
+
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--run',action='store_true')
     parser.add_argument('--hard-deadline',type=float)
     parser.add_argument('--resume',action='store_true')
+    parser.add_argument('--continue-study',type=int)
+    parser.add_argument('--started-epoch',type=float)
     args=parser.parse_args();root=Path(__file__).resolve().parents[3]
-    if args.run:
+    if args.continue_study:
+        if args.hard_deadline is None or args.started_epoch is None:parser.error('Continuation needs --hard-deadline and --started-epoch')
+        if args.resume:resume_continuation(root,args.hard_deadline,args.continue_study)
+        else:continue_study(root,args.hard_deadline,args.started_epoch,args.continue_study)
+    elif args.run:
         if args.hard_deadline is None:parser.error('--hard-deadline is required')
         run_series(root,args.hard_deadline,resume=args.resume)
     else:create_notebook(root,11,('apple','bench_vise'))

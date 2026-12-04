@@ -7794,7 +7794,7 @@ a.anchor-link {
   }
 </style>
 <!-- End of mermaid configuration --></head>
-<body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light"><nav aria-label="Research navigation" style="padding:16px 24px;font:14px system-ui;line-height:1.6"><a href="../../index.html">Research home</a> · <a href="../../notebooks/neural-radiance-cycle.ipynb" download>Download notebook</a> · Static export of saved results</nav>
+<body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light"><nav aria-label="Research navigation" style="padding:16px 24px;font:14px system-ui;line-height:1.6"><a href="../../index.html">Research home</a> · <a href="../../experiments/index.html">All experiments</a> · <a href="../../notebooks/neural-radiance-cycle.ipynb" download>Download notebook</a> · Static export of saved results</nav>
 <main>
 <div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=d6b1e67f">
 <div class="jp-Cell-inputWrapper" tabindex="0">
@@ -7806,7 +7806,7 @@ a.anchor-link {
 <p>Install <code>requirements-radiance-cycle.txt</code>, select the project’s Python environment, and Run All. Cached local text weights are used by default; set <code>OFFLINE=False</code> for their first download. Saved data/checkpoints are reused unless <code>RETRAIN=True</code>.</p>
 <p>This experiment trains <strong>64×64 images and a 32³ radiance grid</strong>, with 2,400 direct-field steps, 600 independent-stage steps, and 1,400 joint steps.</p>
 <p>Run All in a fresh Python kernel to build the targets, train the models, and export reusable stages. This notebook uses the local <code>radiance_cycle</code> modules, mesh assets, and frozen text encoder; it does not execute or load results from another notebook.</p>
-<p><strong>Selected restart baseline: option 2.</strong> Restored the original three-object settings and saved checkpoint. No training was rerun. The six-object/loss experiments are preserved in the <a href="../../graveyard/radiance-cycle-six-objects/README.md">Graveyard</a>. Keep this state fixed for a commit before testing additional objects. Learned images are recognizable; physical field quality remains a known limitation.</p>
+<p><strong>Selected restart baseline: option 2.</strong> Restored the original three-object settings and saved checkpoint. No training was rerun. The six-object/loss experiments are preserved in the <a href="../../graveyard/radiance-cycle-six-objects/observations.md">Graveyard</a>. Keep this state fixed for a commit before testing additional objects. Learned images are recognizable; physical field quality remains a known limitation.</p>
 </div>
 </div>
 </div>
@@ -7910,12 +7910,14 @@ a.anchor-link {
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="application/vnd.jupyter.stderr" tabindex="0">
-<pre>Loading weights:   0%|          | 0/103 [00:00&lt;?, ?it/s]</pre>
+<pre>
+Loading weights:   0%|          | 0/103 [00:00&lt;?, ?it/s]</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="application/vnd.jupyter.stderr" tabindex="0">
-<pre>Loading weights: 100%|██████████| 103/103 [00:00&lt;00:00, 6499.18it/s]</pre>
+<pre>
+Loading weights: 100%|██████████| 103/103 [00:00&lt;00:00, 6499.18it/s]</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">

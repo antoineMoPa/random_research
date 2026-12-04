@@ -1,5 +1,6 @@
 """Training, periodic intermediate artifacts, and honest representation diagnostics."""
 from dataclasses import asdict
+from enum import Enum
 from pathlib import Path
 import json
 import time
@@ -7,6 +8,11 @@ import torch
 from torch.nn import functional as F
 from .core import (Config, Cycle, DirectField, STAGES, field_loss, render_field,
                    save_modules, ISO, BACKGROUND)
+
+
+class CheckpointPolicy(Enum):
+    REPORTS = "reports"
+    PHASE_ENDS = "phase_ends"
 
 
 def psnr(a,b):
@@ -32,7 +38,7 @@ def cycle_losses(model, data, teacher=False):
     return losses,outputs
 
 
-def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, report_every=100, lr=0.002, device='cpu', seed=731566, deadline=None):
+def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, report_every=100, lr=0.002, device='cpu', seed=731566, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS):
     directory = Path(directory)
     directory.mkdir(parents=True,exist_ok=True)
     data = {k:v.to(device) if torch.is_tensor(v) else v for k,v in data.items()}
@@ -40,10 +46,10 @@ def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, rep
     model = Cycle(config).to(device)
     optimizer = torch.optim.Adam(model.parameters(),lr=lr)
     return _fit_cycle(model, data, directory, optimizer, [],
-                      (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr, deadline)
+                      (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr, deadline, checkpoint_policy)
 
 
-def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None):
+def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS):
     """Continue a completed joint checkpoint with its Adam moments and learning rate.
 
     Writes only to a separate directory; step numbers in post_joint are additional
@@ -69,10 +75,12 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
         source_phase=saved['phase'], source_step=saved['step'], additional_steps=steps,
         learning_rates=[group['lr'] for group in optimizer.param_groups]), indent=2))
     return _fit_cycle(model, data, directory, optimizer, list(saved['history']),
-                      (('post_joint', steps),), report_every, deadline=deadline)
+                      (('post_joint', steps),), report_every, deadline=deadline, checkpoint_policy=checkpoint_policy)
 
 
-def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None, deadline=None):
+def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS):
+    if not isinstance(checkpoint_policy,CheckpointPolicy):
+        raise ValueError("Use an explicit CheckpointPolicy")
     config = model.config
     for phase,steps in phases:
         if phase=='joint':
@@ -103,6 +111,10 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 record=dict(phase=phase,step=step,**{k:float(v.detach()) for k,v in losses.items()})
                 history.append(record)
                 print(phase,step,' '.join(f'{k}={v:.5f}' for k,v in record.items() if isinstance(v,float)),flush=True)
+                if checkpoint_policy is CheckpointPolicy.PHASE_ENDS:
+                    (directory/'progress.json').write_text(json.dumps(record,indent=2))
+                    if step != steps:
+                        continue
                 checkpoint = directory/f'{phase}-{step:05d}'
                 model.eval()
                 save_modules(model,checkpoint)

@@ -99,34 +99,88 @@ def notebook_targets(root):
 
 
 def update_index(root, entries):
-    index = root / "index.html"
-    text = index.read_text(encoding="utf-8")
-    lines = [START, '    <section aria-labelledby="notebooks-title">',
-             '      <h2 id="notebooks-title">Notebooks</h2>',
-             '      <p>Saved code, plots, and results. Download a notebook to run it in Jupyter.</p>',
-             "      <ul>"]
+    catalog = root / 'experiments/index.html'
+    lines = ['<!doctype html>', '<html lang="en">', '<head>',
+             '  <meta charset="utf-8">', '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+             '  <title>Notebook experiments · Random research</title>',
+             '  <style>body{color-scheme:light dark;font:1rem/1.55 system-ui,sans-serif;max-width:64rem;margin:3rem auto;padding:0 1rem}h1{line-height:1.2}li{margin:.6rem 0}small{opacity:.75}</style>',
+             '</head>', '<body><main>', '  <nav><a href="../index.html">Research home</a></nav>',
+             '  <h1>Notebook experiments</h1>',
+             '  <p>Open saved results or download a notebook to run locally. Numbered versions are listed in order.</p>']
+    groups = [('Radiance fields', True), ('Other notebooks', False)]
     legacy_titles = {'neural-radiance-cycle.ipynb': 'Radiance cycle · original three-object baseline'}
-    for title, source, output in sorted(entries, key=entry_order):
-        title = legacy_titles.get(source.name, title)
-        extra = ''
-        options = root / 'pages/experiments/baseline-options.html'
-        if source == root / 'notebooks/neural-radiance-cycle.ipynb' and options.exists():
-            extra = f' · <a href="{relative_url(options, root)}">baseline options</a>'
-        lines.append(f'        <li><a href="{relative_url(output, root)}">{escape(title)}</a>'
-                     f' (<a href="{relative_url(source, root)}" download>.ipynb</a>{extra})</li>')
-    lines += ["      </ul>", "    </section>", END]
-    section = "\n".join(lines)
+    for heading, numbered in groups:
+        group = [entry for entry in sorted(entries, key=entry_order)
+                 if (entry[1].parent.name == 'radiance-fields-experiments') == numbered]
+        if not group:
+            continue
+        lines += [f'  <section><h2>{heading}</h2>']
+        if numbered:
+            reports = [('Object-count continuation', 'object-sweep-2'), ('Object-count study', 'object-sweep'), ('Learning rates and steps', 'training-sweep'),
+                       ('Model sizes', 'sweep')]
+            links = [f'<a href="{relative_url(root/"radiance-fields-experiments/data"/folder/"index.html",catalog.parent)}">{title}</a>'
+                     for title,folder in reports if (root/'radiance-fields-experiments/data'/folder/'index.html').exists()]
+            if links:lines.append('    <p>'+' · '.join(links)+'</p>')
+        lines.append('    <ul>')
+        for title, source, output in group:
+            title = legacy_titles.get(source.name, title)
+            result_target = output if output.exists() else source
+            pending = '' if output.exists() else ' · results pending'
+            lines.append(f'      <li><a href="{relative_url(result_target,catalog.parent)}">{escape(title)}</a>{pending} '
+                         f'<small>(<a href="{relative_url(source,catalog.parent)}" download>notebook</a>)</small></li>')
+        lines += ['    </ul>', '  </section>']
+    archive = root/'pages/graveyard/neural-radiance-cycle.html'
+    if archive.exists():
+        lines += ['  <section><h2>Archived notebook</h2>',
+                  f'    <p><a href="{relative_url(archive,catalog.parent)}">Six-object radiance cycle</a> · <a href="{relative_url(root/"graveyard/radiance-cycle-six-objects/neural-radiance-cycle.ipynb",catalog.parent)}" download>notebook</a></p>', '  </section>']
+    options = root/'pages/experiments/baseline-options.html'
+    if options.exists():lines.append(f'  <p><a href="{relative_url(options,catalog.parent)}">Archived baseline options</a></p>')
+    lines += ['</main></body>', '</html>']
+    atomic_write(catalog,'\n'.join(lines)+'\n')
+
+    index = root / 'index.html'
+    text = index.read_text(encoding='utf-8')
+    section = '\n'.join([START, '    <section aria-labelledby="notebooks-title">',
+        '      <h2 id="notebooks-title">Notebook experiments</h2>',
+        '      <p><a href="experiments/index.html">Browse all notebooks and saved results</a></p>',
+        '    </section>', END])
     if START in text and END in text:
         start, end = text.index(START), text.index(END) + len(END)
         text = text[:start] + section + text[end:]
     elif START in text or END in text:
-        raise ValueError("The notebook section in index.html has an incomplete marker pair.")
+        raise ValueError('The notebook section in index.html has an incomplete marker pair.')
     else:
         anchor = '    <section aria-labelledby="graveyard-title">'
         if anchor not in text:
-            raise ValueError("Cannot locate the notebook-section insertion point in index.html.")
-        text = text.replace(anchor, section + "\n" + anchor, 1)
-    atomic_write(index, text)
+            raise ValueError('Cannot locate the notebook-section insertion point in index.html.')
+        text = text.replace(anchor,section+'\n'+anchor,1)
+    atomic_write(index,text)
+
+
+def notebook_navigation(root, path, output):
+    return (f'<nav aria-label="Research navigation" style="padding:16px 24px;font:14px system-ui;line-height:1.6">'
+            f'<a href="{relative_url(root / "index.html", output.parent)}">Research home</a> · '
+            f'<a href="{relative_url(root / "experiments/index.html", output.parent)}">All experiments</a> · '
+            f'<a href="{relative_url(path, output.parent)}" download>Download notebook</a>'
+            ' · Static export of saved results</nav>')
+
+
+def refresh_catalog(root):
+    """Refresh navigation from saved files without executing or changing notebooks."""
+    entries = []
+    for source, output, _state, _key in notebook_targets(root):
+        n = nbformat.read(source,4)
+        entries.append((notebook_title(n,source.stem),source,output))
+        if output.exists():
+            html = output.read_bytes().decode('utf-8')
+            navigation = notebook_navigation(root,source,output)
+            if re.search(r'<nav aria-label="Research navigation".*?</nav>',html,re.S):
+                html = re.sub(r'<nav aria-label="Research navigation".*?</nav>',lambda _m:navigation,html,count=1,flags=re.S)
+            else:
+                html = re.sub(r'(<body\b[^>]*>)',lambda m:m.group(1)+navigation,html,count=1)
+            atomic_write(output,html)
+    update_index(root,entries)
+    print(f'Updated experiment catalog ({len(entries)} notebooks); no execution.')
 
 
 def build(root, force=False, timeout=3600, only=()):
@@ -150,8 +204,7 @@ def build(root, force=False, timeout=3600, only=()):
         if selected and not any(path.resolve() == choice or path.resolve().is_relative_to(choice) for choice in selected):
             if key in state:
                 next_states[state_path][key] = state[key]
-            if output.exists():
-                entries.append((notebook_title(notebook, path.stem), path, output))
+            entries.append((notebook_title(notebook, path.stem), path, output))
             continue
         digest = code_hash(notebook)
         experiment = notebook.metadata.get('radiance_experiment', {})
@@ -172,10 +225,7 @@ def build(root, force=False, timeout=3600, only=()):
         html, _resources = exporter.from_notebook_node(notebook,
             resources={"metadata": {"name": path.stem, "path": str(path.parent)}})
         html = rewrite_notebook_links(html, path, output, root)
-        navigation = (f'<nav aria-label="Research navigation" style="padding:16px 24px;font:14px system-ui;line-height:1.6">'
-                      f'<a href="{relative_url(root / "index.html", output.parent)}">Research home</a> · '
-                      f'<a href="{relative_url(path, output.parent)}" download>Download notebook</a>'
-                      ' · Static export of saved results</nav>')
+        navigation = notebook_navigation(root,path,output)
         html = re.sub(r"(<body\b[^>]*>)", lambda match: match.group(1) + navigation, html, count=1)
         atomic_write(output, html)
         next_states[state_path][key] = digest
@@ -197,7 +247,11 @@ def main():
     parser.add_argument("--timeout", type=int, default=3600, help="Execution timeout per cell, in seconds.")
     parser.add_argument('--only', action='append', default=[], metavar='PATH',
                         help='Build only this notebook or directory; repeat to select more. Keep other existing index entries.')
+    parser.add_argument('--catalog-only', action='store_true', help='Refresh the experiment catalog and navigation without execution.')
     args = parser.parse_args()
+    if args.catalog_only:
+        refresh_catalog(args.root.resolve())
+        return
     build(args.root.resolve(), args.force, args.timeout, only=args.only)
 
 
