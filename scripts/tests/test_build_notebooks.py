@@ -150,5 +150,27 @@ class NumberedExperimentsTest(unittest.TestCase):
             self.assertEqual({p.name for p in folder.iterdir()},{'1.ipynb','2.ipynb','10.ipynb','data'})
 
 
+class IncompleteExperimentsTest(unittest.TestCase):
+    def test_deadline_version_never_restarts_in_a_forced_build(self):
+        import runpy
+        helpers=runpy.run_path(str(SCRIPT))
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);folder=root/'radiance-fields-experiments';folder.mkdir()
+            (root/'index.html').write_text('    <section aria-labelledby="graveyard-title">Old</section>')
+            n=nbformat.v4.new_notebook(cells=[
+                nbformat.v4.new_markdown_cell('# Time-limited experiment'),
+                nbformat.v4.new_code_cell("raise TimeoutError('do not restart')",execution_count=1,
+                    outputs=[nbformat.v4.new_output('error',ename='TimeoutError',evalue='time limit',traceback=['time limit'])]),
+                nbformat.v4.new_code_cell("raise RuntimeError('unfinished')"),
+            ])
+            n.metadata['radiance_experiment']=dict(number=3,locked=False,status='deadline')
+            nbformat.write(n,folder/'3.ipynb')
+            helpers['build'](root,force=True)
+            page=folder/'data/3/index.html'
+            self.assertIn('time limit',page.read_text())
+            saved=nbformat.read(folder/'3.ipynb',4)
+            self.assertIsNone(saved.cells[2].execution_count)
+
+
 if __name__ == "__main__":
     unittest.main()

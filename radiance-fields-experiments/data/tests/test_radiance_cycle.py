@@ -120,5 +120,99 @@ class ResidualScoresTests(unittest.TestCase):
             residual_scores(prediction,target,torch.zeros_like(mask))
 
 
+class CapacitySweepTests(unittest.TestCase):
+    def test_deadline_stops_before_any_optimizer_update(self):
+        from radiance_cycle.experiment import train_direct
+        config=Config(text_dim=12,image_side=4,field_side=4,tokens=4,width=8,heads=2,blocks=1)
+        data=dict(text=torch.randn(2,12),image=torch.rand(2,4,4,3),
+                  multiview=torch.rand(2,8,12,3),field=torch.rand(2,4,4,4,4))
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(TimeoutError,'time limit'):
+                train_cycle(data,config,directory,teacher_steps=1,joint_steps=1,deadline=0)
+            saved=torch.load(Path(directory)/'time-limit.pt',weights_only=True)
+            self.assertEqual(saved['step'],0)
+            self.assertEqual(saved['phase'],'independent')
+            self.assertEqual(saved['optimizer']['state'],{})
+        with self.assertRaisesRegex(TimeoutError,'time limit'):
+            train_direct(data,config,steps=1,deadline=0)
+
+    def test_two_weak_gains_are_required_for_the_stop_rule(self):
+        from radiance_cycle.capacity_sweep import diminishing_returns
+        weak=dict(status='complete',mean_image_gain=0.3,physical_gain=0.1)
+        self.assertFalse(diminishing_returns([weak]))
+        self.assertTrue(diminishing_returns([weak,weak]))
+        strong=dict(status='complete',mean_image_gain=0.6,physical_gain=0.1)
+        self.assertFalse(diminishing_returns([weak,strong]))
+        physical=dict(status='complete',mean_image_gain=0.1,physical_gain=0.3)
+        self.assertFalse(diminishing_returns([weak,physical]))
+
+    def test_generated_versions_keep_the_predecessor_path_and_views(self):
+        import shutil,nbformat
+        from radiance_cycle.capacity_sweep import create_notebook,next_config,parameter_counts
+        reference=Config(image_side=64,field_side=32,tokens=8,width=72,heads=4,blocks=2)
+        config=next_config(reference)
+        self.assertEqual(config.width,104)
+        ratio=parameter_counts(config)['total']/parameter_counts(reference)['total']
+        self.assertLess(abs(ratio-1.5),0.01)
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);folder=root/'radiance-fields-experiments';folder.mkdir()
+            shutil.copy2(Path(__file__).resolve().parents[2]/'2.ipynb',folder/'2.ipynb')
+            path=create_notebook(root,3,2,config,reference,'test-commit')
+            n=nbformat.read(path,4)
+            self.assertIn("LOCKED_RUN = SUPPORT / '2/runs/width72'",n.cells[1].source)
+            self.assertIn('width-72 predictions, and width-104 predictions',n.cells[11].source)
+            self.assertIn('deadline=TRAINING_DEADLINE',n.cells[9].source)
+            self.assertTrue(all(c.execution_count is None and not c.outputs for c in n.cells if c.cell_type=='code'))
+
+
+class TrainingRecipeSweepTests(unittest.TestCase):
+    def test_reduced_lr_reaches_joint_training_and_continuation(self):
+        config=Config(text_dim=12,image_side=4,field_side=4,tokens=4,width=8,heads=2,blocks=1)
+        data=dict(text=torch.randn(2,12),image=torch.rand(2,4,4,3),
+                  multiview=torch.rand(2,8,12,3),field=torch.rand(2,4,4,4,4))
+        with tempfile.TemporaryDirectory() as directory, patch('radiance_cycle.experiment.preview'):
+            root=Path(directory)
+            train_cycle(data,config,root/'stages',teacher_steps=1,joint_steps=1,lr=0.0005,report_every=1)
+            continue_joint(data,config,root/'stages/joint-00001',root/'post',steps=1,report_every=1)
+            saved=torch.load(root/'post/post_joint-00001/training.pt',weights_only=True)
+            self.assertEqual(saved['optimizer']['param_groups'][0]['lr'],0.00005)
+            self.assertTrue(all(int(v['step'])==2 for v in saved['optimizer']['state'].values()))
+
+    def test_extra_condition_cannot_reset_the_original_deadline(self):
+        import json
+        from radiance_cycle.capacity_sweep import training_sweep
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);folder=root/'radiance-fields-experiments/data/training-sweep'
+            folder.mkdir(parents=True)
+            (folder/'summary.json').write_text(json.dumps(dict(status='complete',hard_deadline_epoch=100)))
+            with patch('radiance_cycle.capacity_sweep.subprocess.check_output',return_value='test-commit\n'):
+                with self.assertRaisesRegex(ValueError,'original hard deadline'):
+                    training_sweep(root,200,extra_recipe=(148,0.0005,1))
+
+    def test_generated_lr_and_budget_conditions_have_valid_display_calls(self):
+        import ast,json,shutil,nbformat
+        from radiance_cycle.capacity_sweep import create_training_notebook
+        config=Config(image_side=64,field_side=32,tokens=8,width=104,heads=4,blocks=2)
+        from dataclasses import asdict
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);folder=root/'radiance-fields-experiments';(folder/'data/3').mkdir(parents=True)
+            shutil.copy2(Path(__file__).resolve().parents[2]/'2.ipynb',folder/'2.ipynb')
+            (folder/'data/3/provenance.json').write_text(json.dumps(dict(config=asdict(config))))
+            path,_,parent=create_training_notebook(root,5,104,0.0005,2,'test-commit')
+            n=nbformat.read(path,4)
+            self.assertEqual(parent,3)
+            self.assertIn('EACH_STAGE_PRETRAIN_STEPS = 3500',n.cells[1].source)
+            self.assertIn('EXTRA_FULL_CHAIN_STEPS = 3500',n.cells[1].source)
+            self.assertIn('PRETRAIN_LR = 0.0005',n.cells[1].source)
+            self.assertIn('lr=PRETRAIN_LR',n.cells[9].source)
+            self.assertNotIn('train_direct(',n.cells[8].source)
+            for c in n.cells:
+                if c.cell_type=='code':
+                    for call in ast.walk(ast.parse(c.source)):
+                        if isinstance(call,ast.Call) and isinstance(call.func,ast.Name) and call.func.id=='str':
+                            self.assertEqual(call.keywords,[])
+            self.assertIn('reference_label=BASE_LABEL',n.cells[12].source)
+
+
 if __name__=='__main__':
     unittest.main()

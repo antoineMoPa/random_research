@@ -1,0 +1,37 @@
+{
+  "six_view_near_zero_fraction": 0.0,
+  "six_view_near_one_fraction": 0.0,
+  "six_view_max_object_difference": 0.9070566892623901,
+  "six_view_mean_object_difference": 0.05344849079847336,
+  "final_phase_losses": {
+    "independent": {
+      "phase": "independent",
+      "step": 1750,
+      "text_to_image": 0.04208025708794594,
+      "image_to_multiview": 0.02735830284655094,
+      "multiview_to_field": 0.006000116001814604,
+      "field_to_image": 4.768913640873507e-06,
+      "image_to_text": 3.1442874970366574e-09
+    },
+    "joint": {
+      "phase": "joint",
+      "step": 1750,
+      "text_to_image": 0.018276171758770943,
+      "image_to_multiview": 0.008860331028699875,
+      "multiview_to_field": 0.0029468690045177937,
+      "field_to_image": 0.004389590118080378,
+      "image_to_text": 3.1495299481321126e-05,
+      "image_cycle": 0.00528826704248786
+    },
+    "post_joint": {
+      "phase": "post_joint",
+      "step": 1750,
+      "text_to_image": 0.005296805873513222,
+      "image_to_multiview": 0.003918045200407505,
+      "multiview_to_field": 0.004077537450939417,
+      "field_to_image": 0.001349434838630259,
+      "image_to_text": 6.39239078736864e-05,
+      "image_cycle": 0.0014254320412874222
+    }
+  }
+}

@@ -154,10 +154,12 @@ def build(root, force=False, timeout=3600, only=()):
                 entries.append((notebook_title(notebook, path.stem), path, output))
             continue
         digest = code_hash(notebook)
-        locked = notebook.metadata.get('radiance_experiment', {}).get('locked', False)
+        experiment = notebook.metadata.get('radiance_experiment', {})
+        locked = experiment.get('locked', False)
+        incomplete = experiment.get('status') in ('deadline', 'failed')
         if locked and needs_execution(notebook, None):
             raise ValueError(f'Locked experiment has missing or failed saved outputs: {relative}')
-        if not locked and needs_execution(notebook, state.get(key), force):
+        if not locked and not incomplete and needs_execution(notebook, state.get(key), force):
             print(f"Executing: {relative}", flush=True)
             # A fresh kernel in this Python environment reconstructs all dependent state.
             NotebookClient(notebook, timeout=timeout, kernel_name="python3").execute(cwd=str(path.parent))
