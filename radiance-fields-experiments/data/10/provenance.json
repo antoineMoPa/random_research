@@ -1,0 +1,35 @@
+{
+  "number": 10,
+  "locked": true,
+  "source_commit": "358e4f6d37004653f54a9a3226a9f04178f73186",
+  "config": {
+    "text_dim": 384,
+    "image_side": 64,
+    "field_side": 32,
+    "tokens": 8,
+    "width": 104,
+    "heads": 4,
+    "blocks": 2
+  },
+  "schedule": {
+    "coordinate_text_to_field": 3000,
+    "each_stage_pretrain": 3500,
+    "full_chain_finetune": 3500,
+    "extra_full_chain": 3500
+  },
+  "activation": "GELU",
+  "learning_rates": {
+    "pretrain": 0.001,
+    "full_chain": 0.0001
+  },
+  "dataset_sha256": "3e6a0602c88999fa044848ed8c823c63787fdd67f0707882823044aff9358c62",
+  "checkpoint": "runs/width104/post-joined-stages/post_joint-03500/training.pt",
+  "shared_model_sha256": "cd0e53494b5a35f51b6aac2d1b142d8edc81efb7ec4723b1329960f183c526aa",
+  "training_step_factor": 2,
+  "trainer_sha256": "db358eb9645fefcf4d2ed5aa5a29beb8836a15f7328e3dda9d2d0a53fc5bd591",
+  "baseline": false,
+  "replicated_from": 9,
+  "replication": "Trained from scratch with the same seed and recipe; all metrics exactly match the source run.",
+  "checkpoint_sha256": "ccf33a1c2286c0f8aeb17cb771ccb94c30caa66ca47443ce90770b4f00e10532",
+  "execution_status": "complete"
+}
