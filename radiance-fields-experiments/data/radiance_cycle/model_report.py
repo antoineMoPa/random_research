@@ -37,7 +37,7 @@ def _describe_model(config):
                     f"{size['parameters']:,} | {size['parameter_bytes']/2**20:.3f} MiB |")
     lines = ['# Radiance cycle v2: model details and size', '',
              'Generated from `radiance_cycle.core.Cycle` and `DirectField` with the notebook configuration. '
-             'These counts apply to both the three- and four-object runs: object count changes batch size, not model size.', '',
+             'Object count changes batch size, not model size; the counts apply to every dataset using this configuration.', '',
              '```json', json.dumps(asdict(config), indent=2), '```', '',
              '## Five trainable stages', '',
              'Text embedding → image → six views → radiance field → image → text embedding. '

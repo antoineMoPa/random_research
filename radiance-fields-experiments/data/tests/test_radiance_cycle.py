@@ -214,5 +214,96 @@ class TrainingRecipeSweepTests(unittest.TestCase):
             self.assertIn('reference_label=BASE_LABEL',n.cells[12].source)
 
 
+class ObjectCountQualityTests(unittest.TestCase):
+    def test_gate_accepts_exactly_fifteen_percent_linear_error(self):
+        from radiance_cycle.object_series import physical_quality_gate, ERROR_KEY
+        base={name:{ERROR_KEY:0.1} for name in ('A','B')}
+        candidate={name:{ERROR_KEY:0.115} for name in ('A','B','C')}
+        result=physical_quality_gate(base,candidate)
+        self.assertTrue(result['passed'])
+        self.assertAlmostEqual(result['allowed_psnr_loss_db'],1.213956807,places=7)
+
+    def test_gate_rejects_single_object_regression_hidden_by_mean(self):
+        from radiance_cycle.object_series import physical_quality_gate, ERROR_KEY
+        base={name:{ERROR_KEY:0.1} for name in ('A','B')}
+        candidate={'A':{ERROR_KEY:0.12},'B':{ERROR_KEY:0.01},'C':{ERROR_KEY:0.01}}
+        result=physical_quality_gate(base,candidate)
+        self.assertTrue(result['mean_passed'])
+        self.assertFalse(result['passed'])
+        self.assertEqual(result['failed_objects'],['A'])
+
+    def test_gate_preserves_original_and_new_object_anchors(self):
+        from radiance_cycle.object_series import physical_quality_gate, ERROR_KEY
+        base={'A':{ERROR_KEY:0.1}}
+        candidate={'A':{ERROR_KEY:0.116},'B':{ERROR_KEY:0.05}}
+        result=physical_quality_gate(base,candidate,anchors={'A':0.1,'B':0.05})
+        self.assertFalse(result['passed'])
+        self.assertAlmostEqual(result['objects']['A']['limit'],0.115)
+        with self.assertRaises(ValueError):physical_quality_gate(base,{'A':{ERROR_KEY:float('nan')}})
+        with self.assertRaises(ValueError):physical_quality_gate(base,{},anchors={'A':0.1})
+
+    def test_expired_object_run_starts_no_kernel(self):
+        from radiance_cycle.object_series import execute_version
+        with patch('radiance_cycle.object_series.subprocess.Popen') as start:
+            self.assertEqual(execute_version(Path('/missing'),11,0),('deadline',0.0))
+            start.assert_not_called()
+
+    def test_object_notebook_uses_local_paths_and_deadlines(self):
+        import shutil,nbformat,ast,json
+        from radiance_cycle.object_series import create_notebook,add_deadline_controls
+        source=Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);folder=root/'radiance-fields-experiments';folder.mkdir()
+            shutil.copy2(source/'10.ipynb',folder/'10.ipynb')
+            for name in ('10/provenance.json','radiance_cycle/assets.json'):
+                target=folder/'data'/name;target.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copy2(source/'data'/name,target)
+            path=create_notebook(root,11,('apple','bench_vise'));add_deadline_controls(path)
+            n=nbformat.read(path,4)
+            text='\n'.join(c.source for c in n.cells)
+            self.assertIn("ARTIFACTS = SUPPORT / '11'",text)
+            self.assertIn('RUN.mkdir(',text)
+            self.assertIn('steps=COORD_TEXT_TO_FIELD_STEPS,batch=192, deadline=TRAINING_DEADLINE)',text)
+            self.assertIn("EXTRA_OBJECTS = ('apple', 'bench_vise')",text)
+            for c in n.cells:
+                if c.cell_type=='code':
+                    ast.parse(c.source);self.assertIsNone(c.execution_count);self.assertEqual(c.outputs,[])
+            self.assertNotIn('reference_model',text)
+
+    def test_resume_cannot_reset_deadline_or_cross_quality_failure(self):
+        import json
+        from radiance_cycle.object_series import run_series
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);folder=root/'radiance-fields-experiments/data/object-sweep'
+            folder.mkdir(parents=True)
+            state=dict(hard_deadline_epoch=100,status='stopped',runs=[dict(gate=dict(passed=False))])
+            (folder/'summary.json').write_text(json.dumps(state))
+            with self.assertRaisesRegex(ValueError,'original hard deadline'):
+                run_series(root,200,resume=True)
+            with self.assertRaisesRegex(ValueError,'quality failure'):
+                run_series(root,100,resume=True)
+
+    def test_expanded_dataset_preserves_original_targets_bit_exactly(self):
+        from radiance_cycle.object_series import expanded_targets
+        from dataclasses import asdict
+        config=Config(text_dim=12,image_side=4,field_side=4,tokens=4,width=8,heads=2,blocks=1)
+        keys=('text','image','multiview','field','heldout')
+        original={k:torch.arange(8).reshape(4,2).float() for k in keys}
+        original['specs']=[{'name':name} for name in ('Car','Bench','Streetlamp','Apple')]
+        larger={k:torch.full((5,2),-99.) for k in keys}
+        larger['specs']=[*original['specs'],{'name':'Bench vise'}]
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);path=root/'radiance-fields-experiments/data/10/runs/width104/dataset.pt'
+            path.parent.mkdir(parents=True);torch.save(original,path)
+            artifacts=root/'radiance-fields-experiments/data/11'
+            with patch('radiance_cycle.data.build_dataset',return_value=larger):
+                result=expanded_targets(root,config,artifacts,('apple','bench_vise'))
+            for key in keys:
+                self.assertTrue(torch.equal(result[key][:4],original[key]))
+                self.assertTrue(torch.equal(result[key][4],torch.tensor([-99.,-99.])))
+            again=expanded_targets(root,config,artifacts,('apple','bench_vise'))
+            self.assertTrue(torch.equal(again['text'],result['text']))
+
+
 if __name__=='__main__':
     unittest.main()

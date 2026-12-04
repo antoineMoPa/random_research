@@ -15,7 +15,7 @@ python3.13 -m venv .venv
 make serve
 ```
 
-On Windows, use `py -3.13 -m venv .venv`, replace `.venv/bin/python` with `.venv\Scripts\python.exe`, and run `python scripts/serve.py` with the environment activated. Follow the authenticated Jupyter URL printed by the server. The website defaults to port 8000 and Jupyter to 8888; busy ports are skipped.
+On Windows, use `py -3.13 -m venv .venv`, replace `.venv/bin/python` with `.venv\Scripts\python.exe`, and run `python scripts/serve.py` with the environment activated. Follow the localhost Jupyter URL printed by the server; token/password authentication is disabled while the server stays bound to 127.0.0.1. The website defaults to port 8000 and Jupyter to 8888; busy ports are skipped.
 
 `requirements-repro-constraints.txt` records the tested direct dependency versions. It is not a complete transitive/platform lock. GPU/backend differences can affect results; use the notebook's CPU option when comparing with CPU experiments. Platform-specific PyTorch installation may require adjusting its installation source.
 

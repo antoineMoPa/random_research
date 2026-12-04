@@ -36,4 +36,4 @@ Doubled training at width 148 was not completed within the one-hour budget. No r
 
 ![Sweep metrics](metrics.png)
 
-Experiment 9 is the retained baseline for subsequent experiments. Experiment 10 and its supporting files were deleted at user request; historical sweep timings remain unchanged.
+Experiment 9 was retained as this recipe sweep’s baseline. The former width-148 quarter-rate trial was deleted at user request and is excluded here; its number was later reused for a standalone four-object notebook. Historical sweep timings remain unchanged.

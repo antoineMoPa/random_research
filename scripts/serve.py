@@ -44,11 +44,13 @@ def main():
         Thread(target=web.serve_forever, daemon=True).start()
         started = True
         print(f"Research website: http://127.0.0.1:{web.server_port}/", flush=True)
-        print("Notebooks: use the authenticated Jupyter URL printed below.", flush=True)
+        print("Notebooks: use the localhost Jupyter URL printed below (no token required).", flush=True)
         print("Busy ports are skipped. Press Ctrl+C to stop both servers.\n", flush=True)
         notebook = subprocess.Popen([
             sys.executable, "-m", "notebook", "--no-browser",
             "--ServerApp.ip=127.0.0.1",
+            "--IdentityProvider.token=",
+            "--PasswordIdentityProvider.hashed_password=",
             f"--ServerApp.root_dir={root}",
             "--ServerApp.default_url=/tree/radiance-fields-experiments"
             if (root / "radiance-fields-experiments").is_dir() else "--ServerApp.default_url=/tree/notebooks",

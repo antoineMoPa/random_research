@@ -1,4 +1,4 @@
-"""Fetch the pinned optional apple mesh; raw data remains Git-ignored."""
+"""Fetch pinned optional object meshes; raw data remains Git-ignored."""
 import hashlib
 import json
 from pathlib import Path
