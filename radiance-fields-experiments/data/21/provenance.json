@@ -1,0 +1,52 @@
+{
+  "config": {
+    "text_dim": 384,
+    "image_side": 64,
+    "field_side": 32,
+    "tokens": 8,
+    "width": 104,
+    "heads": 4,
+    "blocks": 2
+  },
+  "schedule": {
+    "coordinate_text_to_field": 3000,
+    "each_stage_pretrain": 3500,
+    "full_chain_finetune": 3500,
+    "extra_full_chain": 3500
+  },
+  "activation": "GELU",
+  "learning_rates": {
+    "pretrain": 0.001,
+    "full_chain": 0.0001
+  },
+  "shared_model_sha256": "cd0e53494b5a35f51b6aac2d1b142d8edc81efb7ec4723b1329960f183c526aa",
+  "number": 21,
+  "extra_objects": [
+    "apple",
+    "bench_vise",
+    "espresso_machine",
+    "kick_scooter",
+    "cash_register",
+    "benchtop_monocular_laboratory_microscope",
+    "metronome",
+    "pedal_trash_bin",
+    "food_processor",
+    "drawer_cabinet",
+    "wheelchair",
+    "vacuum_cleaner"
+  ],
+  "cycle_seed": 731566,
+  "direct_seed": 731565,
+  "locked": true,
+  "baseline_experiment": 10,
+  "quality_tolerance": 0.15,
+  "training_step_factor": 2,
+  "dataset_sha256": "58e6ec02b02f9f61074e06f0803a04b9b8c586f8601c195bbef78dc40dcf2073",
+  "checkpoint": "runs/width104/post-joined-stages/post_joint-03500/training.pt",
+  "checkpoint_sha256": "996ed6ce0aa5bcf58ecfc879a20015a3632f71ca3db01ad7fe73adbba19b42b3",
+  "execution_status": "complete",
+  "source_commit": "842dab7b8c34460482e83daad0b7755245e215ce",
+  "trainer_sha256": "7cd281c260079656bf5e914d28fc0d5e63ae49c653a4d5a87b2c21e63e49eb5e",
+  "checkpoint_policy": "phase_ends",
+  "quality_study": "object-sweep-3"
+}

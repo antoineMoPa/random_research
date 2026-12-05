@@ -116,7 +116,7 @@ def update_index(root, entries):
             continue
         lines += [f'  <section><h2>{heading}</h2>']
         if numbered:
-            reports = [('Object-count continuation', 'object-sweep-2'), ('Object-count study', 'object-sweep'), ('Learning rates and steps', 'training-sweep'),
+            reports = [('Latest object-count continuation', 'object-sweep-3'), ('Object-count continuation', 'object-sweep-2'), ('Object-count study', 'object-sweep'), ('Learning rates and steps', 'training-sweep'),
                        ('Model sizes', 'sweep')]
             links = [f'<a href="{relative_url(root/"radiance-fields-experiments/data"/folder/"index.html",catalog.parent)}">{title}</a>'
                      for title,folder in reports if (root/'radiance-fields-experiments/data'/folder/'index.html').exists()]

@@ -16,7 +16,7 @@ import torch
 from .reporting import write_json
 
 # Explicit, pinned local assets; order is declared before training.
-OBJECT_ORDER = ('bench_vise', 'espresso_machine', 'kick_scooter', 'cash_register', 'benchtop_monocular_laboratory_microscope', 'metronome', 'pedal_trash_bin', 'food_processor', 'drawer_cabinet', 'wheelchair', 'vacuum_cleaner')
+OBJECT_ORDER = ('bench_vise', 'espresso_machine', 'kick_scooter', 'cash_register', 'benchtop_monocular_laboratory_microscope', 'metronome', 'pedal_trash_bin', 'food_processor', 'drawer_cabinet', 'wheelchair', 'vacuum_cleaner', 'binoculars', 'internet_router', 'laptop_clamshell', 'stove_top')
 ERROR_KEY = 'physical_novel_foreground_rmse'
 
 
@@ -271,7 +271,7 @@ def run_additions(root,data,folder,state,snapshot,start_index,hard_deadline,elap
     for index in range(start_index,len(OBJECT_ORDER)):
         estimate=max(420,elapsed*1.2+60)
         if time.time()+estimate>=hard_deadline-120:
-            state.update(status='time_limit',reason='A further complete addition is not predicted to fit the original 90-minute limit.');break
+            state.update(status='time_limit',reason='A further complete addition is not predicted to fit the session deadline.');break
         import shutil
         needed = (400*1024**2 + 1024**3) if state.get('study_folder') else 2.5*1024**3
         if shutil.disk_usage(data).free < needed:
@@ -298,15 +298,15 @@ def run_additions(root,data,folder,state,snapshot,start_index,hard_deadline,elap
 
 def continue_study(root, hard_deadline, started_epoch, study_number=2):
     """A separately authorized budget preserves the first study and its deadline."""
-    if study_number != 2:
-        raise ValueError('This continuation starts from the completed first study')
-    root=Path(root);data=root/'radiance-fields-experiments/data';previous=data/'object-sweep'
+    if study_number not in (2, 3):
+        raise ValueError('Unsupported continuation study')
+    root=Path(root);data=root/'radiance-fields-experiments/data';previous=data/('object-sweep' if study_number == 2 else 'object-sweep-2')
     study_folder=f'object-sweep-{study_number}';folder=data/study_folder
     if folder.exists():raise FileExistsError('Refusing to overwrite a continuation study')
     prior=json.loads((previous/'summary.json').read_text())
     if prior['status'] not in ('time_limit','pool_exhausted') or any(not row['gate']['passed'] for row in prior['runs']):
         raise ValueError('Only continue a completed passing study; never cross a quality failure')
-    if hard_deadline != started_epoch+5400:
+    if hard_deadline != started_epoch+(5400 if study_number == 2 else 7200):
         raise ValueError('The new session must keep its declared 90-minute budget')
     if time.time() >= hard_deadline-120:raise TimeoutError('New study budget is already expired')
     snapshot=json.loads((previous/'baseline.json').read_text())
@@ -314,15 +314,15 @@ def continue_study(root, hard_deadline, started_epoch, study_number=2):
     snapshot['continued_from_experiment']=prior['runs'][-1]['number']
     snapshot['previous_study_sha256']=hashlib.sha256((previous/'summary.json').read_bytes()).hexdigest()
     folder.mkdir();write_json(folder/'baseline.json',snapshot)
-    state=dict(status='running',study_folder=study_folder,runs=[],previous_study='object-sweep',
+    state=dict(status='running',study_folder=study_folder,runs=[],previous_study=previous.name,
                continued_from_experiment=snapshot['continued_from_experiment'],
                previous_study_sha256=snapshot['previous_study_sha256'],
                started_utc=datetime.fromtimestamp(started_epoch,timezone.utc).isoformat(),
                hard_deadline_epoch=hard_deadline,hard_deadline_utc=datetime.fromtimestamp(hard_deadline,timezone.utc).isoformat(),
-               reason='Separate authorized 90-minute continuation; original anchors and completed study preserved.',
+               reason='Separate authorized continuation; original anchors and completed study preserved.',
                checkpoint_policy='phase_ends')
     summary(data,state)
-    return run_additions(root,data,folder,state,snapshot,len(prior['runs']),hard_deadline,prior['runs'][-1]['elapsed_seconds'])
+    return run_additions(root,data,folder,state,snapshot,snapshot['continued_from_experiment']-10,hard_deadline,prior['runs'][-1]['elapsed_seconds'])
 
 
 
@@ -339,7 +339,7 @@ def resume_continuation(root, hard_deadline, study_number=2):
         raise ValueError('Previous study changed after the continuation began')
     snapshot=json.loads((folder/'baseline.json').read_text())
     elapsed=state['runs'][-1]['elapsed_seconds'] if state['runs'] else prior['runs'][-1]['elapsed_seconds']
-    start_index=len(prior['runs'])+len(state['runs'])
+    start_index=state['continued_from_experiment']-10+len(state['runs'])
     state.pop('finished_utc',None);state.update(status='running',reason='Continue the declared object order with the unchanged session deadline.')
     summary(data,state)
     return run_additions(root,data,folder,state,snapshot,start_index,hard_deadline,elapsed)

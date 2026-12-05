@@ -8,7 +8,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from nbconvert import HTMLExporter
 root=Path(__file__).resolve().parents[3];data=root/'radiance-fields-experiments/data'
-parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--study',choices=('object-sweep','object-sweep-2'),default='object-sweep')
+parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--study',choices=('object-sweep','object-sweep-2','object-sweep-3'),default='object-sweep')
 args=parser.parse_args();folder=data/args.study
 sys.path.insert(0,str(data))
 from radiance_cycle.core import Config,Cycle,render_field
@@ -94,7 +94,7 @@ state['largest_accepted_object_count']=chosen['objects']
 state['quality_boundary_found']=any(not row['gate']['passed'] for row in state['runs'])
 notes.insert(0,f"Largest accepted completed catalog: **experiment {chosen['number']}, {chosen['objects']} objects**.")
 if not state['quality_boundary_found']:
- notes.append('No 15% quality failure was observed among the completed conditions. The study stopped before a further full addition could fit the original 90-minute budget; this is a lower bound on the accepted catalog size, not a discovered capacity ceiling.')
+ notes.append('No 15% quality failure was observed among the completed conditions. ' + state.get('reason', '') + ' This is a lower bound on the accepted catalog size, not a discovered capacity ceiling.')
 state['validation']=dict(target_prefixes_bit_exact=True,model_config_unchanged=True,
     optimizer_rates_and_steps_verified=True,quality_gates_recomputed=True)
 (folder/'summary.json').write_text(json.dumps(state,indent=2)+'\n')
