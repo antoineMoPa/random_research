@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Experiment 30 · Prompt robustness</title>
+<style>
+:root { color-scheme: light dark; }
+body { font: 1rem/1.55 system-ui, sans-serif; max-width: 74rem; margin: 2rem auto; padding: 0 1rem; }
+.table { overflow-x: auto; }
+table { border-collapse: collapse; margin: 1rem 0; }
+th, td { padding: .5rem .7rem; border-bottom: 1px solid GrayText; text-align: left; }
+td { font-variant-numeric: tabular-nums; }
+small { white-space: nowrap; }
+img { height: auto; max-width: 100%; }
+figure { margin: 1.5rem 0; }
+nav a { margin-right: .75rem; }
+</style>
+</head>
+<body>
+<nav><a href="../index.html">Experiment 30</a> <a href="experiment.ipynb" download>Download notebook</a></nav>
+<main>
+<h1>Experiment 30 · Prompt robustness</h1>
+<p>Selected fit <code>expanded-dropout-01</code> passed all four prompt groups. The training cutoff is 11:24 PM EST.</p>
+<p>Each model fits the same 23 objects. During continuation the cycle receives alternate phrasings and dropout on the input embedding. All variants map to the original geometry, images and canonical output embedding.</p>
+<h2>Held-out physical rendering</h2>
+<p>Cells show mean foreground RGB RMSE on three held-out camera views. The mean limit is 0.1594. Every object must also stay within 15% of its fixed anchor. Held-out wording groups guide trial selection.</p>
+<div class="table"><table>
+<thead><tr><th scope="col">Fit</th><th scope="col">Dropout</th><th scope="col">Updates</th>
+<th scope="col">Canonical</th><th scope="col">3D view prefix</th><th scope="col">Reconstruct instruction</th><th scope="col">Independent paraphrase</th></tr></thead>
+<tbody><tr><th scope="row">original</th><td>—</td><td>0</td><td class="pass">0.1284<br><small>Pass</small></td><td class="fail">0.2147<br><small>18 outside limit</small></td><td class="fail">0.1956<br><small>18 outside limit</small></td><td class="fail">0.1875<br><small>19 outside limit</small></td></tr><tr><th scope="row">templates-dropout-02</th><td>2%</td><td>3,500</td><td class="pass">0.1216<br><small>Pass</small></td><td class="fail">0.1343<br><small>3 outside limit</small></td><td class="pass">0.1254<br><small>Pass</small></td><td class="fail">0.1391<br><small>6 outside limit</small></td></tr><tr><th scope="row">paraphrases-dropout-01</th><td>1%</td><td>3,500</td><td class="pass">0.1214<br><small>Pass</small></td><td class="fail">0.1393<br><small>5 outside limit</small></td><td class="pass">0.1250<br><small>Pass</small></td><td class="fail">0.1331<br><small>3 outside limit</small></td></tr><tr><th scope="row">paraphrases-dropout-02</th><td>2%</td><td>4,500</td><td class="pass">0.1212<br><small>Pass</small></td><td class="fail">0.1361<br><small>4 outside limit</small></td><td class="pass">0.1238<br><small>Pass</small></td><td class="pass">0.1278<br><small>Pass</small></td></tr><tr><th scope="row">paraphrases-dropout-005</th><td>0.5%</td><td>5,000</td><td class="pass">0.1217<br><small>Pass</small></td><td class="fail">0.1390<br><small>5 outside limit</small></td><td class="pass">0.1250<br><small>Pass</small></td><td class="pass">0.1297<br><small>Pass</small></td></tr><tr><th scope="row">paraphrases-dropout-04</th><td>4%</td><td>4,500</td><td class="pass">0.1206<br><small>Pass</small></td><td class="fail">0.1289<br><small>2 outside limit</small></td><td class="pass">0.1221<br><small>Pass</small></td><td class="pass">0.1249<br><small>Pass</small></td></tr><tr><th scope="row">expanded-dropout-01</th><td>1%</td><td>5,500</td><td class="pass">0.1208<br><small>Pass</small></td><td class="pass">0.1216<br><small>Pass</small></td><td class="pass">0.1221<br><small>Pass</small></td><td class="pass">0.1254<br><small>Pass</small></td></tr></tbody>
+</table></div>
+<details><summary>Objects outside their individual limits</summary><ul><li><strong>original · held out prefix</strong> Car, Bench, Streetlamp, Apple, Espresso machine, Kick scooter, Cash register, Microscope, Metronome, Pedal trash bin, Food processor, Wheelchair, Vacuum cleaner, Traffic signal, City bus, Crow, Control tower, Fox</li><li><strong>original · held out instruction</strong> Car, Bench, Streetlamp, Apple, Espresso machine, Kick scooter, Cash register, Microscope, Pedal trash bin, Food processor, Drawer cabinet, Wheelchair, Vacuum cleaner, Binoculars, Internet router, City bus, Control tower, Fox</li><li><strong>original · held out paraphrase</strong> Car, Bench, Apple, Espresso machine, Cash register, Microscope, Metronome, Pedal trash bin, Food processor, Drawer cabinet, Wheelchair, Vacuum cleaner, Binoculars, Laptop, Traffic signal, City bus, Crow, Control tower, Fox</li><li><strong>templates-dropout-02 · held out prefix</strong> Apple, Pedal trash bin, Fox</li><li><strong>templates-dropout-02 · held out paraphrase</strong> Cash register, Metronome, Vacuum cleaner, Binoculars, Laptop, City bus</li><li><strong>paraphrases-dropout-01 · held out prefix</strong> Bench, Apple, Pedal trash bin, City bus, Fox</li><li><strong>paraphrases-dropout-01 · held out paraphrase</strong> Metronome, Vacuum cleaner, Binoculars</li><li><strong>paraphrases-dropout-02 · held out prefix</strong> Bench, Apple, Pedal trash bin, Fox</li><li><strong>paraphrases-dropout-005 · held out prefix</strong> Bench, Apple, Pedal trash bin, City bus, Fox</li><li><strong>paraphrases-dropout-04 · held out prefix</strong> Pedal trash bin, Fox</li></ul></details>
+<figure><img src="prompt-comparison.webp" width="900" height="960" alt="Mesh references, original model and regularized model on held-out wording for bench, fox, metronome and binoculars."></figure>
+<p><a href="tuning-results.json">Per-object scores and checkpoint hashes</a> · <a href="paraphrases.json">Hand-written prompts</a></p>
+<h2>Voxel color interpolation</h2>
+<p>Opacity-weighted interpolation lowers RGB error on learned and mesh-derived fields, which indicates a renderer contribution. Increasing the number of ray samples has little effect. The prompt comparisons above use the original renderer.</p>
+<div class="table"><table>
+<thead><tr><th scope="col">Render</th><th scope="col">Foreground RMSE</th><th scope="col">Adjacent residual RMS</th></tr></thead>
+<tbody><tr><th scope="row">Learned voxels, 64 samples</th><td>0.1284</td><td>0.1083</td></tr><tr><th scope="row">Learned voxels, 256 samples</th><td>0.1288</td><td>0.1087</td></tr><tr><th scope="row">Mesh-derived voxels</th><td>0.1460</td><td>0.0947</td></tr><tr><th scope="row">Mesh-derived voxels, opacity weighted</th><td>0.1034</td><td>0.0947</td></tr><tr><th scope="row">Learned voxels, opacity weighted</th><td>0.1071</td><td>0.0970</td></tr></tbody></table></div>
+<figure><img src="voxel-comparison.webp" width="960" height="840" alt="Reference, original interpolation, and opacity-weighted interpolation for bench, pedal trash bin and bus."></figure>
+<p><a href="voxel-diagnostics.json">Per-object renderer scores</a></p>
+</main>
+</body>
+</html>

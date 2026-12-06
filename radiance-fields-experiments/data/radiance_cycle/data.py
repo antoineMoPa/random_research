@@ -72,6 +72,50 @@ def embed(specs, root, offline=True):
     return vectors.clone()
 
 
+def prompt_variations(specs):
+    """Return training and evaluation wording that describes the same object."""
+    def wording(template):
+        return [template.format(name=spec['name'].lower(),
+                                description=spec['description'].rstrip('.'))
+                for spec in specs]
+
+    return {
+        'training': [
+            wording('Show me this object: {description}.'),
+            wording('{description}. The object is a {name}.'),
+            wording('Render this {name}: {description}.'),
+        ],
+        'held_out': [
+            wording('A 3D view of this object. {description}.'),
+            wording('{description}. Please reconstruct the {name}.'),
+        ],
+    }
+
+
+def expanded_prompt_variations(specs, paraphrases):
+    prompts = prompt_variations(specs)
+    original = [spec['description'] for spec in specs]
+    rewritten = [paraphrases.get(spec['name'], (spec['description'],))[0] for spec in specs]
+    withheld = [paraphrases.get(spec['name'], (None, f"Recreate this object. {spec['description']}"))[1]
+                for spec in specs]
+    prompts['training'].append(rewritten)
+    for template in ('Create a 3D model of this object: {}',
+                     'The geometry should match this description: {}',
+                     'Depict the following object in three dimensions. {}'):
+        prompts['training'].append([template.format(description) for description in original])
+    prompts['training'].extend([
+        [f'Make a 3D asset from this description. {prompt}' for prompt in rewritten],
+        [f'{prompt} Show its shape and colors.' for prompt in rewritten],
+    ])
+    prompts['held_out'].append(withheld)
+    return prompts
+
+
+def embed_prompt_variations(groups, root):
+    """Return [wording, object, embedding dimension] for a list of prompt groups."""
+    return torch.stack([embed([{'description': prompt} for prompt in group], root) for group in groups])
+
+
 def build_dataset(root, config, samples=300_000, offline=True, extra_objects=()):
     specs = object_specs(Path(root), extra_objects=extra_objects)
     fields,images,multiview,heldout = [],[],[],[]

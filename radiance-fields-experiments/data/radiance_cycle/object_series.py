@@ -15,6 +15,8 @@ import nbformat
 import torch
 from .reporting import write_json
 
+PROMPT_DROPOUT = 0.01
+
 # Explicit, pinned local assets; order is declared before training.
 OBJECT_ORDER = ('bench_vise', 'espresso_machine', 'kick_scooter', 'cash_register', 'benchtop_monocular_laboratory_microscope', 'metronome', 'pedal_trash_bin', 'food_processor', 'drawer_cabinet', 'wheelchair', 'vacuum_cleaner', 'binoculars', 'internet_router', 'laptop_clamshell', 'stove_top')
 ERROR_KEY = 'physical_novel_foreground_rmse'
@@ -99,6 +101,25 @@ def assess(root, artifacts, noise, study_folder="object-sweep"):
     return gate
 
 
+def assess_prompt_variations(root, artifacts, model, data, prompts, gate, study_folder):
+    """Require the canonical and held-out prompt groups to clear the same gate."""
+    from .data import embed_prompt_variations
+    from .experiment import noise_diagnostics
+
+    folder = Path(root) / 'radiance-fields-experiments/data' / study_folder
+    snapshot = json.loads((folder / 'baseline.json').read_text())
+    held_out = embed_prompt_variations(prompts['held_out'], root)
+    checks = [physical_quality_gate(snapshot['noise'],
+                                    noise_diagnostics(model, dict(data, text=embeddings)),
+                                    snapshot['anchors'])
+              for embeddings in held_out]
+    result = dict(gate, canonical_passed=gate['passed'], held_out=checks,
+                  passed=gate['passed'] and all(check['passed'] for check in checks))
+    write_json(Path(artifacts) / 'quality-gate.json', result)
+    print('Held-out prompt quality:', ['PASS' if check['passed'] else 'FAIL' for check in checks])
+    return result
+
+
 def create_notebook(root, number, extra_objects, study_folder="object-sweep"):
     root=Path(root);base=root/'radiance-fields-experiments';data=base/'data'
     path=base/f'{number:06d}.ipynb';artifacts=data/str(number)
@@ -150,6 +171,26 @@ This compares linear RGB error, not a percentage of a logarithmic PSNR score. Ph
             'report_every=1750, deadline=TRAINING_DEADLINE, checkpoint_policy=CheckpointPolicy.PHASE_ENDS)')
         n.cells[-1].source='gate = assess(ROOT, ARTIFACTS, noise, study_folder=STUDY_FOLDER)'
         n.metadata['radiance_experiment']['quality_study']=study_folder
+    if number >= 30:
+        n.cells[1].source += (
+            '\nfrom radiance_cycle.data import expanded_prompt_variations, embed_prompt_variations\n'
+            'from radiance_cycle.object_series import PROMPT_DROPOUT, assess_prompt_variations\n'
+        )
+        n.cells[4].source += (
+            '\n\nTrain on alternate input phrasings and apply 1% embedding dropout. '
+            'Use the same object targets and canonical output embedding for each phrasing.'
+        )
+        variant_setup = (
+            "paraphrases = json.loads((SUPPORT / '30/regularized/paraphrases.json').read_text())\n"
+            "prompts = expanded_prompt_variations(data['specs'], paraphrases)\n"
+            "training_prompts = prompts['training'] + [prompts['training'][3]]\n"
+            "data['text_variants'] = embed_prompt_variations(training_prompts, ROOT)\n"
+            "write_json(ARTIFACTS / 'prompts.json', prompts)\n"
+        )
+        n.cells[5].source = n.cells[5].source.replace("RECORD['dataset_sha256']", variant_setup + "RECORD['dataset_sha256']", 1)
+        n.cells[5].source = n.cells[5].source.replace(
+            'report_every=1750,', 'report_every=1750, text_dropout=PROMPT_DROPOUT,')
+        n.cells[-1].source += f"\ngate = assess_prompt_variations(ROOT, ARTIFACTS, model, data, prompts, gate, {study_folder!r})"
     overview = next(cell for cell in n.cells if cell.source.startswith('## Pipeline outputs'))
     picture = next(cell for cell in n.cells if cell.source.startswith('preview(model,data,'))
     n.cells.remove(overview)
@@ -169,6 +210,8 @@ This compares linear RGB error, not a percentage of a logarithmic PSNR score. Ph
     prov={key:template[key] for key in ('config','schedule','activation','learning_rates','shared_model_sha256')}
     prov.update(number=number,extra_objects=list(extra_objects),cycle_seed=731566,direct_seed=731565,locked=False,
                 baseline_experiment=10,quality_tolerance=0.15,training_step_factor=2)
+    if number >= 30:
+        prov['text_dropout'] = PROMPT_DROPOUT
     write_json(artifacts/'provenance.json',prov)
     nbformat.validate(n);nbformat.write(n,path)
     return path

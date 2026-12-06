@@ -23,12 +23,15 @@ def targets(data):
     return (data['text'],data['image'],data['multiview'],data['field'],data['image'],data['text'])
 
 
-def cycle_losses(model, data, teacher=False):
+def cycle_losses(model, data, teacher=False, text_input=None):
     values = targets(data)
+    if text_input is None:
+        text_input = values[0]
     if teacher:
-        outputs = {name:model.stages[name](value) for name,value in zip(STAGES,values)}
+        inputs = (text_input, *values[1:])
+        outputs = {name:model.stages[name](value) for name,value in zip(STAGES,inputs)}
     else:
-        outputs = model(data['text'])
+        outputs = model(text_input)
     losses = {name:field_loss(outputs[name],values[i+1]) if i==2 else F.mse_loss(outputs[name],values[i+1])
               for i,name in enumerate(STAGES)}
     # Explicit reconstruction of the first *predicted* image, in addition to
@@ -38,7 +41,7 @@ def cycle_losses(model, data, teacher=False):
     return losses,outputs
 
 
-def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, report_every=100, lr=0.002, device='cpu', seed=731566, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS):
+def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, report_every=100, lr=0.002, device='cpu', seed=731566, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0):
     directory = Path(directory)
     directory.mkdir(parents=True,exist_ok=True)
     data = {k:v.to(device) if torch.is_tensor(v) else v for k,v in data.items()}
@@ -46,11 +49,11 @@ def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, rep
     model = Cycle(config).to(device)
     optimizer = torch.optim.Adam(model.parameters(),lr=lr)
     return _fit_cycle(model, data, directory, optimizer, [],
-                      (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr, deadline, checkpoint_policy)
+                      (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr, deadline, checkpoint_policy, text_dropout)
 
 
-def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS):
-    """Continue a completed joint checkpoint with its Adam moments and learning rate.
+def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0):
+    """Continue a completed joint fit with its Adam moments and learning rate.
 
     Writes only to a separate directory; step numbers in post_joint are additional
     steps, while history retains the original independent/joint measurements.
@@ -63,8 +66,8 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
     saved = torch.load(checkpoint / 'training.pt', map_location=device, weights_only=True)
     if saved['config'] != asdict(config):
         raise ValueError('Checkpoint configuration does not match the requested model')
-    if saved['phase'] != 'joint':
-        raise ValueError('Post-joint training requires a joint checkpoint')
+    if saved['phase'] not in ('joint', 'post_joint'):
+        raise ValueError('Post-joint training requires a joint or post-joint checkpoint')
     model = Cycle(config).to(device)
     model.load_state_dict(saved['state'])
     optimizer = torch.optim.Adam(model.parameters())
@@ -75,13 +78,19 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
         source_phase=saved['phase'], source_step=saved['step'], additional_steps=steps,
         learning_rates=[group['lr'] for group in optimizer.param_groups]), indent=2))
     return _fit_cycle(model, data, directory, optimizer, list(saved['history']),
-                      (('post_joint', steps),), report_every, deadline=deadline, checkpoint_policy=checkpoint_policy)
+                      (('post_joint', steps),), report_every, deadline=deadline,
+                      checkpoint_policy=checkpoint_policy, text_dropout=text_dropout)
 
 
-def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS):
+def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0):
     if not isinstance(checkpoint_policy,CheckpointPolicy):
         raise ValueError("Use an explicit CheckpointPolicy")
     config = model.config
+    variants = data.get('text_variants')
+    if variants is not None and (variants.ndim != 3 or variants.shape[1:] != data['text'].shape or not len(variants)):
+        raise ValueError('Expected text variants shaped [variants, objects, embedding dimensions]')
+    if not 0 <= text_dropout < 1:
+        raise ValueError('Text dropout must be in [0, 1)')
     for phase,steps in phases:
         if phase=='joint':
             # Generated intermediates initially differ from teacher inputs.
@@ -95,7 +104,14 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 raise TimeoutError('Training time limit reached; partial state saved to time-limit.pt')
             model.train()
             optimizer.zero_grad(set_to_none=True)
-            losses,_ = cycle_losses(model,data,teacher=phase=='independent')
+            text_input = data['text']
+            if variants is not None:
+                choices = torch.randint(len(variants) + 1, (len(text_input),), device=text_input.device)
+                rows = torch.arange(len(text_input), device=text_input.device)
+                alternative = variants[(choices - 1).clamp_min(0), rows]
+                text_input = torch.where(choices[:, None] == 0, text_input, alternative)
+            text_input = F.dropout(text_input, p=text_dropout, training=model.training)
+            losses,_ = cycle_losses(model,data,teacher=phase=='independent',text_input=text_input)
             # Keep independent entry points usable after end-to-end fine-tuning.
             if phase in ('joint', 'post_joint'):
                 local,_ = cycle_losses(model,data,teacher=True)
