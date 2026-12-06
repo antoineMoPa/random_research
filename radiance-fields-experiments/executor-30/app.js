@@ -1,5 +1,9 @@
+import { hasCachedExperimentWeights } from './weight-cache.js';
+
 const $=s=>document.querySelector(s), status=$('#status'), button=$('#run');
-const worker=new Worker('worker.js'); let encoder, fieldReady=false;
+const worker = new Worker('worker.js', { type: 'module' });
+const encoderModel = 'Xenova/all-MiniLM-L6-v2';
+let encoder, fieldReady=false;
 function paint(canvas, values, tileHeight = canvas.height) {
   const { width, height } = canvas;
   const context = canvas.getContext('2d');
@@ -78,7 +82,24 @@ if(gl){
    status.textContent = 'Generated. Drag the field to explore.';
    button.disabled = false;
  };
- let last;canvas.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!last)return;yaw+=(e.clientX-last[0])*.01;pitch=Math.max(-1.55,Math.min(1.55,pitch+(e.clientY-last[1])*.01));last=[e.clientX,e.clientY];draw()});canvas.addEventListener('pointerup',()=>last=null);canvas.addEventListener('pointercancel',()=>last=null);canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.5,Math.min(2,zoom*Math.exp(e.deltaY*.001)));draw()},{passive:false});
+ let last;
+ canvas.addEventListener('pointerdown', event => {
+   last = [event.clientX, event.clientY];
+   canvas.setPointerCapture(event.pointerId);
+ });
+ canvas.addEventListener('pointermove', event => {
+   if (!last) return;
+   yaw -= (event.clientX - last[0]) * .01;
+   pitch = Math.max(-1.55, Math.min(1.55, pitch + (event.clientY - last[1]) * .01));
+   last = [event.clientX, event.clientY];
+   draw();
+ });
+ canvas.addEventListener('lostpointercapture', () => { last = null; });
+ canvas.addEventListener('wheel', event => {
+   event.preventDefault();
+   zoom = Math.max(.5, Math.min(2, zoom * Math.exp(event.deltaY * .001)));
+   draw();
+ }, { passive: false });
 }else{status.textContent='This viewer requires WebGL 2.';button.disabled=true;}
 const confirmation = $('#download-confirmation');
 const promptInput = $('#prompt');
@@ -93,7 +114,18 @@ promptInput.addEventListener('input', () => {
   if (promptPicker.selectedIndex < 0) promptPicker.selectedIndex = 0;
 });
 
-button.addEventListener('click', () => {
+async function hasCachedEncoderWeights() {
+  if (encoder) return true;
+  try {
+    const cache = await globalThis.caches.open('transformers-cache');
+    const url = `https://huggingface.co/${encoderModel}/resolve/main/onnx/model.onnx`;
+    return (await cache.keys(url)).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+button.addEventListener('click', async () => {
   const prompt = promptInput.value.trim();
   if (!prompt) {
     status.textContent = 'Enter an object description first.';
@@ -103,6 +135,17 @@ button.addEventListener('click', () => {
     generate(prompt);
     return;
   }
+  button.disabled = true;
+  const [encoderCached, experimentCached] = await Promise.all([
+    hasCachedEncoderWeights(), hasCachedExperimentWeights(),
+  ]);
+  if (encoderCached && experimentCached) {
+    generate(prompt);
+    return;
+  }
+  button.disabled = false;
+  const downloadMB = (encoderCached ? 0 : 90) + (experimentCached ? 0 : 30);
+  $('#download-description').textContent = `This will download about ${downloadMB} MB of model weights.`;
   confirmation.returnValue = '';
   confirmation.addEventListener('close', () => {
     if (confirmation.returnValue === 'download') {
@@ -117,9 +160,9 @@ async function generate(prompt) {
   button.disabled = true;
   try {
     if (!encoder) {
-      status.textContent = 'Loading the MiniLM text encoder (first run may take a while)…';
+      status.textContent = 'Loading the MiniLM text encoder…';
       const { pipeline } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
-      encoder = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { dtype: 'fp32' });
+      encoder = await pipeline('feature-extraction', encoderModel, { dtype: 'fp32' });
     }
     status.textContent = 'Encoding description…';
     const result = await encoder(prompt, { pooling: 'mean', normalize: false, truncation: true, max_length: 128 });

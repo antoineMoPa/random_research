@@ -1,8 +1,16 @@
+import { readExperimentWeights } from './weight-cache.js';
+
 let tensors;
 const W=164, T=8;
 async function load() {
   if (tensors) return;
-  const [manifest, buffer] = await Promise.all([fetch('weights.json').then(r=>{if(!r.ok)throw Error('Cannot load weight manifest');return r.json()}),fetch('weights.bin').then(r=>{if(!r.ok)throw Error('Cannot load weights');return r.arrayBuffer()})]);
+  const [manifest, buffer] = await Promise.all([
+    fetch('weights.json').then(response => {
+      if (!response.ok) throw Error('Cannot load weight manifest');
+      return response.json();
+    }),
+    readExperimentWeights(),
+  ]);
   tensors={}; for(const [name, spec] of Object.entries(manifest.tensors)) tensors[name]=new Float32Array(buffer,spec.offset,spec.shape.reduce((a,b)=>a*b,1));
 }
 function gelu(x) { // erf approximation, matching PyTorch's exact GELU to within 1e-7
