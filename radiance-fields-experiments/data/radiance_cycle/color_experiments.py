@@ -22,6 +22,38 @@ PARAPHRASES = {
     'Blue van': ['A delivery van with a blue body, cream trim and blue glass, hovering above the ground.',
                  'A hovering van in blue paint, with cream accents around its blue windows.'],
 }
+REPAIR_PHRASES = {
+    'Pedal trash bin': (
+        'Foot-operated wastebasket with a hinged cover.',
+        'A foot pedal lifts the lid of this kitchen waste bin.',
+        'A pedal-operated waste container with a flip-up cover.',
+    ),
+    'Blue espresso machine': (
+        'A one-group coffee machine with a deep blue casing and matching fascia.',
+        'Deep blue panels on a countertop espresso maker with a single brew head.',
+        'An espresso maker in blue, including its matching front panel.',
+    ),
+    'Copper espresso machine': (
+        'A single-group espresso maker clad in copper with a matching control panel.',
+        'Copper panels on a countertop coffee machine with one brew head.',
+        'An espresso machine with a copper housing and a copper front.',
+    ),
+    'Cream food processor': (
+        'Warm cream housing beneath the clear bowl and feed tube of a food processor.',
+        'A countertop food processor in cream, with a transparent bowl and feed pusher.',
+        'A food processor with a cream base, clear mixing bowl and ingredient chute.',
+    ),
+    'Food processor': (
+        'Kitchen food processor with a see-through work bowl and a feed chute.',
+        'A countertop food preparation appliance with a clear bowl and a pusher.',
+        'A clear mixing chamber and a vertical feed tube on this food processor.',
+    ),
+    'Blue van with silver trim': (
+        'Hovering delivery van with navy-blue body panels, silver trim, and blue glass.',
+        'Blue bodywork on the levitating van, framed by silver trim.',
+        'A blue delivery van that floats, with silver accents and blue windows.',
+    ),
+}
 RECIPES = {
     32: (['car:blue'], [], 5500),
     33: (['car:purple', 'espresso-machine:red', 'city-bus:red', 'city-bus:blue'],
@@ -42,7 +74,17 @@ RECIPES = {
     38: (['car:purple+silver-trim', 'car:teal+charcoal-trim', 'internet-router:white',
           'wheelchair:red-framed', 'streetlamp:charcoal', 'espresso-machine:cream'],
          ['car:purple+charcoal-trim', 'car:teal+silver-trim', 'internet-router:charcoal'], 5500),
+    39: (['car:purple+charcoal-trim', 'car:teal+silver-trim', 'internet-router:charcoal',
+          'car:red+navy-trim', 'wheelchair:blue-framed', 'control-tower:light-gray',
+          'streetlamp:dark-green'],
+         ['car:blue+navy-trim', 'car:purple+navy-trim', 'pedal-trash-bin:brushed-steel'], 5500),
 }
+FALLBACK_38 = (
+    ['car:red+silver-trim', 'car:blue+charcoal-trim',
+     'car:purple+silver-trim', 'car:teal+charcoal-trim'],
+    ['car:purple+charcoal-trim', 'car:teal+silver-trim'],
+    4250,
+)
 
 
 def read_json(path):
@@ -70,7 +112,7 @@ def extend_dataset(root, config, parent_data, variants, path):
     return data
 
 
-def prompt_groups(root, data, paraphrases, *, train_compact=False, evaluation_only=False):
+def prompt_groups(root, data, paraphrases, *, compact_version=0, evaluation_only=False):
     names = variant_names()
     paraphrases = dict(paraphrases)
     for spec in data['specs']:
@@ -90,11 +132,16 @@ def prompt_groups(root, data, paraphrases, *, train_compact=False, evaluation_on
                     f'The visible finish should be {finish} on the {description}.',
                 ]
     prompts = expanded_prompt_variations(data['specs'], paraphrases)
-    if train_compact:
+    if compact_version:
         compact = [[], []]
         for spec in data['specs']:
             variant = spec.get('color_variant')
-            if variant:
+            name = spec['name']
+            if name in REPAIR_PHRASES and (compact_version >= 3 or (
+                    compact_version >= 2 and name == 'Pedal trash bin')):
+                for group, wording in zip(compact, REPAIR_PHRASES[name]):
+                    group.append(wording)
+            elif variant:
                 object_name, finish = names[variant]
                 noun = 'van' if object_name == 'Car' else object_name.lower()
                 trim = spec.get('trim_finish')
@@ -103,7 +150,11 @@ def prompt_groups(root, data, paraphrases, *, train_compact=False, evaluation_on
                     compact[1].append(f'Show the {noun} in {finish} with {trim} trim.')
                 else:
                     compact[0].append(f'A {noun} in {finish}.')
-                    compact[1].append(f'Show the {noun} with a {finish} finish.')
+                    if compact_version >= 2:
+                        label = 'delivery van' if object_name == 'Car' else f'{noun} model'
+                        compact[1].append(f'{finish.capitalize()} {label}.')
+                    else:
+                        compact[1].append(f'Show the {noun} with a {finish} finish.')
             else:
                 for group in compact:
                     group.append(spec['description'])
@@ -320,9 +371,28 @@ def transfer_paint_fields(model, training, variants):
     return selected, fields
 
 
-def run_experiment(root, number, *, parent=None, run_name=None, steps=None):
-    variants, held_out_variants, default_steps = RECIPES[number]
+def train_repair(root, data, candidate_checkpoint, directory, failures, config, steps, device, dropout):
+    """Reweight the objects that failed while keeping the evaluation wording held out."""
+    names = [spec['name'] for spec in data['specs']]
+    indices = torch.tensor(list(range(len(names))) + [names.index(name) for name in failures] * 2)
+    training = dict(data, **{key: data[key][indices] for key in TARGETS})
+    training['specs'] = [data['specs'][i] for i in indices]
+    changed = [name for name in failures if name in REPAIR_PHRASES]
+    extra = data['text_variants'][[0, 3, 6]].clone()
+    if changed:
+        wordings = [[REPAIR_PHRASES[name][i] for name in changed] for i in range(3)]
+        extra[:, [names.index(name) for name in changed]] = embed_prompt_variations(wordings, root)
+    training['text_variants'] = torch.cat((data['text_variants'], extra))[:, indices]
+    return continue_joint(training, config, candidate_checkpoint.parent, directory, steps=steps,
+        report_every=250, device=device,
+        deadline=float(os.environ.get('RADIANCE_TRAINING_DEADLINE', 'inf')),
+        checkpoint_policy=CheckpointPolicy.PHASE_ENDS, text_dropout=dropout, resume=True)[0]
+
+
+def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, prior_repair_steps=0):
     parent = number - 1 if parent is None else parent
+    variants, held_out_variants, default_steps = (
+        FALLBACK_38 if number == 38 and parent == 36 else RECIPES[number])
     steps = default_steps if steps is None else steps
     if set(variants).intersection(held_out_variants):
         raise ValueError('Training and held-out color combinations must be disjoint')
@@ -344,8 +414,9 @@ def run_experiment(root, number, *, parent=None, run_name=None, steps=None):
     torch.manual_seed(731566)
     data = extend_dataset(root, config, parent_data, variants, dataset_path)
     paraphrases = read_json(support / '30/regularized/paraphrases.json') | PARAPHRASES
+    compact_version = 3 if number >= 38 else 2 if number == 37 else int(number >= 34)
     prompts, data['text_variants'], groups = prompt_groups(
-        root, data, paraphrases, train_compact=number >= 34)
+        root, data, paraphrases, compact_version=compact_version)
     transfers = []
     if number >= 33:
         composed, transfers = composed_embeddings(root, data, data)
@@ -369,14 +440,41 @@ def run_experiment(root, number, *, parent=None, run_name=None, steps=None):
     })
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     print(f'Experiment {number} from {parent}: {len(data["specs"])} objects on {device}', flush=True)
-    training_run = run if run_name is None else run / run_name
-    checkpoint = training_run / f'post_joint-{steps:05d}' / 'training.pt'
+    checkpoint = run / f'post_joint-{steps:05d}' / 'training.pt'
     dropout = parent_record['dropout']
+    repair = {}
+    if repair_steps:
+        candidate_checkpoint = checkpoint
+        repair_run = run.with_name(f'{run.name}-quality-repair')
+        previous_failures = []
+        if prior_repair_steps:
+            early_rejection = read_json(repair_run / 'initial-quality-gate.json')
+            previous_failures = [name for gate in early_rejection['prompts'].values()
+                                 for name in gate['failed_objects']]
+            candidate_checkpoint = repair_run / f'post_joint-{prior_repair_steps:05d}' / 'training.pt'
+            repair_run = run.with_name(f'{run.name}-quality-refinement')
+        if not candidate_checkpoint.is_file():
+            raise ValueError('Repair requires a completed candidate checkpoint')
+        repair_run.mkdir(exist_ok=True)
+        rejection_path = repair_run / 'initial-quality-gate.json'
+        rejection = read_json(rejection_path if rejection_path.exists() else out / 'quality-gate.json')
+        failures = sorted({name for gate in rejection['prompts'].values() for name in gate['failed_objects']})
+        if not failures or rejection['passed']:
+            raise ValueError('Repair requires a candidate that failed the per-object quality gate')
+        write_json(rejection_path, rejection)
+        checkpoint = repair_run / f'post_joint-{repair_steps:05d}' / 'training.pt'
+        print(f'Repairing quality for {", ".join(failures)}. Evaluation prompts are unchanged.', flush=True)
+        repair = dict(repair_steps=repair_steps + prior_repair_steps,
+                      repair_objects=sorted(set(failures + previous_failures)),
+                      repair_source_sha256=hash_file(candidate_checkpoint))
     if checkpoint.exists():
         model = Cycle(config)
         model.load_state_dict(torch.load(checkpoint, weights_only=True, map_location='cpu')['state'])
+    elif repair_steps:
+        model = train_repair(root, data, candidate_checkpoint, repair_run, failures,
+                             config, repair_steps, device, dropout)
     else:
-        model, _ = continue_joint(data, config, source.parent, training_run, steps=steps,
+        model, _ = continue_joint(data, config, source.parent, run, steps=steps,
             report_every=250, device=device,
             deadline=float(os.environ.get('RADIANCE_TRAINING_DEADLINE', 'inf')),
             checkpoint_policy=CheckpointPolicy.PHASE_ENDS, text_dropout=dropout)
@@ -449,10 +547,11 @@ def run_experiment(root, number, *, parent=None, run_name=None, steps=None):
     provenance = dict(experiment=number, parent_experiment=parent,
         config=parent_record['config'], dropout=dropout, extra_objects=data['extra_objects'],
         color_variants=data['color_variants'], held_out_color_variants=held_out_variants,
-        continuation_steps=steps, source_checkpoint_sha256=parent_record['checkpoint_sha256'],
+        continuation_steps=steps + repair_steps + prior_repair_steps,
+        source_checkpoint_sha256=parent_record['checkpoint_sha256'],
         dataset_sha256=hash_file(dataset_path), checkpoint=str(checkpoint.relative_to(out)),
         object_count=len(data['specs']), checkpoint_sha256=hash_file(checkpoint),
-        quality_accepted=accepted)
+        quality_accepted=accepted, **repair)
     with TemporaryDirectory(dir=out) as temporary:
         staged = Path(temporary) / 'provenance.json'
         write_json(staged, provenance)

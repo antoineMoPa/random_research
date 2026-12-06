@@ -63,7 +63,11 @@ PALETTES = {
 }
 
 VAN_TRIM_SOURCE = 'f0ebde'
-VAN_TRIMS = {'silver-trim': ('silver', 'b6bec8'), 'charcoal-trim': ('charcoal', '424750')}
+VAN_TRIMS = {
+    'silver-trim': ('silver', 'b6bec8'),
+    'charcoal-trim': ('charcoal', '424750'),
+    'navy-trim': ('navy', '35476a'),
+}
 
 
 def variant_names():

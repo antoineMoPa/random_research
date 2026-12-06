@@ -86,15 +86,18 @@ def relative_url(target, directory):
 def rewrite_notebook_links(html, source, output, root):
     """Keep links to existing local notebook resources valid after HTML export."""
     def replace(match):
-        url = urlsplit(unescape(match.group(2)))
+        attribute, delimiter, value = match.groups()
+        url = urlsplit(unescape(value))
         if url.scheme or url.netloc or not url.path or url.path.startswith('/'):
             return match.group(0)
         target = (source.parent / unquote(url.path)).resolve()
         if not target.is_file() or not target.is_relative_to(root.resolve()):
             return match.group(0)
         destination = urlunsplit(('', '', relative_url(target, output.parent.resolve()), url.query, url.fragment))
-        return f'href={match.group(1)}{escape(destination, quote=True)}{match.group(1)}'
-    return re.sub(r"href=([\"'])(.*?)\1", replace, html)
+        return f'{attribute}={delimiter}{escape(destination, quote=True)}{delimiter}'
+    html = re.sub(r"(href)=([\"'])(.*?)\2", replace, html)
+    return re.sub(r"<img\b[^>]*>", lambda tag: re.sub(
+        r"(src)=([\"'])(.*?)\2", replace, tag.group()), html)
 
 
 def entry_order(entry):
@@ -255,6 +258,9 @@ def build(root, force=False, timeout=3600, only=()):
         else:
             print(f"Using saved outputs: {relative}", flush=True)
         title = notebook_title(notebook, path.stem)
+        exporter.embed_images = not any(
+            'full-pipeline-preview' in cell.metadata.get('tags', []) for cell in notebook.cells
+        )
         html, _resources = exporter.from_notebook_node(notebook,
             resources={"metadata": {"name": path.stem, "path": str(path.parent)}})
         if path.parent == root / 'radiance-fields-experiments':

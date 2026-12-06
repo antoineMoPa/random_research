@@ -1,8 +1,13 @@
 """Render a labeled comparison of every stage of the radiance cycle."""
 
+from html import escape
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from textwrap import fill
+from urllib.parse import quote
 
 import matplotlib.pyplot as plt
+from PIL import Image
 import torch
 from torch.nn.functional import normalize
 
@@ -14,11 +19,14 @@ def _shape(tensor):
 
 
 @torch.no_grad()
-def final_preview(model, data, path):
+def final_preview(model, data, path, *, dpi=120):
     model.eval()
     outputs = model(data["text"])
     predicted_field = outputs["multiview_to_field"]
-    physical = render_field(predicted_field, side=model.config.image_side)
+    physical = torch.cat([
+        render_field(batch, side=model.config.image_side)
+        for batch in predicted_field.split(8)
+    ])
     similarities = normalize(outputs["image_to_text"]) @ normalize(data["text"]).T
     scores, matches = similarities.max(dim=1)
 
@@ -64,5 +72,66 @@ def final_preview(model, data, path):
 
     fig.subplots_adjust(left=0.025, right=0.985, top=0.962, bottom=0.01,
                         hspace=0.16, wspace=0.14)
-    fig.savefig(path, dpi=120)
+    fig.savefig(path, dpi=dpi)
     plt.close(fig)
+
+
+def standard_report_format(model, data, output, *, title="Radiance cycle · Full pipeline results"):
+    """Write the Experiment 30-style HTML report and its lossless WebP table."""
+    output = Path(output)
+    if output.suffix.lower() != ".html":
+        raise ValueError("The report output must have an .html extension")
+    count = len(data["specs"])
+    if not count:
+        raise ValueError("The report requires at least one training entry")
+    if any(len(data[key]) != count for key in ("text", "image", "multiview")):
+        raise ValueError("The report dataset must have one target per training entry")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    figure_path = output.with_suffix(".webp")
+    figure_url = quote(figure_path.name)
+    caption = f"Full radiance pipeline table for {count} training entries."
+    with TemporaryDirectory(dir=output.parent) as temporary:
+        staging = Path(temporary)
+        png = staging / "preview.png"
+        webp = staging / "preview.webp"
+        dpi = min(120, 16383 / max(22, 1.95 * count + 1.2))
+        inputs = dict(data, text=data["text"].to(next(model.parameters()).device))
+        was_training = model.training
+        try:
+            final_preview(model, inputs, png, dpi=dpi)
+        finally:
+            model.train(was_training)
+        with Image.open(png) as image:
+            width, height = image.size
+            image.save(webp, lossless=True, exact=True)
+        page = staging / "report.html"
+        page.write_text(f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{escape(title)}</title>
+  <style>
+    body {{ font: 1rem/1.5 system-ui, sans-serif; margin: 1.5rem; color-scheme: light dark; }}
+    figure {{ margin: 1rem 0; overflow-x: auto; }}
+    img {{ display: block; width: 100%; min-width: 70rem; height: auto; }}
+  </style>
+</head>
+<body>
+<main>
+  <h1>{escape(title)}</h1>
+  <p>{count} training entries. Each row follows a source prompt through the mesh
+     targets, generated image, six views, physical voxel render, learned reconstruction,
+     and closest retrieved description.</p>
+  <figure>
+    <img src="{figure_url}" alt="{caption}" width="{width}" height="{height}">
+    <figcaption><a href="{figure_url}">Open the full-resolution image</a></figcaption>
+  </figure>
+</main>
+</body>
+</html>
+""", encoding="utf-8")
+        webp.replace(figure_path)
+        page.replace(output)
+    return output

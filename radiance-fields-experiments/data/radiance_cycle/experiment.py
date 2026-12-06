@@ -52,7 +52,7 @@ def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, rep
                       (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr, deadline, checkpoint_policy, text_dropout)
 
 
-def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0):
+def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, resume=False):
     """Continue a completed joint fit with its Adam moments and learning rate.
 
     Writes only to a separate directory; step numbers in post_joint are additional
@@ -63,7 +63,19 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
         raise ValueError('Continuation output must be separate from the source checkpoint tree')
     if steps < 1 or report_every < 1:
         raise ValueError('Continuation steps and reporting interval must be positive')
-    saved = torch.load(checkpoint / 'training.pt', map_location=device, weights_only=True)
+    partial = directory / 'time-limit.pt'
+    start_step = 0
+    if resume and partial.is_file():
+        source = json.loads((directory / 'source.json').read_text())
+        if Path(source['checkpoint']).resolve() != checkpoint or source['additional_steps'] != steps:
+            raise ValueError('The interrupted continuation has a different source or step target')
+        saved = torch.load(partial, map_location=device, weights_only=True)
+        start_step = saved['step']
+        if saved.get('status') != 'time_limit' or saved['phase'] != 'post_joint' or not 0 <= start_step < steps:
+            raise ValueError('The interrupted continuation has an invalid checkpoint')
+        print(f'Resuming post-joint training at step {start_step + 1} of {steps}.', flush=True)
+    else:
+        saved = torch.load(checkpoint / 'training.pt', map_location=device, weights_only=True)
     if saved['config'] != asdict(config):
         raise ValueError('Checkpoint configuration does not match the requested model')
     if saved['phase'] not in ('joint', 'post_joint'):
@@ -74,15 +86,16 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
     optimizer.load_state_dict(saved['optimizer'])
     data = {k:v.to(device) if torch.is_tensor(v) else v for k,v in data.items()}
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / 'source.json').write_text(json.dumps(dict(checkpoint=str(checkpoint),
-        source_phase=saved['phase'], source_step=saved['step'], additional_steps=steps,
-        learning_rates=[group['lr'] for group in optimizer.param_groups]), indent=2))
+    if not (resume and partial.is_file()):
+        (directory / 'source.json').write_text(json.dumps(dict(checkpoint=str(checkpoint),
+            source_phase=saved['phase'], source_step=saved['step'], additional_steps=steps,
+            learning_rates=[group['lr'] for group in optimizer.param_groups]), indent=2))
     return _fit_cycle(model, data, directory, optimizer, list(saved['history']),
                       (('post_joint', steps),), report_every, deadline=deadline,
-                      checkpoint_policy=checkpoint_policy, text_dropout=text_dropout)
+                      checkpoint_policy=checkpoint_policy, text_dropout=text_dropout, start_step=start_step)
 
 
-def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0):
+def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, start_step=0):
     if not isinstance(checkpoint_policy,CheckpointPolicy):
         raise ValueError("Use an explicit CheckpointPolicy")
     config = model.config
@@ -96,7 +109,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
             # Generated intermediates initially differ from teacher inputs.
             # Restart Adam gently to protect pretrained downstream decoders.
             optimizer = torch.optim.Adam(model.parameters(),lr=lr*0.1)
-        for step in range(1,steps+1):
+        for step in range(start_step + 1, steps + 1):
             if deadline is not None and time.time() >= deadline:
                 torch.save(dict(config=asdict(config), state=model.state_dict(),
                     optimizer=optimizer.state_dict(), phase=phase, step=step-1, history=history,
