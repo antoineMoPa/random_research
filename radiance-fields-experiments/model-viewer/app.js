@@ -27,7 +27,7 @@ if(gl){
  in vec2 p; void main(){gl_Position=vec4(p,0,1);}`;
  const fs=`#version 300 es
  precision highp float; precision highp sampler3D;
- uniform sampler3D volume; uniform float yaw,pitch,zoom; out vec4 color;
+ uniform sampler3D volume; uniform float yaw,pitch,zoom,fieldSide; out vec4 color;
  void main(){vec2 uv=(gl_FragCoord.xy/vec2(512.)*2.-1.)*1.08*zoom; float a=yaw,b=pitch;
  vec3 right=vec3(cos(a),0.,-sin(a)), up=vec3(-sin(a)*sin(b),cos(b),-cos(a)*sin(b)), forward=vec3(-sin(a)*cos(b),-sin(b),-cos(a)*cos(b));
  vec3 origin = uv.x * right + uv.y * up - 3. * forward;
@@ -46,11 +46,12 @@ if(gl){
  float trans = 1.;
  if (end > start) {
    float stepSize = (end - start) / 64.;
+   float inverseSpacing = (fieldSide - 1.) * .5;
    for (int i = 0; i < 64; i++) {
      vec3 xyz = origin + (start + (float(i) + .5) * stepSize) * forward;
      // Map the cube boundary to the outer voxel centers, as in align_corners=True.
-     vec4 v = texture(volume, ((xyz.zyx + 1.) * 15.5 + .5) / 32.);
-     float alpha = 1. - pow(max(1. - v.a, .000001), stepSize * 15.5);
+     vec4 v = texture(volume, ((xyz.zyx + 1.) * inverseSpacing + .5) / fieldSide);
+     float alpha = 1. - pow(max(1. - v.a, .000001), stepSize * inverseSpacing);
      rgb += trans * alpha * v.rgb;
      trans *= 1. - alpha;
    }
@@ -61,6 +62,7 @@ if(gl){
  const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
  const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
  const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,texture);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
+ const fieldSideUniform = gl.getUniformLocation(program, 'fieldSide');
  draw=()=>{if(!fieldReady)return;gl.uniform1f(gl.getUniformLocation(program,'yaw'),yaw);gl.uniform1f(gl.getUniformLocation(program,'pitch'),pitch);gl.uniform1f(gl.getUniformLocation(program,'zoom'),zoom);gl.viewport(0,0,512,512);gl.drawArrays(gl.TRIANGLES,0,3);};
  worker.onmessage = ({ data }) => {
    if (data.status) {
@@ -76,7 +78,10 @@ if(gl){
    paint($('#views'), data.views, 64);
    gl.bindTexture(gl.TEXTURE_3D, texture);
    // Half floats preserve the low opacities that round to zero in an 8-bit texture.
-   gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 32, 32, 32, 0, gl.RGBA, gl.FLOAT, data.field);
+   const {fieldSide} = data;
+   gl.uniform1f(fieldSideUniform, fieldSide);
+   gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, fieldSide, fieldSide, fieldSide, 0,
+     gl.RGBA, gl.FLOAT, data.field);
    fieldReady = true;
    draw();
    status.textContent = 'Generated. Drag the field to explore.';

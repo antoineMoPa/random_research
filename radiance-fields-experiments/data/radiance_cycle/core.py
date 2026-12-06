@@ -6,7 +6,7 @@ This is a view-independent emission/absorption field, not an SDF.
 Image layout: NHWC RGB, already composited on BACKGROUND.
 Six views: -X,+X,-Y,+Y,-Z,+Z, arranged row-major in a 2x3 grid.
 """
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 import math
 import torch
@@ -41,6 +41,32 @@ class Config:
     def shapes(self):
         s, n = self.image_side, self.field_side
         return ((self.text_dim,), (s,s,3), (2*s,3*s,3), (n,n,n,4), (s,s,3), (self.text_dim,))
+
+    def for_stage(self, name):
+        return self
+
+    @staticmethod
+    def from_dict(values):
+        options = dict(values)
+        field_width = options.pop('field_width', None)
+        if field_width is not None:
+            return FieldWidthConfig(**options, field_width=field_width)
+        return Config(**options)
+
+    def with_field_width(self, width):
+        return self.from_dict(dict(asdict(self), field_width=width))
+
+@dataclass(kw_only=True)
+class FieldWidthConfig(Config):
+    field_width: int
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.field_width < 1 or self.field_width % self.heads:
+            raise ValueError('field_width must be positive and divisible by heads')
+
+    def for_stage(self, name):
+        return replace(self, width=self.field_width) if name == 'multiview_to_field' else self
 
 class DenseAttention(nn.Module):
     """Dense patch maps, global attention, residual dense layers; no norm layers."""
@@ -81,7 +107,8 @@ class Cycle(nn.Module):
         super().__init__()
         self.config = config
         shapes = config.shapes()
-        self.stages = nn.ModuleDict({name:DenseAttention(a,b,config,bounded=i<4)
+        self.stages = nn.ModuleDict({name:DenseAttention(a,b,
+            config.for_stage(name), bounded=i<4)
             for i,(name,a,b) in enumerate(zip(STAGES,shapes,shapes[1:]))})
 
     def run(self, value, start="text_to_image", end="image_to_text"):
@@ -99,6 +126,84 @@ class Cycle(nn.Module):
             text = self.stages[name](text)
             outputs[name] = text
         return outputs
+
+    @torch.no_grad()
+    def load_finer_field(self, parent):
+        """Transfer the field output and input projections to a doubled grid."""
+        source = parent.config
+        coarse, fine = source.field_side, self.config.field_side
+        if replace(self.config, field_side=coarse) != source or fine != 2 * coarse:
+            raise ValueError('Field refinement requires the same checkpoint configuration with double the voxel side')
+        if coarse % source.tokens:
+            raise ValueError('Field refinement requires token boundaries aligned to voxel slices')
+        side = torch.arange(fine, device=self.stages['multiview_to_field'].position.device) // 2
+        coarse_indices = (((side[:fine // source.tokens, None, None] * coarse
+                           + side[None, :, None]) * coarse + side[None, None, :])[..., None] * 4
+                          + torch.arange(4, device=side.device)).flatten()
+        for name in STAGES:
+            old, new = parent.stages[name], self.stages[name]
+            state = old.state_dict()
+            if name == 'multiview_to_field':
+                state['output.weight'] = state['output.weight'].index_select(0, coarse_indices)
+                bias = state['output.bias'].index_select(0, coarse_indices)
+                # Approximate the smaller reference opacity by scaling low-alpha odds.
+                bias[3::4] += math.log((coarse - 1) / (fine - 1))
+                state['output.bias'] = bias
+            elif name == 'field_to_image':
+                state['input.weight'] = state['input.weight'].index_select(1, coarse_indices) / 8
+                # Account for that same opacity scaling in the incoming projection.
+                state['input.weight'][:, 3::4] *= (fine - 1) / (coarse - 1)
+            new.load_state_dict(state)
+
+    @torch.no_grad()
+    def load_widened_field(self, parent):
+        """Copy the parent function into a wider multiview-to-field stage."""
+        source = parent.config
+        if self.config.with_field_width(None) != source.with_field_width(None):
+            raise ValueError('Only field_width may change between checkpoint configurations when widening')
+        old, new = (model.stages['multiview_to_field'] for model in (parent, self))
+        width = old.width
+        if new.width <= width:
+            raise ValueError('The field stage must grow')
+        for name in STAGES:
+            if name != 'multiview_to_field':
+                self.stages[name].load_state_dict(parent.stages[name].state_dict())
+        new.input.weight[:width].copy_(old.input.weight)
+        new.input.bias[:width].copy_(old.input.bias)
+        new.position[..., :width].copy_(old.position)
+        new.token_mix.load_state_dict(old.token_mix.state_dict())
+        new.output.weight.zero_()
+        new.output.weight[:, :width].copy_(old.output.weight)
+        new.output.bias.copy_(old.output.bias)
+        heads = source.heads
+        head_width = new.width // heads
+        old_head_width = width // heads
+        layout = torch.arange(new.width, device=new.position.device).reshape(heads, head_width)
+        channels = layout[:, :old_head_width].flatten()
+        padding = layout[:, old_head_width:].flatten()
+        # Preserve each head's dot product after the attention denominator grows.
+        query_scale = math.sqrt(head_width / old_head_width)
+        for old_attn, new_attn, old_dense, new_dense in zip(
+                old.attention, new.attention, old.dense, new.dense):
+            for component in range(3):
+                rows = component * new.width + channels
+                segment = slice(component * width, (component + 1) * width)
+                scale = query_scale if component == 0 else 1
+                new_attn.in_proj_weight[rows] = 0
+                new_attn.in_proj_weight[rows, :width] = old_attn.in_proj_weight[segment] * scale
+                new_attn.in_proj_bias[rows] = old_attn.in_proj_bias[segment] * scale
+            # Extra coordinates in an old head start with no contribution to its logits.
+            new_attn.in_proj_weight[new.width + padding] = 0
+            new_attn.in_proj_bias[new.width + padding] = 0
+            new_attn.out_proj.weight[:width].zero_()
+            new_attn.out_proj.weight[:width, channels] = old_attn.out_proj.weight
+            new_attn.out_proj.bias[:width].copy_(old_attn.out_proj.bias)
+            new_dense[0].weight[:2*width].zero_()
+            new_dense[0].weight[:2*width, :width].copy_(old_dense[0].weight)
+            new_dense[0].bias[:2*width].copy_(old_dense[0].bias)
+            new_dense[2].weight[:width].zero_()
+            new_dense[2].weight[:width, :2*width].copy_(old_dense[2].weight)
+            new_dense[2].bias[:width].copy_(old_dense[2].bias)
 
 class DirectField(nn.Module):
     """XYZ tokens attend before dense layers receive the text condition.
@@ -199,9 +304,9 @@ def load_module(path, device="cpu"):
     data = torch.load(path,map_location=device,weights_only=True)
     if data['version']!=1 or data['stage'] not in STAGES:
         raise ValueError('Unsupported stage checkpoint')
-    config = Config(**data['config'])
+    config = Config.from_dict(data['config'])
     i = STAGES.index(data['stage'])
     shapes = config.shapes()
-    module = DenseAttention(shapes[i],shapes[i+1],config,bounded=i<4).to(device)
+    module = DenseAttention(shapes[i],shapes[i+1],config.for_stage(data['stage']),bounded=i<4).to(device)
     module.load_state_dict(data['state'],strict=True)
     return module.eval()

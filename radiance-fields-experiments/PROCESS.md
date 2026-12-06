@@ -6,3 +6,5 @@
 4. Pass if each prompt group's mean physical-render foreground RGB RMSE is **≤1.15×** [Experiment 10's frozen mean](data/object-sweep-5/30/baseline.json) of **0.13858**. Report the change from the parent separately.
 5. Save the recipe, checkpoint, scores, and `standard_report_format` HTML.
 6. Set `quality_accepted` and refresh the viewer only on a pass. Repeat from the latest accepted checkpoint.
+
+Train on host CUDA with [run_radiance_gpu.sh](../scripts/run_radiance_gpu.sh).

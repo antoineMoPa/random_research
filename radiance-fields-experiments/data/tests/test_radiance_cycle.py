@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 from pathlib import Path
 import torch
@@ -93,9 +94,46 @@ class RadianceCycleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'configuration'):
                 continue_joint(data, Config(), source, root/'invalid', steps=1)
 
+    def test_widened_field_preserves_predictions_and_loads_as_a_standalone_stage(self):
+        parent = Cycle(self.config).eval()
+        model = Cycle(self.config.with_field_width(12)).eval()
+        model.load_widened_field(parent)
+        text = torch.randn(3, self.config.text_dim)
+        with torch.no_grad():
+            expected = parent(text)
+            torch.testing.assert_close(model(text), expected, atol=2e-7, rtol=2e-6)
+            with tempfile.TemporaryDirectory() as directory:
+                save_modules(model, directory)
+                field = load_module(Path(directory) / 'multiview_to_field.pt')
+                self.assertEqual(field.width, 12)
+                torch.testing.assert_close(field(expected['image_to_multiview']),
+                                           expected['multiview_to_field'])
+        for name in STAGES:
+            if name != 'multiview_to_field':
+                torch.testing.assert_close(model.stages[name].state_dict(),
+                                           parent.stages[name].state_dict(), rtol=0, atol=0)
+
     def test_independent_stage_rejects_wrong_shape(self):
         with self.assertRaises(ValueError):
             Cycle(self.config).stages['field_to_image'](torch.rand(1,12))
+
+    def test_doubled_grid_copies_rgb_and_rescales_opacity(self):
+        parent = Cycle(self.config).eval()
+        model = Cycle(replace(self.config, field_side=8)).eval()
+        model.load_finer_field(parent)
+        with torch.no_grad():
+            views = torch.rand(2, 8, 12, 3)
+            coarse = parent.run(views, start='multiview_to_field', end='multiview_to_field')
+            fine = model.run(views, start='multiview_to_field', end='multiview_to_field')
+            expected = coarse.repeat_interleave(2, 1).repeat_interleave(2, 2).repeat_interleave(2, 3)
+            torch.testing.assert_close(fine[..., :3], expected[..., :3])
+            opacity = expected[..., 3]
+            scaled = (3 / 7) * opacity
+            torch.testing.assert_close(fine[..., 3], scaled / (1 - opacity + scaled))
+            expected[..., 3] = scaled
+            old_image = parent.run(coarse, start='field_to_image', end='field_to_image')
+            new_image = model.run(expected, start='field_to_image', end='field_to_image')
+            torch.testing.assert_close(old_image, new_image)
 
 class ResidualScoresTests(unittest.TestCase):
     def test_constant_bias_has_error_but_no_high_frequency_residual(self):

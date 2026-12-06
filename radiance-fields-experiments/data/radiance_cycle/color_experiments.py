@@ -2,6 +2,8 @@
 import hashlib
 import json
 import os
+import time
+from dataclasses import asdict, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -12,7 +14,7 @@ from .core import BACKGROUND, Config, Cycle, render_field
 from .data import embed_prompt_variations, expanded_prompt_variations
 from .experiment import CheckpointPolicy, continue_joint, noise_diagnostics
 from .object_series import ERROR_KEY, physical_quality_gate
-from .orientation import SOURCE_FRONTS, VAN_FRONT, aligned_experiment_dataset
+from .orientation import SOURCE_FRONTS, VAN_FRONT, aligned_experiment_dataset, finer_field_dataset
 from .reporting import write_json
 
 CAMERAS = ((31, 17), (211, -23), (77, 52))
@@ -393,30 +395,56 @@ def train_repair(root, data, candidate_checkpoint, directory, failures, config, 
         checkpoint_policy=CheckpointPolicy.PHASE_ENDS, text_dropout=dropout, resume=True)[0]
 
 
-def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, prior_repair_steps=0):
+def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, prior_repair_steps=0,
+                   preserve_dataset=False, field_width=None, field_side=None, learning_rate=None, trial=None):
     parent = number - 1 if parent is None else parent
-    variants, held_out_variants, default_steps = (
-        FALLBACK_38 if number == 38 and parent == 36 else RECIPES[number])
-    steps = default_steps if steps is None else steps
-    if set(variants).intersection(held_out_variants):
-        raise ValueError('Training and held-out color combinations must be disjoint')
     support = root / 'radiance-fields-experiments/data'
     out = support / str(number)
+    if trial is not None:
+        if not preserve_dataset or not trial or Path(trial).name != trial or trial in ('.', '..'):
+            raise ValueError('Expected a trial name in a fixed-dataset continuation')
+        out = out / 'runs' / 'tuning' / trial
     base = support / str(parent)
     parent_record = read_json(base / 'provenance.json')
+    if preserve_dataset:
+        if steps is None or steps < 1 or repair_steps or prior_repair_steps:
+            raise ValueError('A fixed-dataset continuation requires an explicit step count')
+        variants, held_out_variants = [], parent_record['held_out_color_variants']
+    else:
+        variants, held_out_variants, default_steps = (
+            FALLBACK_38 if number == 38 and parent == 36 else RECIPES[number])
+        steps = default_steps if steps is None else steps
+    if set(variants).intersection(held_out_variants):
+        raise ValueError('Training and held-out color combinations must be disjoint')
     if not parent_record['quality_accepted']:
         raise ValueError(f'Experiment {parent} has no accepted model')
     source = base / parent_record['checkpoint']
     if hash_file(source) != parent_record['checkpoint_sha256']:
         raise ValueError(f'Parent checkpoint hash mismatch for {source}')
-    config = Config(**parent_record['config'])
-    parent_data = torch.load(base / 'runs' / f'width{config.width}' / 'dataset.pt',
-                             weights_only=True, map_location='cpu')
+    parent_config = Config.from_dict(parent_record['config'])
+    config = parent_config if field_width is None else parent_config.with_field_width(field_width)
+    if field_side is not None:
+        if not preserve_dataset or field_width is not None or field_side != 2 * parent_config.field_side:
+            raise ValueError('Voxel refinement requires preserving the dataset and doubling the field side')
+        config = replace(config, field_side=field_side)
+    source_dataset = base / 'runs' / f'width{parent_config.width}' / 'dataset.pt'
+    if preserve_dataset and hash_file(source_dataset) != parent_record['dataset_sha256']:
+        raise ValueError(f'Parent dataset hash mismatch for {source_dataset}')
+    parent_data = torch.load(source_dataset, weights_only=True, map_location='cpu')
     run = out / 'runs' / f'width{config.width}'
     dataset_path = run / 'dataset.pt'
     torch.set_num_threads(4)
     torch.manual_seed(731566)
-    if number in (39, 40):
+    if field_side is not None:
+        data = finer_field_dataset(root, config, parent_data, dataset_path)
+    elif preserve_dataset:
+        run.mkdir(parents=True, exist_ok=True)
+        if not dataset_path.exists():
+            os.link(source_dataset, dataset_path)
+        if not dataset_path.samefile(source_dataset) and hash_file(dataset_path) != hash_file(source_dataset):
+            raise ValueError('Fixed-dataset continuation differs from the parent dataset')
+        data = parent_data
+    elif number in (39, 40):
         data = aligned_experiment_dataset(root, config, parent_data, dataset_path, number, variants)
     else:
         data = extend_dataset(root, config, parent_data, variants, dataset_path)
@@ -455,6 +483,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         'trim_color_augmentation': trim_transfers,
     })
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    launch_deadline = float(os.environ.get('RADIANCE_LAUNCH_DEADLINE', 'inf'))
     print(f'Experiment {number} from {parent}: {len(data["specs"])} objects on {device}', flush=True)
     checkpoint = run / f'post_joint-{steps:05d}' / 'training.pt'
     dropout = parent_record['dropout']
@@ -485,7 +514,16 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                       repair_source_sha256=hash_file(candidate_checkpoint))
     if checkpoint.exists():
         model = Cycle(config)
-        model.load_state_dict(torch.load(checkpoint, weights_only=True, map_location='cpu')['state'])
+        saved = torch.load(checkpoint, weights_only=True, map_location='cpu')
+        if Config.from_dict(saved['config']) != config or (
+                learning_rate is not None
+                and any(group['lr'] != learning_rate for group in saved['optimizer']['param_groups'])):
+            raise ValueError(f'Existing checkpoint recipe differs at {checkpoint}')
+        model.load_state_dict(saved['state'])
+    elif time.time() >= launch_deadline:
+        raise TimeoutError('The experiment launch window has closed')
+    elif device != 'cuda':
+        raise RuntimeError('CUDA is required for new numbered color experiment training')
     elif repair_steps:
         model = train_repair(root, data, candidate_checkpoint, repair_run, failures,
                              config, repair_steps, device, dropout)
@@ -493,7 +531,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         model, _ = continue_joint(data, config, source.parent, run, steps=steps,
             report_every=250, device=device,
             deadline=float(os.environ.get('RADIANCE_TRAINING_DEADLINE', 'inf')),
-            checkpoint_policy=CheckpointPolicy.PHASE_ENDS, text_dropout=dropout)
+            checkpoint_policy=CheckpointPolicy.PHASE_ENDS, text_dropout=dropout,
+            learning_rate=learning_rate, launch_deadline=launch_deadline)
     model.cpu().eval()
 
     baseline = read_json(support / 'object-sweep-5/30/baseline.json')
@@ -511,7 +550,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         gate = physical_quality_gate(
             baseline['noise'], noise, baseline['anchors'], require_per_object=require_per_object)
         gates[label] = gate
-        if number == 40:
+        if number == 40 or preserve_dataset:
             reference = {name: {ERROR_KEY: row['rmse']}
                          for name, row in previous_gates[label]['objects'].items()}
             relative_gates[label] = physical_quality_gate(reference, noise, require_per_object=False)
@@ -522,8 +561,9 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     if relative_gates:
         passed = all(gate['passed'] for gate in relative_gates.values())
         write_json(out / 'relative-quality-gate.json',
-                   dict(parent=parent, passed=passed, prompts=relative_gates))
-        print(f'Against Experiment {parent}: {"PASS" if passed else "FAIL"} across the four prompt groups.')
+                   dict(parent=parent, passed=passed, prompts=relative_gates,
+                        mean_rmse_delta={label: gate['mean_rmse'] - previous_gates[label]['mean_rmse']
+                                         for label, gate in gates.items()}))
 
     preview = {}
     color = {'seen': color_diagnostics(model, data, groups, data['color_variants'],
@@ -536,7 +576,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         if not all(keys.index(variant) >= len(data['specs']) for variant in held_out_variants):
             raise ValueError('A composition target leaked into training')
         _, _, evaluation = prompt_groups(root, library, paraphrases, evaluation_only=True)
-        parent_model = Cycle(config)
+        parent_model = Cycle(parent_config)
         parent_model.load_state_dict(torch.load(source, weights_only=True, map_location='cpu')['state'])
         color['unseen_parent'] = color_diagnostics(parent_model.eval(), library, evaluation, held_out_variants)
         color['unseen'] = color_diagnostics(model, library, evaluation, held_out_variants,
@@ -573,13 +613,24 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     draw_preview(out, preview)
 
     provenance = dict(experiment=number, parent_experiment=parent,
-        config=parent_record['config'], dropout=dropout, extra_objects=data['extra_objects'],
+        config=parent_record['config'] if config == parent_config else asdict(config),
+        dropout=dropout, extra_objects=data['extra_objects'],
         color_variants=data['color_variants'], held_out_color_variants=held_out_variants,
         continuation_steps=steps + repair_steps + prior_repair_steps,
         source_checkpoint_sha256=parent_record['checkpoint_sha256'],
         dataset_sha256=hash_file(dataset_path), checkpoint=str(checkpoint.relative_to(out)),
         object_count=len(data['specs']), checkpoint_sha256=hash_file(checkpoint),
         quality_accepted=accepted, **repair)
+    if preserve_dataset:
+        parameter_count = sum(parameter.numel() for parameter in model.parameters())
+        parent_parameter_count = (parameter_count if config == parent_config else
+                                  sum(value.numel() for value in torch.load(
+                                      source, weights_only=True, map_location='cpu')['state'].values()))
+        provenance.update(learning_rate=learning_rate, parameters=parameter_count,
+                          parent_parameters=parent_parameter_count)
+    if field_side is not None:
+        provenance.update(source_field_side=parent_config.field_side, voxels=field_side ** 3,
+                          source_dataset_sha256=parent_record['dataset_sha256'])
     if number in (39, 40):
         provenance.update(van_front_camera_yaw=VAN_FRONT, parent_quality_accepted=parent_record['quality_accepted'],
                           base_object_count=len(data['specs']) - len(data['color_variants']))

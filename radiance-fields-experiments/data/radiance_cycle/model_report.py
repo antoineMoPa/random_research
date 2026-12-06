@@ -34,6 +34,7 @@ def _describe_model(config):
     for name, input_shape, output_shape in zip(STAGES, config.shapes(), config.shapes()[1:]):
         size = sizes[name]
         rows.append(f"| {STAGE_LABELS[name]} | `{input_shape}` → `{output_shape}` | "
+                    f"{config.for_stage(name).width} | "
                     f"{size['parameters']:,} | {size['parameter_bytes']/2**20:.3f} MiB |")
     lines = ['# Radiance cycle v2: model details and size', '',
              'Generated from `radiance_cycle.core.Cycle` and `DirectField` with the notebook configuration. '
@@ -42,13 +43,13 @@ def _describe_model(config):
              '## Five trainable stages', '',
              'Text embedding → image → six views → radiance field → image → text embedding. '
              'Each stage has its own weights. Tensor shapes below omit batch dimension.', '',
-             '| Stage | Input → output | Parameters | FP32 weights |',
-             '|---|---|---:|---:|', *rows, '',
+             '| Stage | Input → output | Width | Parameters | FP32 weights |',
+             '|---|---|---:|---:|---:|', *rows, '',
              f"**Full chain: {report['cycle']['parameters']:,} trainable parameters, "
              f"{report['cycle']['parameter_bytes']/2**20:.3f} MiB of FP32 weights.**", '',
-             f'Each stage flattens and zero-pads its input into {config.tokens} contiguous chunks, projects each chunk to width {config.width}, '
+             f'Each stage flattens and zero-pads its input into {config.tokens} contiguous chunks, projects each chunk to its stage width, '
              f'and adds a learned position embedding. {config.blocks} blocks each apply {config.heads}-head self-attention and a '
-             f'{config.width} → {2*config.width} → {config.width} GELU MLP, with scaled residual additions. A learned {config.tokens} → {config.tokens} token mix and an output '
+             f'GELU MLP with a hidden layer twice as wide as its inputs, with scaled residual additions. A learned {config.tokens} → {config.tokens} token mix and an output '
              'projection produce the next tensor. The first four stages use sigmoid outputs; image→embedding is unbounded. '
              'There are no normalization layers or text/object-identity bypasses in these trainable stages. '
              'Chunks are contiguous flattened tensor segments, not a spatial patch grid.', '',

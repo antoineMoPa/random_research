@@ -89,6 +89,25 @@ def recolor_region(rgba, original_rgba, swatch, replacement, tolerance):
     return int(mask.sum())
 
 
+def recolored_object(spec, name, finish, variant):
+    swatch, description, finishes = PALETTES[name]
+    obj = load_object(spec)
+    original_rgba = obj['rgba']
+    rgba = original_rgba.copy()
+    tolerance = 24 if name in ('Bench', 'Streetlamp', 'Traffic signal', 'Crow') else 3
+    changed = recolor_region(rgba, original_rgba, swatch, finishes[finish], tolerance)
+    _, _, trim = variant.partition('+')
+    trim_metadata = {}
+    if trim:
+        trim_finish, trim_swatch = VAN_TRIMS[trim]
+        trim_changed = recolor_region(rgba, original_rgba, VAN_TRIM_SOURCE, trim_swatch, 3)
+        description = description.replace('cream trim', f'{trim_finish} trim')
+        trim_metadata = dict(trim_finish=trim_finish, trim_source_swatch=VAN_TRIM_SOURCE,
+                             trim_swatch=trim_swatch, recolored_trim_vertices=trim_changed)
+    obj['rgba'] = rgba
+    return obj, swatch, description, finishes[finish], changed, trim_metadata
+
+
 def append_color_variants(root, config, data, variants, samples=640_000):
     """Append deterministic recolors, reusing the original surface sample seeds."""
     existing = data.get('color_variants', [])
@@ -102,27 +121,14 @@ def append_color_variants(root, config, data, variants, samples=640_000):
     for variant in variants:
         name, finish = catalog[variant]
         index, spec = by_name[name]
-        swatch, description, finishes = PALETTES[name]
-        obj = load_object(spec)
-        original_rgba = obj['rgba']
-        rgba = original_rgba.copy()
-        tolerance = 24 if name in ('Bench', 'Streetlamp', 'Traffic signal', 'Crow') else 3
-        changed = recolor_region(rgba, original_rgba, swatch, finishes[finish], tolerance)
-        _, _, trim = variant.partition('+')
-        trim_metadata = {}
-        if trim:
-            trim_finish, trim_swatch = VAN_TRIMS[trim]
-            trim_changed = recolor_region(rgba, original_rgba, VAN_TRIM_SOURCE, trim_swatch, 3)
-            description = description.replace('cream trim', f'{trim_finish} trim')
-            trim_metadata = dict(trim_finish=trim_finish, trim_source_swatch=VAN_TRIM_SOURCE,
-                                 trim_swatch=trim_swatch, recolored_trim_vertices=trim_changed)
-        obj['rgba'] = rgba
+        obj, swatch, description, target_swatch, changed, trim_metadata = recolored_object(
+            spec, name, finish, variant)
         for key, value in mesh_targets(obj, config, samples, seed=731565 + index).items():
             tensors[key].append(value)
         object_name = 'van' if name == 'Car' else name.lower()
         display_name = f'{finish.capitalize()} {object_name}'
-        if trim:
-            display_name += f' with {trim_finish} trim'
+        if trim_metadata:
+            display_name += f" with {trim_metadata['trim_finish']} trim"
         article = 'An' if finish[0].lower() in 'aeiou' else 'A'
         with spec['path'].open('rb') as source_file:
             source_hash = hashlib.file_digest(source_file, 'sha256').hexdigest()
@@ -130,7 +136,7 @@ def append_color_variants(root, config, data, variants, samples=640_000):
             trim_metadata['yaw_degrees'] = spec['yaw_degrees']
         additions.append(dict(name=display_name, description=f'{article} {finish} {description}.',
                               color_variant=variant, source_object=name, source_swatch=swatch,
-                              source_sha256=source_hash, target_swatch=finishes[finish],
+                              source_sha256=source_hash, target_swatch=target_swatch,
                               recolored_vertices=changed, **trim_metadata))
     result = dict(data, specs=[*data['specs'], *additions], color_variants=[*existing, *variants])
     for key, values in tensors.items():
@@ -152,7 +158,7 @@ def main():
     root = Path(__file__).resolve().parents[3]
     data = torch.load(args.base_dataset, map_location='cpu', weights_only=True)
     variants = list(variant_names()) if args.all else args.variant
-    result = append_color_variants(root, Config(**data['config']), data, variants)
+    result = append_color_variants(root, Config.from_dict(data['config']), data, variants)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=args.output.parent) as temporary:
         staged = Path(temporary) / 'dataset.pt'

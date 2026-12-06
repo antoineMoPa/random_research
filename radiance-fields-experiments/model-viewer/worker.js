@@ -1,7 +1,23 @@
 import { readExperimentWeights } from './weight-cache.js';
 
-let tensors, W, T, heads, blocks;
+let tensors, width, fieldWidth, T, heads, blocks;
 let checkpointId;
+function readTensor(buffer, {offset, shape, dtype}) {
+  const length = shape.reduce((size, dimension) => size * dimension, 1);
+  if (dtype !== 'float16') return new Float32Array(buffer, offset, length);
+  const words = new Uint16Array(buffer, offset, length);
+  const values = new Float32Array(length);
+  const scales = Float32Array.from({length: 31}, (_, exponent) => 2 ** (Math.max(1, exponent) - 25));
+  for (let i = 0; i < length; i++) {
+    const word = words[i];
+    const exponent = (word >> 10) & 31;
+    const fraction = word & 1023;
+    const sign = word & 32768 ? -1 : 1;
+    values[i] = exponent === 31 ? (fraction ? NaN : sign * Infinity)
+      : sign * (fraction + (exponent ? 1024 : 0)) * scales[exponent];
+  }
+  return values;
+}
 async function load(manifest) {
   const id = manifest.checkpoint_sha256 ?? 'bundled';
   if (tensors && checkpointId === id) return;
@@ -9,9 +25,9 @@ async function load(manifest) {
   if (manifest.weight_bytes && buffer.byteLength !== manifest.weight_bytes) {
     throw Error('Model weight size does not match its manifest');
   }
-  ({ width: W, tokens: T, heads, blocks } = manifest.config);
+  ({ width, field_width: fieldWidth, tokens: T, heads, blocks } = manifest.config);
   tensors = Object.fromEntries(Object.entries(manifest.tensors).map(([name, spec]) => [
-    name, new Float32Array(buffer, spec.offset, spec.shape.reduce((a, b) => a * b, 1)),
+    name, readTensor(buffer, spec),
   ]));
   checkpointId = id;
 }
@@ -26,6 +42,7 @@ function linear(x, weight, bias, ni, no) {
  return out;
 }
 function stage(input,name,outputSize) {
+ const W = name === 'multiview_to_field' ? (fieldWidth ?? width) : width;
  const inchunk = Math.ceil(input.length / T);
  const outchunk = Math.ceil(outputSize / T);
  if (input.length !== T * inchunk) {
@@ -62,8 +79,9 @@ self.onmessage = async ({ data: { embedding, manifest } }) => {
     self.postMessage({ status: 'Running image → six views…' });
     const views = stage(image, 'image_to_multiview', 6 * image.length);
     self.postMessage({ status: 'Running six views → radiance field…' });
-    const field = stage(views, 'multiview_to_field', 32 ** 3 * 4);
-    self.postMessage({ image, views, field }, [image.buffer, views.buffer, field.buffer]);
+    const fieldSide = manifest.config.field_side;
+    const field = stage(views, 'multiview_to_field', fieldSide ** 3 * 4);
+    self.postMessage({ image, views, field, fieldSide }, [image.buffer, views.buffer, field.buffer]);
   } catch (error) {
     self.postMessage({ error: error.message });
   }

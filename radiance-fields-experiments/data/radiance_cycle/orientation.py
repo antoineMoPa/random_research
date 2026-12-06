@@ -1,11 +1,12 @@
 """Rerender targets with the front of each object aligned to the delivery van."""
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import torch
 
-from .color_variants import append_color_variants
-from .data import embed, mesh_targets, object_specs
+from .color_variants import append_color_variants, recolored_object, variant_names
+from .data import embed, mesh_targets, object_specs, surface_field
 from .mesh import load_object
 
 # Azimuths of the source fronts, located using the listed physical landmarks.
@@ -44,6 +45,40 @@ YAW_DEGREES = {
 }
 VISUAL_TARGETS = ('image', 'multiview', 'field', 'heldout')
 EXPANSION_OBJECTS = ('stove_top', 'sailboat')
+
+
+def finer_field_dataset(root, config, parent, path, samples=640_000):
+    """Revoxelize the original and recolored meshes, preserving all 2D targets."""
+    if not path.exists():
+        specs = object_specs(root, parent['extra_objects'], parent.get('yaw_degrees'))
+        by_name = {spec['name']: (index, spec) for index, spec in enumerate(specs)}
+        variants = variant_names()
+        field = torch.empty((len(parent['specs']), config.field_side, config.field_side,
+                             config.field_side, 4), dtype=parent['field'].dtype)
+        for row, entry in enumerate(parent['specs']):
+            variant = entry.get('color_variant')
+            if variant:
+                name, finish = variants[variant]
+                index, spec = by_name[name]
+                obj, *_ = recolored_object(spec, name, finish, variant)
+            else:
+                index, spec = by_name[entry['name']]
+                obj = load_object(spec)
+            if row % 10 == 0:
+                print(f'Voxelizing mesh {row + 1}/{len(field)} at {config.field_side}³', flush=True)
+            field[row] = surface_field(obj, config.field_side, samples, seed=731565 + index)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=path.parent) as temporary:
+            staged = Path(temporary) / path.name
+            torch.save(dict(parent, config=asdict(config), field=field), staged)
+            staged.replace(path)
+    dataset = torch.load(path, weights_only=True, map_location='cpu')
+    if (dataset['config'] != asdict(config) or dataset['specs'] != parent['specs']
+            or dataset['field'].shape != (len(parent['specs']), *(config.field_side,) * 3, 4)
+            or any(not torch.equal(dataset[key], parent[key])
+                   for key in ('text', 'image', 'multiview', 'heldout'))):
+        raise ValueError(f'{path} does not preserve the parent dataset and requested voxel shape')
+    return dataset
 
 
 def align_dataset(root, config, parent, samples=640_000):

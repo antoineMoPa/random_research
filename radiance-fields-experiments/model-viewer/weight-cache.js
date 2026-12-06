@@ -3,12 +3,12 @@ const defaultWeights = new URL('weights.bin', import.meta.url);
 
 function modelWeightsURL(model) {
   return model.checkpoint_sha256
-    ? new URL(`models/${model.checkpoint_sha256}/weights.bin`, import.meta.url)
+    ? new URL(`published/${model.checkpoint_sha256}.bin`, import.meta.url)
     : defaultWeights;
 }
 
 export async function loadModelManifest() {
-  for (const path of ['latest/weights.json', 'weights.json']) {
+  for (const path of ['published/weights.json', 'weights.json']) {
     const response = await fetch(new URL(path, import.meta.url), { cache: 'no-store' });
     if (response.ok) return response.json();
   }

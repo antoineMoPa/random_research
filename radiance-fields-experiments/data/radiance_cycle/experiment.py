@@ -3,6 +3,7 @@ from dataclasses import asdict
 from enum import Enum
 from pathlib import Path
 import json
+import math
 import time
 import torch
 from torch.nn import functional as F
@@ -52,17 +53,20 @@ def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, rep
                       (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr, deadline, checkpoint_policy, text_dropout)
 
 
-def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, resume=False):
-    """Continue a completed joint fit with its Adam moments and learning rate.
+def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, resume=False, *, learning_rate=None, launch_deadline=None):
+    """Continue a completed joint fit, optionally enlarging its field stage or grid.
 
     Writes only to a separate directory; step numbers in post_joint are additional
     steps, while history retains the original independent/joint measurements.
+    Enlarging a field stage or grid restarts Adam moments for the resized parameters.
     """
     checkpoint, directory = Path(checkpoint).resolve(), Path(directory).resolve()
     if directory == checkpoint or directory in checkpoint.parents or checkpoint.parent in directory.parents:
         raise ValueError('Continuation output must be separate from the source checkpoint tree')
     if steps < 1 or report_every < 1:
         raise ValueError('Continuation steps and reporting interval must be positive')
+    if learning_rate is not None and (not math.isfinite(learning_rate) or learning_rate <= 0):
+        raise ValueError('Continuation learning rate must be finite and positive')
     partial = directory / 'time-limit.pt'
     start_step = 0
     if resume and partial.is_file():
@@ -76,19 +80,40 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
         print(f'Resuming post-joint training at step {start_step + 1} of {steps}.', flush=True)
     else:
         saved = torch.load(checkpoint / 'training.pt', map_location=device, weights_only=True)
-    if saved['config'] != asdict(config):
-        raise ValueError('Checkpoint configuration does not match the requested model')
+    source_config = Config.from_dict(saved['config'])
     if saved['phase'] not in ('joint', 'post_joint'):
         raise ValueError('Post-joint training requires a joint or post-joint checkpoint')
     model = Cycle(config).to(device)
-    model.load_state_dict(saved['state'])
     optimizer = torch.optim.Adam(model.parameters())
-    optimizer.load_state_dict(saved['optimizer'])
+    if source_config == config:
+        model.load_state_dict(saved['state'])
+        optimizer.load_state_dict(saved['optimizer'])
+    else:
+        parent = Cycle(source_config).to(device)
+        parent.load_state_dict(saved['state'])
+        if source_config.field_side != config.field_side:
+            model.load_finer_field(parent)
+            reset_moments = ('stages.multiview_to_field.output.', 'stages.field_to_image.input.')
+        else:
+            model.load_widened_field(parent)
+            reset_moments = ('stages.multiview_to_field.',)
+        optimizer.load_state_dict(saved['optimizer'])
+        for name, parameter in model.named_parameters():
+            if name.startswith(reset_moments):
+                optimizer.state.pop(parameter, None)
+        del parent
+    if learning_rate is not None:
+        for group in optimizer.param_groups:
+            group['lr'] = learning_rate
     data = {k:v.to(device) if torch.is_tensor(v) else v for k,v in data.items()}
+    started = time.time()
+    if launch_deadline is not None and started >= launch_deadline:
+        raise TimeoutError('The experiment launch window has closed')
     directory.mkdir(parents=True, exist_ok=True)
     if not (resume and partial.is_file()):
         (directory / 'source.json').write_text(json.dumps(dict(checkpoint=str(checkpoint),
             source_phase=saved['phase'], source_step=saved['step'], additional_steps=steps,
+            started_at_epoch=started, device=str(device),
             learning_rates=[group['lr'] for group in optimizer.param_groups]), indent=2))
     return _fit_cycle(model, data, directory, optimizer, list(saved['history']),
                       (('post_joint', steps),), report_every, deadline=deadline,
@@ -104,6 +129,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
         raise ValueError('Expected text variants shaped [variants, objects, embedding dimensions]')
     if not 0 <= text_dropout < 1:
         raise ValueError('Text dropout must be in [0, 1)')
+    high_resolution = config.field_side >= 64
     for phase,steps in phases:
         if phase=='joint':
             # Generated intermediates initially differ from teacher inputs.
@@ -124,16 +150,28 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 alternative = variants[(choices - 1).clamp_min(0), rows]
                 text_input = torch.where(choices[:, None] == 0, text_input, alternative)
             text_input = F.dropout(text_input, p=text_dropout, training=model.training)
-            losses,_ = cycle_losses(model,data,teacher=phase=='independent',text_input=text_input)
+            losses, outputs = cycle_losses(model,data,teacher=phase=='independent',text_input=text_input)
+            loss = sum(losses.values())
+            if high_resolution:
+                if not torch.isfinite(loss):
+                    raise RuntimeError('Non-finite cycle loss')
+                loss.backward()
+                del outputs
             # Keep independent entry points usable after end-to-end fine-tuning.
             if phase in ('joint', 'post_joint'):
-                local,_ = cycle_losses(model,data,teacher=True)
-                loss = sum(losses.values())+0.5*sum(local.values())
-            else:
-                loss = sum(losses.values())
-            if not torch.isfinite(loss):
-                raise RuntimeError('Non-finite cycle loss')
-            loss.backward()
+                local, outputs = cycle_losses(model,data,teacher=True)
+                auxiliary = 0.5 * sum(local.values())
+                if high_resolution:
+                    if not torch.isfinite(auxiliary):
+                        raise RuntimeError('Non-finite cycle loss')
+                    auxiliary.backward()
+                    del outputs
+                else:
+                    loss = loss + auxiliary
+            if not high_resolution:
+                if not torch.isfinite(loss):
+                    raise RuntimeError('Non-finite cycle loss')
+                loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(),1.0)
             optimizer.step()
             if step==1 or step%report_every==0 or step==steps:

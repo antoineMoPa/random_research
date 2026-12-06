@@ -1,0 +1,61 @@
+"""Run a numbered radiance experiment on the host CUDA device."""
+import argparse
+import os
+from pathlib import Path
+import sys
+import time
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('number', type=int)
+    parser.add_argument('--parent', type=int)
+    parser.add_argument('--steps', type=int)
+    parser.add_argument('--field-width', type=int)
+    parser.add_argument('--field-side', type=int, help='Double the parent voxel grid side')
+    parser.add_argument('--learning-rate', type=float)
+    parser.add_argument('--preserve-dataset', action='store_true')
+    parser.add_argument('--tune', action='store_true')
+    parser.add_argument('--launch-deadline', type=int, help='UTC epoch seconds for the last training launch')
+    parser.add_argument('--wait-for-parent', action='store_true')
+    args = parser.parse_args()
+    if args.wait_for_parent and args.launch_deadline is None:
+        parser.error('--wait-for-parent requires --launch-deadline')
+
+    root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root / 'radiance-fields-experiments/data'))
+    os.environ.setdefault('MPLBACKEND', 'Agg')
+    os.environ.setdefault('MPLCONFIGDIR', '/tmp/radiance-gpu-matplotlib')
+    if args.launch_deadline is not None:
+        os.environ['RADIANCE_LAUNCH_DEADLINE'] = str(args.launch_deadline)
+
+    import torch
+    if not torch.cuda.is_available():
+        parser.exit(1, 'CUDA is unavailable. Run this command with host GPU access.\n')
+    print(f'Using CUDA on {torch.cuda.get_device_name()}', flush=True)
+
+    parent = args.number - 1 if args.parent is None else args.parent
+    if args.wait_for_parent:
+        provenance = root / 'radiance-fields-experiments/data' / str(parent) / 'provenance.json'
+        print(f'Waiting for Experiment {parent} evaluation', flush=True)
+        while not provenance.is_file():
+            if time.time() >= args.launch_deadline:
+                parser.exit(1, 'The launch window closed before the parent was evaluated.\n')
+            time.sleep(5)
+    if args.tune:
+        from radiance_cycle.growth_tuning import tune_growth
+        result = tune_growth(root, args.number, parent)
+        print(f"Selected trial: {result['selected'] or 'parent checkpoint'}", flush=True)
+    else:
+        from radiance_cycle.color_experiments import run_experiment
+        from radiance_cycle.final_preview import standard_report_format
+        model, data, _, _ = run_experiment(root, args.number, parent=parent, steps=args.steps,
+            preserve_dataset=args.preserve_dataset, field_width=args.field_width, field_side=args.field_side,
+            learning_rate=args.learning_rate)
+        out = root / 'radiance-fields-experiments/data' / str(args.number)
+        standard_report_format(model, data, out / 'pipeline-preview.html',
+                               title=f'Experiment {args.number} · Full radiance pipeline')
+
+
+if __name__ == '__main__':
+    main()

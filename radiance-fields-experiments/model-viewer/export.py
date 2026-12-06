@@ -1,11 +1,11 @@
-"""Export the latest accepted local radiance checkpoint and update its symlink."""
+"""Export the latest accepted radiance checkpoint for the browser."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
+from shutil import copyfile
 from tempfile import TemporaryDirectory
-from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE.parent / 'data'
@@ -44,8 +44,11 @@ def export_latest(*, if_available=False):
             return
         raise FileNotFoundError('No accepted local radiance checkpoint is available.')
     target = HERE / 'models' / digest
-    link = HERE / 'latest'
-    if link.is_symlink() and link.resolve() == target and target.is_dir():
+    published = HERE / 'published'
+    weights = published / f'{digest}.bin'
+    manifest_file = published / 'weights.json'
+    if (weights.is_file() and manifest_file.is_file()
+            and json.loads(manifest_file.read_text()).get('checkpoint_sha256') == digest):
         return
     if not target.exists():
         import torch
@@ -54,8 +57,8 @@ def export_latest(*, if_available=False):
             raise ValueError(f'Checkpoint hash mismatch for {path}')
         data = torch.load(path, map_location='cpu', weights_only=True)
         config = data['config']
-        if (config['text_dim'], config['image_side'], config['field_side']) != (384, 64, 32):
-            raise ValueError('The executor requires 384D text, 64px images and 32³ voxels')
+        if (config['text_dim'], config['image_side']) != (384, 64) or config['field_side'] not in (32, 64):
+            raise ValueError('The executor requires 384D text, 64px images and a 32³ or 64³ voxel grid')
         target.parent.mkdir(exist_ok=True)
         dataset = directory / 'runs' / f"width{config['width']}" / 'dataset.pt'
         specs = torch.load(dataset, map_location='cpu', weights_only=True)['specs']
@@ -70,8 +73,13 @@ def export_latest(*, if_available=False):
                 for name, tensor in data['state'].items():
                     if not name.startswith(tuple(f'stages.{stage}.' for stage in STAGES)):
                         continue
-                    raw = tensor.detach().contiguous().numpy().astype('<f4').tobytes()
-                    manifest['tensors'][name] = {'offset': offset, 'shape': list(tensor.shape)}
+                    # Keep the full 64³ field projection within a single publishable file.
+                    half = config['field_side'] == 64 and name == 'stages.multiview_to_field.output.weight'
+                    raw = tensor.detach().contiguous().numpy().astype('<f2' if half else '<f4').tobytes()
+                    spec = {'offset': offset, 'shape': list(tensor.shape)}
+                    if half:
+                        spec['dtype'] = 'float16'
+                    manifest['tensors'][name] = spec
                     out.write(raw)
                     offset += len(raw)
             manifest['weight_bytes'] = offset
@@ -81,13 +89,15 @@ def export_latest(*, if_available=False):
             except OSError:
                 if not target.is_dir():
                     raise
-    temporary_link = HERE / f'.latest-{uuid4().hex}'
-    temporary_link.symlink_to(target.relative_to(HERE), target_is_directory=True)
-    try:
-        os.replace(temporary_link, link)
-    finally:
-        temporary_link.unlink(missing_ok=True)
-    print(f'Executor now points to Experiment {directory.name} ({digest[:12]}).')
+    published.mkdir(exist_ok=True)
+    with TemporaryDirectory(prefix='.publish-', dir=target.parent) as temporary:
+        staging = Path(temporary)
+        if not weights.is_file():
+            copyfile(target / 'weights.bin', staging / 'weights.bin')
+            os.replace(staging / 'weights.bin', weights)
+        copyfile(target / 'weights.json', staging / 'weights.json')
+        os.replace(staging / 'weights.json', manifest_file)
+    print(f'Published viewer weights for Experiment {directory.name} ({digest[:12]}).')
 
 
 if __name__ == '__main__':
