@@ -1,43 +1,12 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Experiment 30 · Model executor</title><link rel="stylesheet" href="style.css"></head><body>
-<main><header><a id="experiment-link" href="../data/30/index.html">← Experiment 30</a><p class="eyebrow" id="model-label">Experiment 30</p><h1>Imagine an object.</h1><p>Turn a description into a learned image, six views and a rotatable radiance field. Everything runs in your browser.</p></header>
-<section class="input"><label for="prompt">Object description</label><div class="entry"><input id="prompt" value="An apple." maxlength="1000" placeholder="Describe an object"><button id="run">Generate →</button></div>
-<div class="experiment-prompt-picker">
-  <label for="experiment-prompts">Notebook prompt</label>
-  <select id="experiment-prompts">
-    <option value="">Choose an experiment 30 object</option>
-    <option value="An orange and cream hovering delivery van with blue windows.">Car</option>
-    <option value="A wooden park bench with a slatted seat, backrest, and dark metal legs.">Bench</option>
-    <option value="A tall green metal streetlamp with a curved arm and a glowing lamp.">Streetlamp</option>
-    <option value="An apple.">Apple</option>
-    <option value="A swivel-base bench vise with a sliding jaw.">Bench vise</option>
-    <option value="A single-group espresso machine.">Espresso machine</option>
-    <option value="A kick scooter with two wheels and a handlebar.">Kick scooter</option>
-    <option value="A cash register with a cash drawer.">Cash register</option>
-    <option value="A benchtop monocular laboratory microscope.">Microscope</option>
-    <option value="A mechanical metronome with a swinging pendulum.">Metronome</option>
-    <option value="A pedal-operated trash bin with a hinged lid.">Pedal trash bin</option>
-    <option value="A food processor with a feed pusher.">Food processor</option>
-    <option value="A cabinet with sliding drawers.">Drawer cabinet</option>
-    <option value="A wheelchair with large rear wheels and armrests.">Wheelchair</option>
-    <option value="A vacuum cleaner with an articulated wand.">Vacuum cleaner</option>
-    <option value="A pair of binoculars.">Binoculars</option>
-    <option value="An internet router.">Internet router</option>
-    <option value="An open clamshell laptop.">Laptop</option>
-    <option value="A traffic signal with red, yellow, and green lights.">Traffic signal</option>
-    <option value="A long city bus with rows of passenger windows.">City bus</option>
-    <option value="A dark crow with a pointed beak and folded wings.">Crow</option>
-    <option value="A tall airport control tower with a broad observation room.">Control tower</option>
-    <option value="A four-legged fox with pointed ears and a bushy tail.">Fox</option>
-  </select>
-  <p class="hint">Choose an object to fill in its exact notebook description. You can edit the description before generating.</p>
-</div>
-<p id="status" role="status" aria-live="polite">Ready to generate.</p></section>
-<dialog id="download-confirmation" class="panel" aria-labelledby="download-title" aria-describedby="download-description">
-  <h2 id="download-title">Download model weights?</h2>
-  <p id="download-description">This will download about 120 MB of weights for the text encoder and radiance model.</p>
-  <form method="dialog" class="dialog-actions">
-    <button value="cancel" class="dialog-cancel" autofocus>Cancel</button>
-    <button value="download">Download and generate</button>
-  </form>
-</dialog>
-<section class="results"><div class="volume panel"><div class="panel-head"><div><span>01 / RADIANCE FIELD</span><h2>Explore the object</h2></div><span>DRAG TO ROTATE</span></div><canvas id="volume" width="512" height="512" aria-label="Rotatable generated radiance field"></canvas><p class="hint">Drag to rotate · scroll to zoom · the field is a learned approximation, not a mesh.</p></div><div class="side"><div class="panel"><div class="panel-head"><div><span>02 / IMAGE</span><h2>First impression</h2></div></div><canvas id="image" width="64" height="64"></canvas></div><div class="panel"><div class="panel-head"><div><span>03 / SIX VIEWS</span><h2>Imagined perspectives</h2></div></div><canvas id="views" width="192" height="128"></canvas><div class="labels"><span>−X</span><span>+X</span><span>−Y</span><span>+Y</span><span>−Z</span><span>+Z</span></div></div></div></section><footer>Text → image → six views → field. Predictions may be blurry or unlike the prompt.</footer></main><script type="module" src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Radiance model viewer</title>
+  <link rel="canonical" href="../model-viewer/">
+  <meta http-equiv="refresh" content="0; url=../model-viewer/">
+</head>
+<body>
+  <a href="../model-viewer/">Open the radiance model viewer</a>
+</body>
+</html>

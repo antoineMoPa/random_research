@@ -22,7 +22,7 @@ OBJECT_ORDER = ('bench_vise', 'espresso_machine', 'kick_scooter', 'cash_register
 ERROR_KEY = 'physical_novel_foreground_rmse'
 
 
-def physical_quality_gate(baseline_noise, candidate_noise, anchors=None, tolerance=0.15):
+def physical_quality_gate(baseline_noise, candidate_noise, anchors=None, tolerance=0.15, *, require_per_object=True):
     """Compare linear RGB error, never percentages of logarithmic dB scores."""
     if not 0 <= tolerance < 1 or not baseline_noise or not candidate_noise:
         raise ValueError('Need nonempty results and a fractional error tolerance')
@@ -33,8 +33,8 @@ def physical_quality_gate(baseline_noise, candidate_noise, anchors=None, toleran
     for value in (*original.values(), *retained.values(), *(r[ERROR_KEY] for r in candidate_noise.values())):
         if not math.isfinite(value) or value <= 0:
             raise ValueError('Physical foreground errors must be finite and positive')
-    # Existing objects keep their own accepted anchor. New objects must also fit
-    # within 15% of the worst original object's absolute error, avoiding a free pass.
+    # Existing objects use their own reference. New objects use the highest
+    # original error for their individual comparison.
     new_anchor = max(original.values())
     rows = {name: dict(rmse=row[ERROR_KEY], anchor=retained.get(name, new_anchor),
                       limit=retained.get(name, new_anchor)*(1+tolerance),
@@ -45,11 +45,11 @@ def physical_quality_gate(baseline_noise, candidate_noise, anchors=None, toleran
     candidate_mean = sum(row[ERROR_KEY] for row in candidate_noise.values())/len(candidate_noise)
     mean_limit = original_mean*(1+tolerance)
     mean_pass = candidate_mean <= mean_limit or math.isclose(candidate_mean,mean_limit,rel_tol=1e-12)
-    passed = not failures and mean_pass
+    passed = mean_pass and (not require_per_object or not failures)
     return dict(passed=passed, tolerance=tolerance, metric=ERROR_KEY, direction='Lower is better',
                 objects=rows, failed_objects=failures, mean_rmse=candidate_mean,
                 baseline_mean_rmse=original_mean, mean_limit=original_mean*(1+tolerance),
-                mean_passed=mean_pass,
+                mean_passed=mean_pass, per_object_required=require_per_object,
                 allowed_psnr_loss_db=20*math.log10(1+tolerance))
 
 

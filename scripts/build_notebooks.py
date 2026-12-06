@@ -129,8 +129,8 @@ def notebook_targets(root):
 
 def update_index(root, entries):
     catalog = root / 'experiments/index.html'
-    executor = root / 'radiance-fields-experiments/executor-30/index.html'
-    executor_available = executor.is_file()
+    viewer = root / 'radiance-fields-experiments/model-viewer/index.html'
+    viewer_available = viewer.is_file()
     lines = ['<!doctype html>', '<html lang="en">', '<head>',
              '  <meta charset="utf-8">', '  <meta name="viewport" content="width=device-width, initial-scale=1">',
              '  <title>Notebook experiments · Random research</title>',
@@ -147,6 +147,8 @@ def update_index(root, entries):
             continue
         lines += [f'  <section><h2>{heading}</h2>']
         if numbered:
+            if viewer_available:
+                lines.append(f'    <p><a href="{relative_url(viewer, catalog.parent)}">Open the radiance model viewer</a></p>')
             reports = [('Latest object-count continuation', 'object-sweep-3'), ('Object-count continuation', 'object-sweep-2'), ('Object-count study', 'object-sweep'), ('Learning rates and steps', 'training-sweep'),
                        ('Model sizes', 'sweep')]
             links = [f'<a href="{relative_url(root/"radiance-fields-experiments/data"/folder/"index.html",catalog.parent)}">{title}</a>'
@@ -157,11 +159,8 @@ def update_index(root, entries):
             title = legacy_titles.get(source.name, title)
             result_target = output if output.exists() else source
             pending = '' if output.exists() else ' · results pending'
-            executor_link = ''
-            if numbered and int(source.stem) == 30 and executor_available:
-                executor_link = f' · <a href="{relative_url(executor, catalog.parent)}">Run in browser</a>'
             lines.append(f'      <li><a href="{relative_url(result_target,catalog.parent)}">{escape(title)}</a>{pending} '
-                         f'<small>(<a href="{relative_url(source,catalog.parent)}" download>notebook</a>{executor_link})</small></li>')
+                         f'<small>(<a href="{relative_url(source,catalog.parent)}" download>notebook</a>)</small></li>')
         lines += ['    </ul>', '  </section>']
     archive = root/'pages/graveyard/neural-radiance-cycle.html'
     if archive.exists():
@@ -177,8 +176,8 @@ def update_index(root, entries):
     section_lines = [START, '    <section aria-labelledby="notebooks-title">',
         '      <h2 id="notebooks-title">Notebook experiments</h2>',
         '      <p><a href="experiments/index.html">Browse all notebooks and saved results</a></p>']
-    if executor_available:
-        section_lines.append(f'      <p><a href="{relative_url(executor, index.parent)}">Run the latest radiance model in your browser</a></p>')
+    if viewer_available:
+        section_lines.append(f'      <p><a href="{relative_url(viewer, index.parent)}">Open the radiance model viewer</a></p>')
     section = '\n'.join([*section_lines, '    </section>', END])
     if START in text and END in text:
         start, end = text.index(START), text.index(END) + len(END)

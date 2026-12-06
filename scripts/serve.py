@@ -13,7 +13,7 @@ from threading import Event, Thread
 
 
 def refresh_radiance_exports(root, stop):
-    exporter = root / "radiance-fields-experiments/executor-30/export.py"
+    exporter = root / "radiance-fields-experiments/model-viewer/export.py"
     if not exporter.is_file():
         return
     while not stop.is_set():

@@ -7,9 +7,9 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import torch
 
-from .core import BACKGROUND, FACES, ISO, Config
-from .data import embed, object_specs, surface_field
-from .mesh import load_object, render_mesh
+from .core import Config
+from .data import embed, mesh_targets, object_specs
+from .mesh import load_object
 
 # Source swatches select the body, casing, or natural surface. Glass, lamps,
 # tires, hardware, and other differently colored parts keep their source RGBA.
@@ -89,18 +89,12 @@ def recolor_region(rgba, original_rgba, swatch, replacement, tolerance):
     return int(mask.sum())
 
 
-def rgb_image(obj, yaw, pitch, side):
-    image = render_mesh(obj, yaw, pitch, side)
-    return torch.from_numpy((image[..., :3] * image[..., 3:]
-                             + np.array(BACKGROUND) * (1 - image[..., 3:])).astype('float32'))
-
-
 def append_color_variants(root, config, data, variants, samples=640_000):
     """Append deterministic recolors, reusing the original surface sample seeds."""
     existing = data.get('color_variants', [])
     if not variants or len(set(variants)) != len(variants) or set(variants).intersection(existing):
         raise ValueError('Select a nonempty set of distinct color variants')
-    specs = object_specs(root, data['extra_objects'])
+    specs = object_specs(root, data['extra_objects'], data.get('yaw_degrees'))
     by_name = {spec['name']: (index, spec) for index, spec in enumerate(specs)}
     catalog = variant_names()
     additions = []
@@ -123,13 +117,8 @@ def append_color_variants(root, config, data, variants, samples=640_000):
             trim_metadata = dict(trim_finish=trim_finish, trim_source_swatch=VAN_TRIM_SOURCE,
                                  trim_swatch=trim_swatch, recolored_trim_vertices=trim_changed)
         obj['rgba'] = rgba
-        side = config.image_side
-        tensors['field'].append(surface_field(obj, config.field_side, samples, seed=731565 + index))
-        tensors['image'].append(rgb_image(obj, *ISO, side))
-        views = [rgb_image(obj, yaw, pitch, side) for _, yaw, pitch in FACES]
-        tensors['multiview'].append(torch.cat((torch.cat(views[:3], 1), torch.cat(views[3:], 1)), 0))
-        tensors['heldout'].append(torch.stack([rgb_image(obj, yaw, pitch, side)
-                                              for yaw, pitch in ((31, 17), (211, -23), (77, 52))]))
+        for key, value in mesh_targets(obj, config, samples, seed=731565 + index).items():
+            tensors[key].append(value)
         object_name = 'van' if name == 'Car' else name.lower()
         display_name = f'{finish.capitalize()} {object_name}'
         if trim:
@@ -137,6 +126,8 @@ def append_color_variants(root, config, data, variants, samples=640_000):
         article = 'An' if finish[0].lower() in 'aeiou' else 'A'
         with spec['path'].open('rb') as source_file:
             source_hash = hashlib.file_digest(source_file, 'sha256').hexdigest()
+        if 'yaw_degrees' in spec:
+            trim_metadata['yaw_degrees'] = spec['yaw_degrees']
         additions.append(dict(name=display_name, description=f'{article} {finish} {description}.',
                               color_variant=variant, source_object=name, source_swatch=swatch,
                               source_sha256=source_hash, target_swatch=finishes[finish],

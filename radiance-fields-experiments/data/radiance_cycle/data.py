@@ -10,7 +10,7 @@ from .mesh import load_object, render_mesh
 
 UPRIGHT = (-0.07358083873987198,0.08095066249370575,-0.20533037185668945,0.9725596308708192)
 
-def object_specs(root, extra_objects=()):
+def object_specs(root, extra_objects=(), yaw_degrees=None):
     specs = [
         dict(name='Car',path=root/'pages/3d_games_and_rendering_research/models/flying-cars/hover-van.glb',
              description='An orange and cream hovering delivery van with blue windows.',upright=UPRIGHT),
@@ -33,6 +33,9 @@ def object_specs(root, extra_objects=()):
         if hashlib.sha256(path.read_bytes()).hexdigest() != asset['source_sha256']:
             raise ValueError(f'Selected asset hash differs: {key}')
         specs.append(dict(asset, path=path, upright=None))
+    if yaw_degrees is not None:
+        for spec in specs:
+            spec['yaw_degrees'] = yaw_degrees[spec['name']]
     return specs
 
 
@@ -114,6 +117,20 @@ def expanded_prompt_variations(specs, paraphrases):
 def embed_prompt_variations(groups, root):
     """Return [wording, object, embedding dimension] for a list of prompt groups."""
     return torch.stack([embed([{'description': prompt} for prompt in group], root) for group in groups])
+
+
+def mesh_targets(obj, config, samples, seed):
+    def rgb(yaw, pitch):
+        image = render_mesh(obj, yaw, pitch, config.image_side)
+        return torch.from_numpy((image[...,:3]*image[...,3:]+np.array(BACKGROUND)*(1-image[...,3:])).astype('float32'))
+
+    views = [rgb(yaw, pitch) for _, yaw, pitch in FACES]
+    return {
+        'field': surface_field(obj, config.field_side, samples, seed),
+        'image': rgb(*ISO),
+        'multiview': torch.cat((torch.cat(views[:3], 1), torch.cat(views[3:], 1)), 0),
+        'heldout': torch.stack([rgb(yaw, pitch) for yaw, pitch in ((31, 17), (211, -23), (77, 52))]),
+    }
 
 
 def build_dataset(root, config, samples=300_000, offline=True, extra_objects=()):

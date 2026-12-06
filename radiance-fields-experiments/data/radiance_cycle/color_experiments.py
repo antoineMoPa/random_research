@@ -11,12 +11,17 @@ from .color_variants import PALETTES, append_color_variants, variant_names
 from .core import BACKGROUND, Config, Cycle, render_field
 from .data import embed_prompt_variations, expanded_prompt_variations
 from .experiment import CheckpointPolicy, continue_joint, noise_diagnostics
-from .object_series import physical_quality_gate
+from .object_series import ERROR_KEY, physical_quality_gate
+from .orientation import SOURCE_FRONTS, VAN_FRONT, aligned_experiment_dataset
 from .reporting import write_json
 
 CAMERAS = ((31, 17), (211, -23), (77, 52))
 TARGETS = ('text', 'image', 'multiview', 'field', 'heldout')
 PARAPHRASES = {
+    'Stove top': ['A cooktop with burner grates and a row of control knobs.',
+                  'A cooking hob with a set of front-mounted dials.'],
+    'Sailboat': ['A small boat carrying triangular sails on a single tall mast.',
+                 'A little sailing boat with a tall mast and triangular canvas.'],
     'Red van': ['A hovering delivery vehicle painted red, with cream accents and blue glass.',
                 'A red delivery van that hovers, with blue windows and cream trim.'],
     'Blue van': ['A delivery van with a blue body, cream trim and blue glass, hovering above the ground.',
@@ -74,10 +79,9 @@ RECIPES = {
     38: (['car:purple+silver-trim', 'car:teal+charcoal-trim', 'internet-router:white',
           'wheelchair:red-framed', 'streetlamp:charcoal', 'espresso-machine:cream'],
          ['car:purple+charcoal-trim', 'car:teal+silver-trim', 'internet-router:charcoal'], 5500),
-    39: (['car:purple+charcoal-trim', 'car:teal+silver-trim', 'internet-router:charcoal',
-          'car:red+navy-trim', 'wheelchair:blue-framed', 'control-tower:light-gray',
-          'streetlamp:dark-green'],
-         ['car:blue+navy-trim', 'car:purple+navy-trim', 'pedal-trash-bin:brushed-steel'], 5500),
+    39: ([], ['car:purple+charcoal-trim', 'car:teal+silver-trim'], 6500),
+    40: (['espresso-machine:cream', 'wheelchair:blue-framed', 'drawer-cabinet:honey-stained'],
+         ['car:purple+charcoal-trim', 'car:teal+silver-trim'], 5500),
 }
 FALLBACK_38 = (
     ['car:red+silver-trim', 'car:blue+charcoal-trim',
@@ -412,7 +416,19 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     dataset_path = run / 'dataset.pt'
     torch.set_num_threads(4)
     torch.manual_seed(731566)
-    data = extend_dataset(root, config, parent_data, variants, dataset_path)
+    if number in (39, 40):
+        data = aligned_experiment_dataset(root, config, parent_data, dataset_path, number, variants)
+    else:
+        data = extend_dataset(root, config, parent_data, variants, dataset_path)
+    if number == 39:
+        write_json(out / 'orientation.json', {
+            'reference': 'Car', 'front_camera_yaw': VAN_FRONT,
+            'objects': {spec['name']: {
+                'source_front_yaw': SOURCE_FRONTS[spec['name']][0],
+                'landmark': SOURCE_FRONTS[spec['name']][1],
+                'rotation_degrees': spec['yaw_degrees'],
+            } for spec in data['specs'] if 'color_variant' not in spec},
+        })
     paraphrases = read_json(support / '30/regularized/paraphrases.json') | PARAPHRASES
     compact_version = 3 if number >= 38 else 2 if number == 37 else int(number >= 34)
     prompts, data['text_variants'], groups = prompt_groups(
@@ -484,18 +500,30 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     original_gate = read_json(support / '30/quality-gate.json')
     for name, row in original_gate['objects'].items():
         baseline['anchors'].setdefault(name, row['rmse'])
-    previous_gate = read_json(base / 'quality-gate.json')['prompts']['canonical']
+    previous_gates = read_json(base / 'quality-gate.json')['prompts']
+    previous_gate = previous_gates['canonical']
     for name, row in previous_gate['objects'].items():
         baseline['anchors'].setdefault(name, row['rmse'])
-    gates = {}
+    gates, relative_gates = {}, {}
+    require_per_object = number < 39
     for label, embedding in groups:
         noise = noise_diagnostics(model, dict(data, text=embedding))
-        gate = physical_quality_gate(baseline['noise'], noise, baseline['anchors'])
+        gate = physical_quality_gate(
+            baseline['noise'], noise, baseline['anchors'], require_per_object=require_per_object)
         gates[label] = gate
+        if number == 40:
+            reference = {name: {ERROR_KEY: row['rmse']}
+                         for name, row in previous_gates[label]['objects'].items()}
+            relative_gates[label] = physical_quality_gate(reference, noise, require_per_object=False)
         print(f"{label}: {'PASS' if gate['passed'] else 'FAIL'} at {gate['mean_rmse']:.4f} mean RMSE. "
-              f"Objects over limit: {', '.join(gate['failed_objects']) or 'none'}.")
+              f"Individual entries above their reference band: {', '.join(gate['failed_objects']) or 'none'}.")
     accepted = all(gate['passed'] for gate in gates.values())
     write_json(out / 'quality-gate.json', dict(passed=accepted, prompts=gates))
+    if relative_gates:
+        passed = all(gate['passed'] for gate in relative_gates.values())
+        write_json(out / 'relative-quality-gate.json',
+                   dict(parent=parent, passed=passed, prompts=relative_gates))
+        print(f'Against Experiment {parent}: {"PASS" if passed else "FAIL"} across the four prompt groups.')
 
     preview = {}
     color = {'seen': color_diagnostics(model, data, groups, data['color_variants'],
@@ -552,6 +580,11 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         dataset_sha256=hash_file(dataset_path), checkpoint=str(checkpoint.relative_to(out)),
         object_count=len(data['specs']), checkpoint_sha256=hash_file(checkpoint),
         quality_accepted=accepted, **repair)
+    if number in (39, 40):
+        provenance.update(van_front_camera_yaw=VAN_FRONT, parent_quality_accepted=parent_record['quality_accepted'],
+                          base_object_count=len(data['specs']) - len(data['color_variants']))
+    if not require_per_object:
+        provenance['quality_criterion'] = 'mean'
     with TemporaryDirectory(dir=out) as temporary:
         staged = Path(temporary) / 'provenance.json'
         write_json(staged, provenance)

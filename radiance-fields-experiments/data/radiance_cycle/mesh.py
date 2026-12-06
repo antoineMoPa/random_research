@@ -6,6 +6,15 @@ import numpy as np
 import trimesh
 from trimesh.ray.ray_pyembree import RayMeshIntersector
 
+
+def normalized_object(spec, mesh, rgba):
+    yaw = spec.get('yaw_degrees', 0)
+    if yaw:
+        mesh.apply_transform(trimesh.transformations.rotation_matrix(np.deg2rad(yaw), (0, 1, 0)))
+    mesh.vertices = (mesh.vertices-mesh.bounds.mean(axis=0)) * (1.65/np.ptp(mesh.vertices,axis=0).max())
+    return dict(spec=spec, mesh=mesh, rays=RayMeshIntersector(mesh), rgba=rgba)
+
+
 def load_object(spec):
     if spec['path'].suffix == '.usda':
         from .usd import read_usd_mesh, linear_rgb_to_srgb, ColorSource
@@ -20,8 +29,7 @@ def load_object(spec):
         axes = {'Y': np.eye(3), 'Z': np.array([[1,0,0],[0,0,1],[0,-1,0]]),
                 'X': np.array([[0,-1,0],[1,0,0],[0,0,1]])}
         mesh.vertices = mesh.vertices @ axes[up_axis].T
-        mesh.vertices = (mesh.vertices-mesh.bounds.mean(axis=0)) * (1.65/np.ptp(mesh.vertices,axis=0).max())
-        return dict(spec=spec, mesh=mesh, rays=RayMeshIntersector(mesh), rgba=mesh.visual.vertex_colors.astype(np.float32)/255)
+        return normalized_object(spec, mesh, mesh.visual.vertex_colors.astype(np.float32)/255)
     scene = trimesh.load_scene(spec['path'], process=False)
     parts = []
     for node in scene.graph.nodes_geometry:
@@ -44,8 +52,7 @@ def load_object(spec):
     if spec['upright'] is not None:
         x,y,z,w = spec['upright']
         mesh.apply_transform(np.linalg.inv(trimesh.transformations.quaternion_matrix([w,x,y,z])))
-    mesh.vertices = (mesh.vertices-mesh.bounds.mean(axis=0)) * (1.65/np.ptp(mesh.vertices,axis=0).max())
-    return dict(spec=spec, mesh=mesh, rays=RayMeshIntersector(mesh), rgba=mesh.visual.vertex_colors.astype(np.float32)/255)
+    return normalized_object(spec, mesh, mesh.visual.vertex_colors.astype(np.float32)/255)
 
 
 def camera(yaw, pitch):

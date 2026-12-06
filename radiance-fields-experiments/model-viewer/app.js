@@ -108,7 +108,6 @@ let downloadApproved = false;
 const modelManifest = loadModelManifest().then(model => {
   if (model.experiment) {
     const label = `Experiment ${model.experiment}${model.tuned ? ' · regularized' : ''}`;
-    document.title = `${label} · Model executor`;
     $('#model-label').textContent = label;
     const experimentLink = $('#experiment-link');
     const report = `../data/${model.experiment}/${model.tuned ? 'regularized/' : ''}index.html`;
