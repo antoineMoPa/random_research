@@ -1,0 +1,8 @@
+# Radiance experiment process
+
+1. Copy the latest accepted experiment to the next six-digit notebook. Start from its checkpoint and dataset.
+2. Change the requested axis. Preserve unaffected targets. Reuse compatible weights when widening.
+3. Train within the time limit. Evaluate the same views and canonical and held-out prompts.
+4. Pass if each prompt group's mean physical-render foreground RGB RMSE is **≤1.15×** [Experiment 10's frozen mean](data/object-sweep-5/30/baseline.json) of **0.13858**. Report the change from the parent separately.
+5. Save the recipe, checkpoint, scores, and `standard_report_format` HTML.
+6. Set `quality_accepted` and refresh the viewer only on a pass. Repeat from the latest accepted checkpoint.
