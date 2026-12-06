@@ -175,7 +175,7 @@ def update_index(root, entries):
         '      <h2 id="notebooks-title">Notebook experiments</h2>',
         '      <p><a href="experiments/index.html">Browse all notebooks and saved results</a></p>']
     if executor_available:
-        section_lines.append(f'      <p><a href="{relative_url(executor, index.parent)}">Run experiment 30 in your browser</a></p>')
+        section_lines.append(f'      <p><a href="{relative_url(executor, index.parent)}">Run the latest radiance model in your browser</a></p>')
     section = '\n'.join([*section_lines, '    </section>', END])
     if START in text and END in text:
         start, end = text.index(START), text.index(END) + len(END)

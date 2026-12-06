@@ -1,0 +1,1322 @@
+{
+  "seen": {
+    "canonical": {
+      "car:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.1790151447057724,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.10969240218400955,
+            "alternative_rmse": 0.1457979828119278,
+            "target_color_projection": 1.12869131565094,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.10969240218400955,
+            "alternative_rmse": 0.1971864253282547,
+            "target_color_projection": 0.756953775882721,
+            "prefers_requested": true
+          },
+          "Purple van": {
+            "target_rmse": 0.10969240218400955,
+            "alternative_rmse": 0.13013851642608643,
+            "target_color_projection": 0.6272262334823608,
+            "prefers_requested": true
+          }
+        }
+      },
+      "car:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.17702223360538483,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.10340225696563721,
+            "alternative_rmse": 0.24690471589565277,
+            "target_color_projection": 0.8214223980903625,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.10340225696563721,
+            "alternative_rmse": 0.20294220745563507,
+            "target_color_projection": 0.7918214201927185,
+            "prefers_requested": true
+          },
+          "Purple van": {
+            "target_rmse": 0.10340225696563721,
+            "alternative_rmse": 0.10789643228054047,
+            "target_color_projection": 0.5522938370704651,
+            "prefers_requested": true
+          }
+        }
+      },
+      "car:purple": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.17506277561187744,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.09306731820106506,
+            "alternative_rmse": 0.2054109275341034,
+            "target_color_projection": 0.9212091565132141,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.09306731820106506,
+            "alternative_rmse": 0.1580766886472702,
+            "target_color_projection": 0.9236032962799072,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.09306731820106506,
+            "alternative_rmse": 0.13182774186134338,
+            "target_color_projection": 0.9800341725349426,
+            "prefers_requested": true
+          }
+        }
+      },
+      "espresso-machine:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.105416439473629,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.09370607137680054,
+            "alternative_rmse": 0.30442968010902405,
+            "target_color_projection": 0.8912153244018555,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.12019406259059906,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.11006436496973038,
+            "alternative_rmse": 0.42027777433395386,
+            "target_color_projection": 0.9967753887176514,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.11006436496973038,
+            "alternative_rmse": 0.2395387589931488,
+            "target_color_projection": 0.7661089301109314,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.10412255674600601,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.08601711690425873,
+            "alternative_rmse": 0.41721823811531067,
+            "target_color_projection": 1.0626380443572998,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.08601711690425873,
+            "alternative_rmse": 0.2670646905899048,
+            "target_color_projection": 0.8758099675178528,
+            "prefers_requested": true
+          }
+        }
+      }
+    },
+    "held_out_1": {
+      "car:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.1790194809436798,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.11024221032857895,
+            "alternative_rmse": 0.1460176259279251,
+            "target_color_projection": 1.1248183250427246,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.11024221032857895,
+            "alternative_rmse": 0.196688711643219,
+            "target_color_projection": 0.7539204955101013,
+            "prefers_requested": true
+          },
+          "Purple van": {
+            "target_rmse": 0.11024221032857895,
+            "alternative_rmse": 0.12992613017559052,
+            "target_color_projection": 0.6226557493209839,
+            "prefers_requested": true
+          }
+        }
+      },
+      "car:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.17684675753116608,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.10343686491250992,
+            "alternative_rmse": 0.247665673494339,
+            "target_color_projection": 0.8237829804420471,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.10343686491250992,
+            "alternative_rmse": 0.20497065782546997,
+            "target_color_projection": 0.7996714115142822,
+            "prefers_requested": true
+          },
+          "Purple van": {
+            "target_rmse": 0.10343686491250992,
+            "alternative_rmse": 0.11025069653987885,
+            "target_color_projection": 0.5801816582679749,
+            "prefers_requested": true
+          }
+        }
+      },
+      "car:purple": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.17499764263629913,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.0954427644610405,
+            "alternative_rmse": 0.1962822824716568,
+            "target_color_projection": 0.8695226907730103,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.0954427644610405,
+            "alternative_rmse": 0.15025165677070618,
+            "target_color_projection": 0.8493871092796326,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.0954427644610405,
+            "alternative_rmse": 0.13940469920635223,
+            "target_color_projection": 1.0685467720031738,
+            "prefers_requested": true
+          }
+        }
+      },
+      "espresso-machine:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.1062852293252945,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.09542787075042725,
+            "alternative_rmse": 0.30043795704841614,
+            "target_color_projection": 0.8784380555152893,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.12171364575624466,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.11296204477548599,
+            "alternative_rmse": 0.3905225992202759,
+            "target_color_projection": 0.9219755530357361,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.11296204477548599,
+            "alternative_rmse": 0.22995923459529877,
+            "target_color_projection": 0.7358685731887817,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.10131090134382248,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.08118614554405212,
+            "alternative_rmse": 0.40375736355781555,
+            "target_color_projection": 1.0280596017837524,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.08118614554405212,
+            "alternative_rmse": 0.2692948877811432,
+            "target_color_projection": 0.8875910043716431,
+            "prefers_requested": true
+          }
+        }
+      }
+    },
+    "held_out_2": {
+      "car:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.1794736683368683,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.10811083018779755,
+            "alternative_rmse": 0.14634229242801666,
+            "target_color_projection": 1.1630057096481323,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.10811083018779755,
+            "alternative_rmse": 0.1974940448999405,
+            "target_color_projection": 0.7614122629165649,
+            "prefers_requested": true
+          },
+          "Purple van": {
+            "target_rmse": 0.10811083018779755,
+            "alternative_rmse": 0.12946616113185883,
+            "target_color_projection": 0.6316348910331726,
+            "prefers_requested": true
+          }
+        }
+      },
+      "car:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.17764414846897125,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.10530974715948105,
+            "alternative_rmse": 0.2417718768119812,
+            "target_color_projection": 0.8028389811515808,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.10530974715948105,
+            "alternative_rmse": 0.19744324684143066,
+            "target_color_projection": 0.7669411897659302,
+            "prefers_requested": true
+          },
+          "Purple van": {
+            "target_rmse": 0.10530974715948105,
+            "alternative_rmse": 0.10456008464097977,
+            "target_color_projection": 0.49133604764938354,
+            "prefers_requested": false
+          }
+        }
+      },
+      "car:purple": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.17570991814136505,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.09334462881088257,
+            "alternative_rmse": 0.19843260943889618,
+            "target_color_projection": 0.885159969329834,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.09334462881088257,
+            "alternative_rmse": 0.14988473057746887,
+            "target_color_projection": 0.856806755065918,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.09334462881088257,
+            "alternative_rmse": 0.13894043862819672,
+            "target_color_projection": 1.0832432508468628,
+            "prefers_requested": true
+          }
+        }
+      },
+      "espresso-machine:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.10542038083076477,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.09356098622083664,
+            "alternative_rmse": 0.3057630658149719,
+            "target_color_projection": 0.8951361179351807,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.11942817270755768,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.10889565944671631,
+            "alternative_rmse": 0.42475277185440063,
+            "target_color_projection": 1.0089665651321411,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.10889565944671631,
+            "alternative_rmse": 0.24354566633701324,
+            "target_color_projection": 0.7789930701255798,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.10451752692461014,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.08868627995252609,
+            "alternative_rmse": 0.41989386081695557,
+            "target_color_projection": 1.06862473487854,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.08868627995252609,
+            "alternative_rmse": 0.26593083143234253,
+            "target_color_projection": 0.8695157170295715,
+            "prefers_requested": true
+          }
+        }
+      }
+    },
+    "held_out_3": {
+      "car:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.17911449074745178,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.11041887104511261,
+            "alternative_rmse": 0.14823490381240845,
+            "target_color_projection": 1.1666276454925537,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.11041887104511261,
+            "alternative_rmse": 0.194654181599617,
+            "target_color_projection": 0.7459278106689453,
+            "prefers_requested": true
+          },
+          "Purple van": {
+            "target_rmse": 0.11041887104511261,
+            "alternative_rmse": 0.1277555674314499,
+            "target_color_projection": 0.6071327328681946,
+            "prefers_requested": true
+          }
+        }
+      },
+      "car:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.17724965512752533,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.10297144204378128,
+            "alternative_rmse": 0.25015634298324585,
+            "target_color_projection": 0.8323251605033875,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.10297144204378128,
+            "alternative_rmse": 0.20645703375339508,
+            "target_color_projection": 0.8064431548118591,
+            "prefers_requested": true
+          },
+          "Purple van": {
+            "target_rmse": 0.10297144204378128,
+            "alternative_rmse": 0.1101028099656105,
+            "target_color_projection": 0.5836772918701172,
+            "prefers_requested": true
+          }
+        }
+      },
+      "car:purple": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.17555566132068634,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.09243312478065491,
+            "alternative_rmse": 0.20192618668079376,
+            "target_color_projection": 0.9048563838005066,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.09243312478065491,
+            "alternative_rmse": 0.1536995768547058,
+            "target_color_projection": 0.8912484645843506,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.09243312478065491,
+            "alternative_rmse": 0.13527852296829224,
+            "target_color_projection": 1.0372706651687622,
+            "prefers_requested": true
+          }
+        }
+      },
+      "espresso-machine:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.10667512565851212,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.09469079971313477,
+            "alternative_rmse": 0.3045119643211365,
+            "target_color_projection": 0.8905839323997498,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.11972394585609436,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.11071380972862244,
+            "alternative_rmse": 0.42587167024612427,
+            "target_color_projection": 1.0106348991394043,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.11071380972862244,
+            "alternative_rmse": 0.24312318861484528,
+            "target_color_projection": 0.7754369974136353,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.11764642596244812,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.10929016768932343,
+            "alternative_rmse": 0.43209341168403625,
+            "target_color_projection": 1.0899416208267212,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.10929016768932343,
+            "alternative_rmse": 0.25107473134994507,
+            "target_color_projection": 0.800380527973175,
+            "prefers_requested": true
+          }
+        }
+      }
+    }
+  },
+  "seen_short": {
+    "short_label": {
+      "car:red": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.2177964597940445,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.17960225045681,
+            "alternative_rmse": 0.21261481940746307,
+            "target_color_projection": 1.3824586868286133,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.17960225045681,
+            "alternative_rmse": 0.12978814542293549,
+            "target_color_projection": 0.35250791907310486,
+            "prefers_requested": false
+          },
+          "Purple van": {
+            "target_rmse": 0.17960225045681,
+            "alternative_rmse": 0.10956134647130966,
+            "target_color_projection": -0.02547960728406906,
+            "prefers_requested": false
+          }
+        }
+      },
+      "car:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.20342044532299042,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.15258453786373138,
+            "alternative_rmse": 0.2125345766544342,
+            "target_color_projection": 0.6399561166763306,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.15258453786373138,
+            "alternative_rmse": 0.19140732288360596,
+            "target_color_projection": 0.6278039813041687,
+            "prefers_requested": true
+          },
+          "Purple van": {
+            "target_rmse": 0.15258453786373138,
+            "alternative_rmse": 0.13364925980567932,
+            "target_color_projection": 0.20153331756591797,
+            "prefers_requested": false
+          }
+        }
+      },
+      "car:purple": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.20273949205875397,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.1284703016281128,
+            "alternative_rmse": 0.19669868052005768,
+            "target_color_projection": 0.7786832451820374,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.1284703016281128,
+            "alternative_rmse": 0.17629897594451904,
+            "target_color_projection": 0.8781988620758057,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.1284703016281128,
+            "alternative_rmse": 0.15251918137073517,
+            "target_color_projection": 0.8721245527267456,
+            "prefers_requested": true
+          }
+        }
+      },
+      "espresso-machine:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.1080576628446579,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.09954362362623215,
+            "alternative_rmse": 0.2908976972103119,
+            "target_color_projection": 0.8483893275260925,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.11694054305553436,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.10482063889503479,
+            "alternative_rmse": 0.423611044883728,
+            "target_color_projection": 1.0086716413497925,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.10482063889503479,
+            "alternative_rmse": 0.2569333612918854,
+            "target_color_projection": 0.8235035538673401,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.0999968871474266,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.08291380852460861,
+            "alternative_rmse": 0.38319239020347595,
+            "target_color_projection": 0.9724712371826172,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.08291380852460861,
+            "alternative_rmse": 0.26851069927215576,
+            "target_color_projection": 0.8834449052810669,
+            "prefers_requested": true
+          }
+        }
+      }
+    },
+    "short_request": {
+      "car:red": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.2173759788274765,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.16809798777103424,
+            "alternative_rmse": 0.19374051690101624,
+            "target_color_projection": 1.132359266281128,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.16809798777103424,
+            "alternative_rmse": 0.1492060124874115,
+            "target_color_projection": 0.4426329433917999,
+            "prefers_requested": false
+          },
+          "Purple van": {
+            "target_rmse": 0.16809798777103424,
+            "alternative_rmse": 0.11633390933275223,
+            "target_color_projection": 0.11799632757902145,
+            "prefers_requested": false
+          }
+        }
+      },
+      "car:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.18810929358005524,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.12779171764850616,
+            "alternative_rmse": 0.23602943122386932,
+            "target_color_projection": 0.7517876625061035,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.12779171764850616,
+            "alternative_rmse": 0.2064194530248642,
+            "target_color_projection": 0.7514817714691162,
+            "prefers_requested": true
+          },
+          "Purple van": {
+            "target_rmse": 0.12779171764850616,
+            "alternative_rmse": 0.1286744922399521,
+            "target_color_projection": 0.5124677419662476,
+            "prefers_requested": true
+          }
+        }
+      },
+      "car:purple": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.19780419766902924,
+        "comparisons": {
+          "Car": {
+            "target_rmse": 0.12509891390800476,
+            "alternative_rmse": 0.1916230171918869,
+            "target_color_projection": 0.7646633982658386,
+            "prefers_requested": true
+          },
+          "Red van": {
+            "target_rmse": 0.12509891390800476,
+            "alternative_rmse": 0.1685178279876709,
+            "target_color_projection": 0.8307657241821289,
+            "prefers_requested": true
+          },
+          "Blue van": {
+            "target_rmse": 0.12509891390800476,
+            "alternative_rmse": 0.1564585566520691,
+            "target_color_projection": 0.9862300157546997,
+            "prefers_requested": true
+          }
+        }
+      },
+      "espresso-machine:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.11380022764205933,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.10554555058479309,
+            "alternative_rmse": 0.28339579701423645,
+            "target_color_projection": 0.8225597143173218,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:red": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.11578342318534851,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.10373145341873169,
+            "alternative_rmse": 0.41000697016716003,
+            "target_color_projection": 0.9751139283180237,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.10373145341873169,
+            "alternative_rmse": 0.249434694647789,
+            "target_color_projection": 0.8025160431861877,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.10473043471574783,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.08899178355932236,
+            "alternative_rmse": 0.36293792724609375,
+            "target_color_projection": 0.9179287552833557,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.08899178355932236,
+            "alternative_rmse": 0.2691284120082855,
+            "target_color_projection": 0.8792548179626465,
+            "prefers_requested": true
+          }
+        }
+      }
+    }
+  },
+  "unseen_parent": {
+    "canonical": {
+      "espresso-machine:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.19715990126132965,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.24167007207870483,
+            "alternative_rmse": 0.14966261386871338,
+            "target_color_projection": 0.30323517322540283,
+            "prefers_requested": false
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.24167007207870483,
+            "alternative_rmse": 0.24881534278392792,
+            "target_color_projection": 0.5271661281585693,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.20946049690246582,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.2423153519630432,
+            "alternative_rmse": 0.19931529462337494,
+            "target_color_projection": 0.4311276078224182,
+            "prefers_requested": false
+          },
+          "Red city bus": {
+            "target_rmse": 0.2423153519630432,
+            "alternative_rmse": 0.2960616946220398,
+            "target_color_projection": 0.9621115922927856,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.2423153519630432,
+            "alternative_rmse": 0.2600707411766052,
+            "target_color_projection": 0.8010717034339905,
+            "prefers_requested": true
+          }
+        }
+      }
+    },
+    "held_out_1": {
+      "espresso-machine:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.19622457027435303,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.2408626824617386,
+            "alternative_rmse": 0.1493108570575714,
+            "target_color_projection": 0.30478954315185547,
+            "prefers_requested": false
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.2408626824617386,
+            "alternative_rmse": 0.24922330677509308,
+            "target_color_projection": 0.5317610502243042,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.21375159919261932,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.24799412488937378,
+            "alternative_rmse": 0.19537732005119324,
+            "target_color_projection": 0.41539236903190613,
+            "prefers_requested": false
+          },
+          "Red city bus": {
+            "target_rmse": 0.24799412488937378,
+            "alternative_rmse": 0.29984259605407715,
+            "target_color_projection": 0.9536266326904297,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.24799412488937378,
+            "alternative_rmse": 0.2658870220184326,
+            "target_color_projection": 0.810344934463501,
+            "prefers_requested": true
+          }
+        }
+      }
+    },
+    "held_out_2": {
+      "espresso-machine:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.19459044933319092,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.23588505387306213,
+            "alternative_rmse": 0.15579113364219666,
+            "target_color_projection": 0.32856282591819763,
+            "prefers_requested": false
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.23588505387306213,
+            "alternative_rmse": 0.2402799427509308,
+            "target_color_projection": 0.5162214040756226,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.2025497406721115,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.23308002948760986,
+            "alternative_rmse": 0.20521016418933868,
+            "target_color_projection": 0.45569899678230286,
+            "prefers_requested": false
+          },
+          "Red city bus": {
+            "target_rmse": 0.23308002948760986,
+            "alternative_rmse": 0.28785932064056396,
+            "target_color_projection": 0.9557374715805054,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.23308002948760986,
+            "alternative_rmse": 0.25200003385543823,
+            "target_color_projection": 0.8097676038742065,
+            "prefers_requested": true
+          }
+        }
+      }
+    },
+    "held_out_3": {
+      "espresso-machine:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.20863156020641327,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.18448589742183685,
+            "alternative_rmse": 0.3411198556423187,
+            "target_color_projection": 0.9499086141586304,
+            "prefers_requested": true
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.18448589742183685,
+            "alternative_rmse": 0.1982264518737793,
+            "target_color_projection": 0.5407623648643494,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.1963169127702713,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.22391246259212494,
+            "alternative_rmse": 0.21977634727954865,
+            "target_color_projection": 0.49334436655044556,
+            "prefers_requested": false
+          },
+          "Red city bus": {
+            "target_rmse": 0.22391246259212494,
+            "alternative_rmse": 0.2784551680088043,
+            "target_color_projection": 0.9375922679901123,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.22391246259212494,
+            "alternative_rmse": 0.24498890340328217,
+            "target_color_projection": 0.8335652351379395,
+            "prefers_requested": true
+          }
+        }
+      }
+    }
+  },
+  "unseen": {
+    "canonical": {
+      "espresso-machine:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.18026253581047058,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.2187863290309906,
+            "alternative_rmse": 0.2968360185623169,
+            "target_color_projection": 0.7199283838272095,
+            "prefers_requested": true
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.2187863290309906,
+            "alternative_rmse": 0.09732542932033539,
+            "target_color_projection": 0.2023814469575882,
+            "prefers_requested": false
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.1213764026761055,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.11552926152944565,
+            "alternative_rmse": 0.40383899211883545,
+            "target_color_projection": 1.0430649518966675,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.11552926152944565,
+            "alternative_rmse": 0.25934988260269165,
+            "target_color_projection": 1.3610408306121826,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.11552926152944565,
+            "alternative_rmse": 0.08564314991235733,
+            "target_color_projection": 0.2970731258392334,
+            "prefers_requested": false
+          }
+        }
+      }
+    },
+    "held_out_1": {
+      "espresso-machine:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.1798824816942215,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.21775594353675842,
+            "alternative_rmse": 0.2906503677368164,
+            "target_color_projection": 0.7025272250175476,
+            "prefers_requested": true
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.21775594353675842,
+            "alternative_rmse": 0.10059819370508194,
+            "target_color_projection": 0.21088916063308716,
+            "prefers_requested": false
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.11977537721395493,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.1143413633108139,
+            "alternative_rmse": 0.37365248799324036,
+            "target_color_projection": 0.9589363932609558,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.1143413633108139,
+            "alternative_rmse": 0.2552318871021271,
+            "target_color_projection": 1.3315600156784058,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.1143413633108139,
+            "alternative_rmse": 0.08916782587766647,
+            "target_color_projection": 0.32708606123924255,
+            "prefers_requested": false
+          }
+        }
+      }
+    },
+    "held_out_2": {
+      "espresso-machine:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.18187734484672546,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.2211693376302719,
+            "alternative_rmse": 0.30221283435821533,
+            "target_color_projection": 0.7318010330200195,
+            "prefers_requested": true
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.2211693376302719,
+            "alternative_rmse": 0.09471502900123596,
+            "target_color_projection": 0.1903688907623291,
+            "prefers_requested": false
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.11480383574962616,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.10687875747680664,
+            "alternative_rmse": 0.4098711311817169,
+            "target_color_projection": 1.0678441524505615,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.10687875747680664,
+            "alternative_rmse": 0.2438201904296875,
+            "target_color_projection": 1.2669740915298462,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.10687875747680664,
+            "alternative_rmse": 0.09663968533277512,
+            "target_color_projection": 0.42966586351394653,
+            "prefers_requested": false
+          }
+        }
+      }
+    },
+    "held_out_3": {
+      "espresso-machine:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.18118278682231903,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.2136034369468689,
+            "alternative_rmse": 0.29493412375450134,
+            "target_color_projection": 0.7260245084762573,
+            "prefers_requested": true
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.2136034369468689,
+            "alternative_rmse": 0.09964991360902786,
+            "target_color_projection": 0.22330176830291748,
+            "prefers_requested": false
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.12027857452630997,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.11477122455835342,
+            "alternative_rmse": 0.4220099151134491,
+            "target_color_projection": 1.0981225967407227,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.11477122455835342,
+            "alternative_rmse": 0.14459609985351562,
+            "target_color_projection": 0.6235393285751343,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.11477122455835342,
+            "alternative_rmse": 0.1952698826789856,
+            "target_color_projection": 1.342382788658142,
+            "prefers_requested": true
+          }
+        }
+      }
+    }
+  },
+  "unseen_short": {
+    "short_label": {
+      "espresso-machine:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.1856798231601715,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.22552165389060974,
+            "alternative_rmse": 0.16782714426517487,
+            "target_color_projection": 0.37598028779029846,
+            "prefers_requested": false
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.22552165389060974,
+            "alternative_rmse": 0.21942700445652008,
+            "target_color_projection": 0.4789796769618988,
+            "prefers_requested": false
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.11890172213315964,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.11310029774904251,
+            "alternative_rmse": 0.3631007969379425,
+            "target_color_projection": 0.9317659735679626,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.11310029774904251,
+            "alternative_rmse": 0.25046175718307495,
+            "target_color_projection": 1.2975441217422485,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.11310029774904251,
+            "alternative_rmse": 0.09534930437803268,
+            "target_color_projection": 0.37511059641838074,
+            "prefers_requested": false
+          }
+        }
+      }
+    },
+    "short_request": {
+      "espresso-machine:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.2079342156648636,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.17994481325149536,
+            "alternative_rmse": 0.3692946135997772,
+            "target_color_projection": 1.0683355331420898,
+            "prefers_requested": true
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.17994481325149536,
+            "alternative_rmse": 0.1906394362449646,
+            "target_color_projection": 0.5307210087776184,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.12399769574403763,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.1217571571469307,
+            "alternative_rmse": 0.342352032661438,
+            "target_color_projection": 0.8713065981864929,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.1217571571469307,
+            "alternative_rmse": 0.2536315321922302,
+            "target_color_projection": 1.290592908859253,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.1217571571469307,
+            "alternative_rmse": 0.10575331002473831,
+            "target_color_projection": 0.3771069645881653,
+            "prefers_requested": false
+          }
+        }
+      }
+    }
+  },
+  "unseen_cross_object": {
+    "cross_object_color": {
+      "espresso-machine:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.17990823090076447,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.21798865497112274,
+            "alternative_rmse": 0.2917844355106354,
+            "target_color_projection": 0.7055827379226685,
+            "prefers_requested": true
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.21798865497112274,
+            "alternative_rmse": 0.09987810254096985,
+            "target_color_projection": 0.20898409187793732,
+            "prefers_requested": false
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.10642054677009583,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.0918005108833313,
+            "alternative_rmse": 0.40594154596328735,
+            "target_color_projection": 1.0670822858810425,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.0918005108833313,
+            "alternative_rmse": 0.20747613906860352,
+            "target_color_projection": 1.0528738498687744,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.0918005108833313,
+            "alternative_rmse": 0.12358742207288742,
+            "target_color_projection": 0.7310848832130432,
+            "prefers_requested": true
+          }
+        }
+      }
+    }
+  },
+  "unseen_anchored": {
+    "anchored_color": {
+      "espresso-machine:blue": {
+        "prefers_requested": false,
+        "foreground_rmse": 0.18104906380176544,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.21987378597259521,
+            "alternative_rmse": 0.2968803346157074,
+            "target_color_projection": 0.717465341091156,
+            "prefers_requested": true
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.21987378597259521,
+            "alternative_rmse": 0.09697671234607697,
+            "target_color_projection": 0.1981586366891861,
+            "prefers_requested": false
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.1198093444108963,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.11226287484169006,
+            "alternative_rmse": 0.4157480001449585,
+            "target_color_projection": 1.0811620950698853,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.11226287484169006,
+            "alternative_rmse": 0.1411566436290741,
+            "target_color_projection": 0.6169379949569702,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.11226287484169006,
+            "alternative_rmse": 0.19473592936992645,
+            "target_color_projection": 1.3545753955841064,
+            "prefers_requested": true
+          }
+        }
+      }
+    }
+  },
+  "unseen_paint_transfer": {
+    "paint_transfer": {
+      "espresso-machine:blue": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.1077507734298706,
+        "comparisons": {
+          "Espresso machine": {
+            "target_rmse": 0.10212965309619904,
+            "alternative_rmse": 0.28446173667907715,
+            "target_color_projection": 0.8852063417434692,
+            "prefers_requested": true
+          },
+          "Red espresso machine": {
+            "target_rmse": 0.10212965309619904,
+            "alternative_rmse": 0.2073928862810135,
+            "target_color_projection": 0.7525527477264404,
+            "prefers_requested": true
+          }
+        }
+      },
+      "city-bus:purple": {
+        "prefers_requested": true,
+        "foreground_rmse": 0.10418020188808441,
+        "comparisons": {
+          "City bus": {
+            "target_rmse": 0.08556076884269714,
+            "alternative_rmse": 0.4060479700565338,
+            "target_color_projection": 1.0714094638824463,
+            "prefers_requested": true
+          },
+          "Red city bus": {
+            "target_rmse": 0.08556076884269714,
+            "alternative_rmse": 0.17502965033054352,
+            "target_color_projection": 0.8723416924476624,
+            "prefers_requested": true
+          },
+          "Blue city bus": {
+            "target_rmse": 0.08556076884269714,
+            "alternative_rmse": 0.15449963510036469,
+            "target_color_projection": 1.0585811138153076,
+            "prefers_requested": true
+          }
+        }
+      }
+    }
+  }
+}

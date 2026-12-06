@@ -1,0 +1,46 @@
+{
+  "experiment": 31,
+  "parent_experiment": 30,
+  "config": {
+    "text_dim": 384,
+    "image_side": 64,
+    "field_side": 32,
+    "tokens": 8,
+    "width": 164,
+    "heads": 4,
+    "blocks": 2
+  },
+  "dropout": 0.01,
+  "extra_objects": [
+    "apple",
+    "bench_vise",
+    "espresso_machine",
+    "kick_scooter",
+    "cash_register",
+    "benchtop_monocular_laboratory_microscope",
+    "metronome",
+    "pedal_trash_bin",
+    "food_processor",
+    "drawer_cabinet",
+    "wheelchair",
+    "vacuum_cleaner",
+    "binoculars",
+    "internet_router",
+    "laptop_clamshell",
+    "signal",
+    "bus",
+    "crow",
+    "control-tower",
+    "fox"
+  ],
+  "color_variants": [
+    "car:red"
+  ],
+  "continuation_steps": 5500,
+  "source_checkpoint_sha256": "a385f82a1208bd23cde32a015a7e62934e1d9964f63840249277527d6b5fb5ba",
+  "dataset_sha256": "c961bd2cf94246596bccc86dc1ea2ec3933b35adb5213340a65e75f157ba9ac4",
+  "checkpoint": "runs/width164/post_joint-05500/training.pt",
+  "object_count": 24,
+  "checkpoint_sha256": "df34a94bf58ebf778b088c491679e8e694aadb4961ab3dfaecc5a0019638e00c",
+  "quality_accepted": true
+}

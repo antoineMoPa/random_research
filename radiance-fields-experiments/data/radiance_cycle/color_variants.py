@@ -15,7 +15,7 @@ from .mesh import load_object, render_mesh
 # tires, hardware, and other differently colored parts keep their source RGBA.
 PALETTES = {
     'Car': ('ea5f2a', 'hovering delivery van with cream trim and blue windows',
-            {'red': 'b92d38', 'blue': '265ba7', 'purple': '663987'}),
+            {'red': 'b92d38', 'blue': '265ba7', 'purple': '663987', 'teal': '287f80'}),
     'Bench': ('b79067', 'wooden park bench with dark metal legs',
               {'honey-stained': 'b98b50', 'walnut-stained': '795538'}),
     'Streetlamp': ('80a18c', 'metal streetlamp with a curved arm',
@@ -24,9 +24,10 @@ PALETTES = {
     'Bench vise': ('363d47', 'painted bench vise with a sliding steel jaw',
                    {'red': 'a83833', 'blue': '31558b'}),
     'Espresso machine': ('ccd1d6', 'single-group espresso machine with a matching front panel',
-                         {'copper': 'b87349', 'cream': 'e4d8be', 'red': 'a93139'}),
+                         {'copper': 'b87349', 'cream': 'e4d8be', 'red': 'a93139',
+                          'blue': '265ba7', 'teal': '287f80'}),
     'Kick scooter': ('0a59c7', 'kick scooter with two wheels',
-                     {'red': 'b44442', 'teal': '287f80'}),
+                   {'red': 'b44442', 'teal': '287f80', 'purple': '663987'}),
     'Cash register': ('4a4d54', 'cash register with a till drawer',
                       {'cream': 'd9ccad', 'navy': '333d58'}),
     'Microscope': ('dbd6c7', 'monocular bench microscope',
@@ -52,7 +53,7 @@ PALETTES = {
     'Traffic signal': ('81a28d', 'traffic signal housing with red, yellow, and green lamps',
                        {'black': '28292d', 'dark green': '426044'}),
     'City bus': ('e7ecea', 'painted city bus with rows of passenger windows',
-                 {'blue': '3976ac', 'red': 'b33f41'}),
+                 {'blue': '265ba7', 'red': 'b92d38', 'purple': '663987', 'teal': '287f80'}),
     'Crow': ('323c49', 'crow with folded wings and a pointed beak',
              {'blue-black': '263142', 'brown-black': '3b3430'}),
     'Control tower': ('c6c6b9', 'airport control tower with a broad observation room',
@@ -61,10 +62,27 @@ PALETTES = {
             {'pale russet': 'c68a60', 'deep russet': 'a9522b'}),
 }
 
+VAN_TRIM_SOURCE = 'f0ebde'
+VAN_TRIMS = {'silver-trim': ('silver', 'b6bec8'), 'charcoal-trim': ('charcoal', '424750')}
+
 
 def variant_names():
-    return {f'{name.lower().replace(" ", "-")}:{finish.replace(" ", "-")}': (name, finish)
-            for name, (_, _, finishes) in PALETTES.items() for finish in finishes}
+    variants = {f'{name.lower().replace(" ", "-")}:{finish.replace(" ", "-")}': (name, finish)
+                for name, (_, _, finishes) in PALETTES.items() for finish in finishes}
+    variants.update({f'car:{color}+{trim}': ('Car', color)
+                     for color in PALETTES['Car'][2] for trim in VAN_TRIMS})
+    return variants
+
+
+def recolor_region(rgba, original_rgba, swatch, replacement, tolerance):
+    source = np.frombuffer(bytes.fromhex(swatch), dtype=np.uint8)
+    target = np.frombuffer(bytes.fromhex(replacement), dtype=np.uint8)
+    delta = original_rgba[:, :3] * 255 - source
+    mask = (original_rgba[:, 3] >= 0.99) & (np.abs(delta).max(axis=1) <= tolerance)
+    if not mask.any():
+        raise ValueError(f'Source swatch #{swatch} not found for the recolor')
+    rgba[mask, :3] = np.clip((target + delta[mask]) / 255, 0, 1)
+    return int(mask.sum())
 
 
 def rgb_image(obj, yaw, pitch, side):
@@ -88,15 +106,18 @@ def append_color_variants(root, config, data, variants, samples=640_000):
         index, spec = by_name[name]
         swatch, description, finishes = PALETTES[name]
         obj = load_object(spec)
-        rgba = obj['rgba'].copy()
-        source = np.frombuffer(bytes.fromhex(swatch), dtype=np.uint8)
-        replacement = np.frombuffer(bytes.fromhex(finishes[finish]), dtype=np.uint8)
-        delta = rgba[:, :3] * 255 - source
+        original_rgba = obj['rgba']
+        rgba = original_rgba.copy()
         tolerance = 24 if name in ('Bench', 'Streetlamp', 'Traffic signal', 'Crow') else 3
-        mask = (rgba[:, 3] >= 0.99) & (np.abs(delta).max(axis=1) <= tolerance)
-        if not mask.any():
-            raise ValueError(f'Source swatch not found for {name}')
-        rgba[mask, :3] = np.clip((replacement + delta[mask]) / 255, 0, 1)
+        changed = recolor_region(rgba, original_rgba, swatch, finishes[finish], tolerance)
+        _, _, trim = variant.partition('+')
+        trim_metadata = {}
+        if trim:
+            trim_finish, trim_swatch = VAN_TRIMS[trim]
+            trim_changed = recolor_region(rgba, original_rgba, VAN_TRIM_SOURCE, trim_swatch, 3)
+            description = description.replace('cream trim', f'{trim_finish} trim')
+            trim_metadata = dict(trim_finish=trim_finish, trim_source_swatch=VAN_TRIM_SOURCE,
+                                 trim_swatch=trim_swatch, recolored_trim_vertices=trim_changed)
         obj['rgba'] = rgba
         side = config.image_side
         tensors['field'].append(surface_field(obj, config.field_side, samples, seed=731565 + index))
@@ -105,14 +126,17 @@ def append_color_variants(root, config, data, variants, samples=640_000):
         tensors['multiview'].append(torch.cat((torch.cat(views[:3], 1), torch.cat(views[3:], 1)), 0))
         tensors['heldout'].append(torch.stack([rgb_image(obj, yaw, pitch, side)
                                               for yaw, pitch in ((31, 17), (211, -23), (77, 52))]))
-        display_name = 'Red van' if variant == 'car:red' else f'{finish.capitalize()} {name.lower()}'
+        object_name = 'van' if name == 'Car' else name.lower()
+        display_name = f'{finish.capitalize()} {object_name}'
+        if trim:
+            display_name += f' with {trim_finish} trim'
         article = 'An' if finish[0].lower() in 'aeiou' else 'A'
         with spec['path'].open('rb') as source_file:
             source_hash = hashlib.file_digest(source_file, 'sha256').hexdigest()
         additions.append(dict(name=display_name, description=f'{article} {finish} {description}.',
                               color_variant=variant, source_object=name, source_swatch=swatch,
                               source_sha256=source_hash, target_swatch=finishes[finish],
-                              recolored_vertices=int(mask.sum())))
+                              recolored_vertices=changed, **trim_metadata))
     result = dict(data, specs=[*data['specs'], *additions], color_variants=[*existing, *variants])
     for key, values in tensors.items():
         result[key] = torch.cat((data[key], torch.stack(values)))

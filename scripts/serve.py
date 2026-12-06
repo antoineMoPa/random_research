@@ -9,7 +9,16 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
-from threading import Thread
+from threading import Event, Thread
+
+
+def refresh_radiance_exports(root, stop):
+    exporter = root / "radiance-fields-experiments/executor-30/export.py"
+    if not exporter.is_file():
+        return
+    while not stop.is_set():
+        subprocess.run([sys.executable, str(exporter), "--if-available"], cwd=root, check=False)
+        stop.wait(30)
 
 
 def main():
@@ -40,8 +49,10 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     notebook = None
     started = False
+    stop_refresh = Event()
     try:
         Thread(target=web.serve_forever, daemon=True).start()
+        Thread(target=refresh_radiance_exports, args=(root, stop_refresh), daemon=True).start()
         started = True
         print(f"Research website: http://127.0.0.1:{web.server_port}/", flush=True)
         print("Notebooks: use the localhost Jupyter URL printed below (no token required).", flush=True)
@@ -62,6 +73,7 @@ def main():
         print("\nStopping research website and notebooks…", flush=True)
         return 0
     finally:
+        stop_refresh.set()
         if notebook is not None and notebook.poll() is None:
             notebook.terminate()
             try:

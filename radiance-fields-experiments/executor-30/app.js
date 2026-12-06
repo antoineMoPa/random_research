@@ -1,4 +1,4 @@
-import { hasCachedExperimentWeights } from './weight-cache.js';
+import { hasCachedExperimentWeights, loadModelManifest } from './weight-cache.js';
 
 const $=s=>document.querySelector(s), status=$('#status'), button=$('#run');
 const worker = new Worker('worker.js', { type: 'module' });
@@ -105,6 +105,29 @@ const confirmation = $('#download-confirmation');
 const promptInput = $('#prompt');
 const promptPicker = $('#experiment-prompts');
 let downloadApproved = false;
+const modelManifest = loadModelManifest().then(model => {
+  if (model.experiment) {
+    const label = `Experiment ${model.experiment}${model.tuned ? ' · regularized' : ''}`;
+    document.title = `${label} · Model executor`;
+    $('#model-label').textContent = label;
+    const experimentLink = $('#experiment-link');
+    const report = `../data/${model.experiment}/${model.tuned ? 'regularized/' : ''}index.html`;
+    experimentLink.href = `../${String(model.experiment).padStart(6, '0')}.ipynb`;
+    experimentLink.textContent = `← ${label}`;
+    fetch(report, { method: 'HEAD' }).then(response => {
+      if (response.ok) experimentLink.href = report;
+    }).catch(() => {});
+    if (model.prompts?.length) {
+      promptPicker.replaceChildren(new Option('Choose an object', ''), ...model.prompts.map(
+        prompt => new Option(prompt.name, prompt.description)));
+    }
+  }
+  return model;
+}).catch(error => {
+  status.textContent = error.message;
+  button.disabled = true;
+  return null;
+});
 
 promptPicker.addEventListener('change', () => {
   if (promptPicker.value) promptInput.value = promptPicker.value;
@@ -136,15 +159,17 @@ button.addEventListener('click', async () => {
     return;
   }
   button.disabled = true;
+  const manifest = await modelManifest;
+  if (!manifest) return;
   const [encoderCached, experimentCached] = await Promise.all([
-    hasCachedEncoderWeights(), hasCachedExperimentWeights(),
+    hasCachedEncoderWeights(), hasCachedExperimentWeights(manifest),
   ]);
   if (encoderCached && experimentCached) {
     generate(prompt);
     return;
   }
   button.disabled = false;
-  const downloadMB = (encoderCached ? 0 : 90) + (experimentCached ? 0 : 30);
+  const downloadMB = (encoderCached ? 0 : 90) + (experimentCached ? 0 : Math.round((manifest.weight_bytes ?? 30e6) / 1e6));
   $('#download-description').textContent = `This will download about ${downloadMB} MB of model weights.`;
   confirmation.returnValue = '';
   confirmation.addEventListener('close', () => {
@@ -166,7 +191,9 @@ async function generate(prompt) {
     }
     status.textContent = 'Encoding description…';
     const result = await encoder(prompt, { pooling: 'mean', normalize: false, truncation: true, max_length: 128 });
-    worker.postMessage(result.data);
+    const manifest = await modelManifest;
+    if (!manifest) return;
+    worker.postMessage({ embedding: result.data, manifest });
   } catch (error) {
     status.textContent = 'Could not load or run the text encoder: ' + error.message;
     button.disabled = false;

@@ -1,0 +1,486 @@
+"""Continue the accepted radiance model with color variants and test recombination."""
+import hashlib
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import torch
+
+from .color_variants import PALETTES, append_color_variants, variant_names
+from .core import BACKGROUND, Config, Cycle, render_field
+from .data import embed_prompt_variations, expanded_prompt_variations
+from .experiment import CheckpointPolicy, continue_joint, noise_diagnostics
+from .object_series import physical_quality_gate
+from .reporting import write_json
+
+CAMERAS = ((31, 17), (211, -23), (77, 52))
+TARGETS = ('text', 'image', 'multiview', 'field', 'heldout')
+PARAPHRASES = {
+    'Red van': ['A hovering delivery vehicle painted red, with cream accents and blue glass.',
+                'A red delivery van that hovers, with blue windows and cream trim.'],
+    'Blue van': ['A delivery van with a blue body, cream trim and blue glass, hovering above the ground.',
+                 'A hovering van in blue paint, with cream accents around its blue windows.'],
+}
+RECIPES = {
+    32: (['car:blue'], [], 5500),
+    33: (['car:purple', 'espresso-machine:red', 'city-bus:red', 'city-bus:blue'],
+         ['espresso-machine:blue', 'city-bus:purple'], 5500),
+    34: (['espresso-machine:blue', 'city-bus:purple', 'espresso-machine:copper',
+          'car:teal', 'city-bus:teal'],
+         ['espresso-machine:teal'], 5500),
+    35: (['espresso-machine:teal', 'kick-scooter:red', 'kick-scooter:teal',
+          'vacuum-cleaner:teal', 'bench-vise:red', 'bench-vise:blue'],
+         ['vacuum-cleaner:navy', 'kick-scooter:purple'], 5500),
+    36: (['vacuum-cleaner:navy', 'kick-scooter:purple', 'food-processor:red',
+          'food-processor:cream', 'car:red+charcoal-trim', 'car:blue+silver-trim'],
+         ['cash-register:cream', 'laptop:navy', 'car:red+silver-trim',
+          'car:blue+charcoal-trim'], 5500),
+    37: (['cash-register:cream', 'laptop:navy', 'cash-register:navy', 'microscope:gray',
+          'control-tower:cream', 'car:red+silver-trim', 'car:blue+charcoal-trim'],
+         ['microscope:white', 'internet-router:charcoal', 'car:purple+silver-trim'], 5500),
+    38: (['car:purple+silver-trim', 'car:teal+charcoal-trim', 'internet-router:white',
+          'wheelchair:red-framed', 'streetlamp:charcoal', 'espresso-machine:cream'],
+         ['car:purple+charcoal-trim', 'car:teal+silver-trim', 'internet-router:charcoal'], 5500),
+}
+
+
+def read_json(path):
+    return json.loads(path.read_text())
+
+
+def hash_file(path):
+    with path.open('rb') as source:
+        return hashlib.file_digest(source, 'sha256').hexdigest()
+
+
+def extend_dataset(root, config, parent_data, variants, path):
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=path.parent) as temporary:
+            staging = Path(temporary) / path.name
+            torch.save(append_color_variants(root, config, parent_data, variants), staging)
+            staging.replace(path)
+    data = torch.load(path, weights_only=True, map_location='cpu')
+    count = len(parent_data['specs'])
+    if (data['color_variants'] != [*parent_data['color_variants'], *variants]
+            or data['specs'][:count] != parent_data['specs']
+            or not all(torch.equal(data[key][:count], parent_data[key]) for key in TARGETS)):
+        raise ValueError(f'{path} does not preserve the parent dataset and requested variants')
+    return data
+
+
+def prompt_groups(root, data, paraphrases, *, train_compact=False, evaluation_only=False):
+    names = variant_names()
+    paraphrases = dict(paraphrases)
+    for spec in data['specs']:
+        variant = spec.get('color_variant')
+        if variant and spec['name'] not in paraphrases:
+            object_name, finish = names[variant]
+            trim = spec.get('trim_finish')
+            if trim:
+                paraphrases[spec['name']] = [
+                    f'Use a {finish} body and {trim} trim on the hovering delivery van with blue windows.',
+                    f'Hovering van with blue glass. Its panels are {finish}, and its trim is {trim}.',
+                ]
+            else:
+                description = PALETTES[object_name][1]
+                paraphrases[spec['name']] = [
+                    f'Use a {finish} finish for this {description}.',
+                    f'The visible finish should be {finish} on the {description}.',
+                ]
+    prompts = expanded_prompt_variations(data['specs'], paraphrases)
+    if train_compact:
+        compact = [[], []]
+        for spec in data['specs']:
+            variant = spec.get('color_variant')
+            if variant:
+                object_name, finish = names[variant]
+                noun = 'van' if object_name == 'Car' else object_name.lower()
+                trim = spec.get('trim_finish')
+                if trim:
+                    compact[0].append(f'{finish.capitalize()} body and {trim} trim on a van.')
+                    compact[1].append(f'Show the {noun} in {finish} with {trim} trim.')
+                else:
+                    compact[0].append(f'A {noun} in {finish}.')
+                    compact[1].append(f'Show the {noun} with a {finish} finish.')
+            else:
+                for group in compact:
+                    group.append(spec['description'])
+        prompts['training'].extend(compact)
+    training = None
+    if not evaluation_only:
+        training = embed_prompt_variations(prompts['training'] + [prompts['training'][3]], root)
+    held_out = embed_prompt_variations(prompts['held_out'], root)
+    return prompts, training, [
+        ('canonical', data['text']),
+        *((f'held_out_{i + 1}', group) for i, group in enumerate(held_out)),
+    ]
+
+
+def short_color_prompts(root, data):
+    names = [spec['name'].lower() for spec in data['specs']]
+    aliases = [name.replace('espresso machine', 'coffee machine') for name in names]
+    vectors = embed_prompt_variations([names, [f'a {name}' for name in aliases]], root)
+    return [('short_label', vectors[0]), ('short_request', vectors[1])]
+
+
+def composed_embeddings(root, evaluation, donors, *, use_trained_anchor=False):
+    """Move neutral prompts in color directions measured on other objects."""
+    catalog = variant_names()
+    contexts = sorted({variant for spec in (*evaluation['specs'], *donors['specs'])
+                       if (variant := spec.get('color_variant')) and not spec.get('trim_finish')})
+    if not contexts:
+        return evaluation['text'].clone(), []
+    plain = []
+    colored_prompts = {}
+    for variant in contexts:
+        object_name, finish = catalog[variant]
+        description = PALETTES[object_name][1]
+        plain.append(f'Render this {description}.')
+        if variant in donors['color_variants']:
+            colored_prompts[variant] = f'Render this {description}. Use a {finish} finish.'
+    neutral = embed_prompt_variations([plain], root)[0]
+    colored = embed_prompt_variations([list(colored_prompts.values())], root)[0]
+    index = {variant: row for row, variant in enumerate(contexts)}
+    references = {}
+    for variant, embedding in zip(colored_prompts, colored):
+        object_name, finish = catalog[variant]
+        references.setdefault(finish, {})[object_name] = embedding - neutral[index[variant]]
+    donor_indices = {spec.get('color_variant'): row for row, spec in enumerate(donors['specs'])}
+
+    composed = evaluation['text'].clone()
+    transferred = []
+    for row, spec in enumerate(evaluation['specs']):
+        variant = spec.get('color_variant')
+        if variant not in index:
+            continue
+        object_name, finish = catalog[variant]
+        if use_trained_anchor:
+            for anchor in donors['color_variants']:
+                if anchor not in index:
+                    continue
+                anchor_object, anchor_finish = catalog[anchor]
+                if anchor_object != object_name or anchor_finish == finish:
+                    continue
+                origin = references[anchor_finish]
+                destination = references.get(finish, {})
+                shared = sorted((origin.keys() & destination.keys()) - {object_name})
+                if shared:
+                    directions = [destination[other] - origin[other] for other in shared]
+                    composed[row] = donors['text'][donor_indices[anchor]] + torch.stack(directions).mean(0)
+                    transferred.append(variant)
+                    break
+            continue
+        directions = [delta for other, delta in references.get(finish, {}).items()
+                      if other != object_name]
+        if directions:
+            composed[row] = neutral[index[variant]] + torch.stack(directions).mean(0)
+            transferred.append(variant)
+    return composed, transferred
+
+
+def composed_trim_embeddings(evaluation, donors):
+    """Transfer a trim change in text-embedding space while retaining the body prompt."""
+    indices = {spec['color_variant']: row for row, spec in enumerate(donors['specs'])
+               if 'color_variant' in spec}
+    directions = {}
+    for variant, row in indices.items():
+        body, _, trim = variant.partition('+')
+        if trim and body in indices:
+            directions.setdefault(trim, {})[body] = donors['text'][row] - donors['text'][indices[body]]
+    result = evaluation['text'].clone()
+    transferred = []
+    for row, spec in enumerate(evaluation['specs']):
+        variant = spec.get('color_variant', '')
+        body, _, trim = variant.partition('+')
+        shifts = [shift for other, shift in directions.get(trim, {}).items() if other != body]
+        if shifts and body in indices:
+            result[row] = donors['text'][indices[body]] + torch.stack(shifts).mean(0)
+            transferred.append(variant)
+    return result, transferred
+
+
+@torch.no_grad()
+def color_diagnostics(model, library, groups, variants, preview=None, field_override=None):
+    """Compare predictions to same-object alternatives on pixels the paint affects."""
+    names = variant_names()
+    by_name = {spec['name']: index for index, spec in enumerate(library['specs'])}
+    by_variant = {spec['color_variant']: index for index, spec in enumerate(library['specs'])
+                  if 'color_variant' in spec}
+    rows = {}
+    for group, embedding in groups:
+        indices = [by_variant[variant] for variant in variants]
+        predictions = (model(embedding[indices])['multiview_to_field']
+                       if field_override is None else field_override)
+        renders = torch.stack([render_field(predictions, yaw, pitch, model.config.image_side)
+                               for yaw, pitch in CAMERAS], dim=1)
+        if preview is not None:
+            preview[group] = {
+                variant: (library['heldout'][index, 0], render[0])
+                for variant, index, render in zip(variants, indices, renders)
+            }
+        rows[group] = {}
+        for variant, index, render in zip(variants, indices, renders):
+            object_name, _ = names[variant]
+            alternatives = [by_name[object_name], *(i for other, i in by_variant.items()
+                            if other != variant and names[other][0] == object_name)]
+            target = library['heldout'][index]
+            background = target.new_tensor(BACKGROUND)
+            foreground = (target - background).abs().amax(-1) > 1 / 255
+            foreground_rmse = (render - target)[foreground].square().mean().sqrt()
+            comparisons = {}
+            for alternative in alternatives:
+                other = library['heldout'][alternative]
+                mask = (target - other).abs().amax(-1) > 1 / 255
+                if not bool(mask.any()):
+                    continue
+                delta = (target - other)[mask]
+                correct = (render - target)[mask].square().mean().sqrt()
+                wrong = (render - other)[mask].square().mean().sqrt()
+                relative = ((render - other)[mask] * delta).sum() / delta.square().sum()
+                comparisons[library['specs'][alternative]['name']] = {
+                    'target_rmse': float(correct), 'alternative_rmse': float(wrong),
+                    'target_color_projection': float(relative),
+                    'prefers_requested': bool(correct < wrong),
+                }
+            rows[group][variant] = {
+                'prefers_requested': bool(comparisons) and all(
+                    comparison['prefers_requested'] for comparison in comparisons.values()),
+                'foreground_rmse': float(foreground_rmse),
+                'comparisons': comparisons,
+            }
+            body, _, trim = variant.partition('+')
+            if trim:
+                alternatives_by_color = {
+                    library['specs'][other].get('color_variant', ''):
+                    comparisons[library['specs'][other]['name']]['prefers_requested']
+                    for other in alternatives if library['specs'][other]['name'] in comparisons
+                }
+                wrong_body = [match for color, match in alternatives_by_color.items()
+                              if color.endswith('+' + trim) and color.partition('+')[0] != body]
+                wrong_trim = [match for color, match in alternatives_by_color.items()
+                              if color.partition('+')[0] == body and color != variant]
+                rows[group][variant]['prefers_body_color'] = all(wrong_body) if wrong_body else None
+                rows[group][variant]['prefers_trim_color'] = all(wrong_trim) if wrong_trim else None
+    return rows
+
+
+@torch.no_grad()
+def transfer_paint_fields(model, training, variants):
+    """Keep learned opacity and transfer paint using only seen geometry and swatches."""
+    catalog = variant_names()
+    by_name = {spec['name']: i for i, spec in enumerate(training['specs'])}
+    trained_variants = {spec['color_variant']: i for i, spec in enumerate(training['specs'])
+                        if 'color_variant' in spec}
+    seen = [(i, spec) for i, spec in enumerate(training['specs'])
+            if 'color_variant' in spec and not spec.get('trim_finish')]
+    selected = []
+    fields = []
+    for variant in variants:
+        body, _, trim = variant.partition('+')
+        if trim:
+            donor_pairs = []
+            for known, index in trained_variants.items():
+                known_body, _, known_trim = known.partition('+')
+                if known_trim == trim and known_body in trained_variants:
+                    donor_pairs.append((index, trained_variants[known_body]))
+            if body not in trained_variants or not donor_pairs:
+                continue
+            color_changes = [training['field'][painted, ..., :3] - training['field'][base, ..., :3]
+                             for painted, base in donor_pairs]
+            anchor = trained_variants[body]
+            decoded = model(training['text'][anchor:anchor + 1])['multiview_to_field'][0].clone()
+            decoded[..., :3] = (decoded[..., :3] + torch.stack(color_changes).mean(0)).clamp(0, 1)
+            fields.append(decoded)
+            selected.append(variant)
+            continue
+        object_name, finish = catalog[variant]
+        same_object = [(i, spec) for i, spec in seen if spec['source_object'] == object_name]
+        donors = [spec['target_swatch'] for _, spec in seen
+                  if spec['source_object'] != object_name and catalog[spec['color_variant']][1] == finish]
+        if not same_object or not donors:
+            continue
+        anchor, spec = same_object[0]
+        source = by_name[object_name]
+        field = training['field'][anchor]
+
+        def swatch(hex_color):
+            return field.new_tensor(list(bytes.fromhex(hex_color))) / 255
+
+        source_color, anchor_color = swatch(spec['source_swatch']), swatch(spec['target_swatch'])
+        trained_change = anchor_color - source_color
+        color_delta = field[..., :3] - training['field'][source, ..., :3]
+        strength = ((color_delta * trained_change).sum(-1) / trained_change.square().sum()).clamp(0, 1)
+        target_color = torch.stack([swatch(color) for color in donors]).mean(0)
+        decoded = model(training['text'][anchor:anchor + 1])['multiview_to_field'][0].clone()
+        decoded[..., :3] = (decoded[..., :3] + strength[..., None] * (target_color - anchor_color)).clamp(0, 1)
+        fields.append(decoded)
+        selected.append(variant)
+    return selected, fields
+
+
+def run_experiment(root, number, *, parent=None, run_name=None, steps=None):
+    variants, held_out_variants, default_steps = RECIPES[number]
+    parent = number - 1 if parent is None else parent
+    steps = default_steps if steps is None else steps
+    if set(variants).intersection(held_out_variants):
+        raise ValueError('Training and held-out color combinations must be disjoint')
+    support = root / 'radiance-fields-experiments/data'
+    out = support / str(number)
+    base = support / str(parent)
+    parent_record = read_json(base / 'provenance.json')
+    if not parent_record['quality_accepted']:
+        raise ValueError(f'Experiment {parent} has no accepted model')
+    source = base / parent_record['checkpoint']
+    if hash_file(source) != parent_record['checkpoint_sha256']:
+        raise ValueError(f'Parent checkpoint hash mismatch for {source}')
+    config = Config(**parent_record['config'])
+    parent_data = torch.load(base / 'runs' / f'width{config.width}' / 'dataset.pt',
+                             weights_only=True, map_location='cpu')
+    run = out / 'runs' / f'width{config.width}'
+    dataset_path = run / 'dataset.pt'
+    torch.set_num_threads(4)
+    torch.manual_seed(731566)
+    data = extend_dataset(root, config, parent_data, variants, dataset_path)
+    paraphrases = read_json(support / '30/regularized/paraphrases.json') | PARAPHRASES
+    prompts, data['text_variants'], groups = prompt_groups(
+        root, data, paraphrases, train_compact=number >= 34)
+    transfers = []
+    if number >= 33:
+        composed, transfers = composed_embeddings(root, data, data)
+        if transfers:
+            data['text_variants'] = torch.cat((data['text_variants'], composed.unsqueeze(0)))
+    anchor_transfers = []
+    if number >= 35:
+        anchored, anchor_transfers = composed_embeddings(root, data, data, use_trained_anchor=True)
+        if anchor_transfers:
+            data['text_variants'] = torch.cat((data['text_variants'], anchored.unsqueeze(0)))
+    trim_transfers = []
+    if number >= 37:
+        with_trim, trim_transfers = composed_trim_embeddings(data, data)
+        if trim_transfers:
+            data['text_variants'] = torch.cat((data['text_variants'], with_trim.unsqueeze(0)))
+    write_json(out / 'prompts.json', {
+        'objects': [spec['name'] for spec in data['specs']], **prompts,
+        'cross_object_color_augmentation': transfers,
+        'anchored_color_augmentation': anchor_transfers,
+        'trim_color_augmentation': trim_transfers,
+    })
+    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    print(f'Experiment {number} from {parent}: {len(data["specs"])} objects on {device}', flush=True)
+    training_run = run if run_name is None else run / run_name
+    checkpoint = training_run / f'post_joint-{steps:05d}' / 'training.pt'
+    dropout = parent_record['dropout']
+    if checkpoint.exists():
+        model = Cycle(config)
+        model.load_state_dict(torch.load(checkpoint, weights_only=True, map_location='cpu')['state'])
+    else:
+        model, _ = continue_joint(data, config, source.parent, training_run, steps=steps,
+            report_every=250, device=device,
+            deadline=float(os.environ.get('RADIANCE_TRAINING_DEADLINE', 'inf')),
+            checkpoint_policy=CheckpointPolicy.PHASE_ENDS, text_dropout=dropout)
+    model.cpu().eval()
+
+    baseline = read_json(support / 'object-sweep-5/30/baseline.json')
+    original_gate = read_json(support / '30/quality-gate.json')
+    for name, row in original_gate['objects'].items():
+        baseline['anchors'].setdefault(name, row['rmse'])
+    previous_gate = read_json(base / 'quality-gate.json')['prompts']['canonical']
+    for name, row in previous_gate['objects'].items():
+        baseline['anchors'].setdefault(name, row['rmse'])
+    gates = {}
+    for label, embedding in groups:
+        noise = noise_diagnostics(model, dict(data, text=embedding))
+        gate = physical_quality_gate(baseline['noise'], noise, baseline['anchors'])
+        gates[label] = gate
+        print(f"{label}: {'PASS' if gate['passed'] else 'FAIL'} at {gate['mean_rmse']:.4f} mean RMSE. "
+              f"Objects over limit: {', '.join(gate['failed_objects']) or 'none'}.")
+    accepted = all(gate['passed'] for gate in gates.values())
+    write_json(out / 'quality-gate.json', dict(passed=accepted, prompts=gates))
+
+    preview = {}
+    color = {'seen': color_diagnostics(model, data, groups, data['color_variants'],
+                                     preview.setdefault('seen', {}))}
+    color['seen_short'] = color_diagnostics(
+        model, data, short_color_prompts(root, data), data['color_variants'])
+    if held_out_variants:
+        library = extend_dataset(root, config, data, held_out_variants, run / 'composition-targets.pt')
+        keys = [spec.get('color_variant') for spec in library['specs']]
+        if not all(keys.index(variant) >= len(data['specs']) for variant in held_out_variants):
+            raise ValueError('A composition target leaked into training')
+        _, _, evaluation = prompt_groups(root, library, paraphrases, evaluation_only=True)
+        parent_model = Cycle(config)
+        parent_model.load_state_dict(torch.load(source, weights_only=True, map_location='cpu')['state'])
+        color['unseen_parent'] = color_diagnostics(parent_model.eval(), library, evaluation, held_out_variants)
+        color['unseen'] = color_diagnostics(model, library, evaluation, held_out_variants,
+                                           preview.setdefault('unseen', {}))
+        color['unseen_short'] = color_diagnostics(
+            model, library, short_color_prompts(root, library), held_out_variants)
+        composed, available = composed_embeddings(root, library, data)
+        transfers = [variant for variant in held_out_variants if variant in available]
+        if transfers:
+            color['unseen_cross_object'] = color_diagnostics(
+                model, library, [('cross_object_color', composed)], transfers,
+                preview.setdefault('unseen_cross_object', {}))
+        anchored, available = composed_embeddings(root, library, data, use_trained_anchor=True)
+        anchor_checks = [variant for variant in held_out_variants if variant in available]
+        if anchor_checks:
+            color['unseen_anchored'] = color_diagnostics(
+                model, library, [('anchored_color', anchored)], anchor_checks,
+                preview.setdefault('unseen_anchored', {}))
+        with_trim, available = composed_trim_embeddings(library, data)
+        trim_checks = [variant for variant in held_out_variants if variant in available]
+        if trim_checks:
+            color['unseen_trim_embedding'] = color_diagnostics(
+                model, library, [('trim_embedding', with_trim)], trim_checks,
+                preview.setdefault('unseen_trim_embedding', {}))
+        painted, fields = transfer_paint_fields(model, data, held_out_variants)
+        if painted:
+            color['unseen_paint_transfer'] = color_diagnostics(
+                model, library, [('paint_transfer', None)], painted,
+                preview.setdefault('unseen_paint_transfer', {}), field_override=torch.stack(fields))
+    write_json(out / 'color-composition.json', color)
+    for kind, results in color.items():
+        votes = [row['prefers_requested'] for group in results.values() for row in group.values()]
+        print(f'{kind.capitalize()} color combinations closest to the requested color: {sum(votes)}/{len(votes)}.')
+    draw_preview(out, preview)
+
+    provenance = dict(experiment=number, parent_experiment=parent,
+        config=parent_record['config'], dropout=dropout, extra_objects=data['extra_objects'],
+        color_variants=data['color_variants'], held_out_color_variants=held_out_variants,
+        continuation_steps=steps, source_checkpoint_sha256=parent_record['checkpoint_sha256'],
+        dataset_sha256=hash_file(dataset_path), checkpoint=str(checkpoint.relative_to(out)),
+        object_count=len(data['specs']), checkpoint_sha256=hash_file(checkpoint),
+        quality_accepted=accepted)
+    with TemporaryDirectory(dir=out) as temporary:
+        staged = Path(temporary) / 'provenance.json'
+        write_json(staged, provenance)
+        staged.replace(out / staged.name)
+    return model, data, gates, color
+
+
+def draw_preview(out, preview):
+    """Show one of the physical evaluation cameras for each finish."""
+    import matplotlib.pyplot as plt
+    rows = [(label, variant, target, render)
+            for label, groups in preview.items()
+            for group in ('held_out_3', 'cross_object_color', 'anchored_color', 'trim_embedding', 'paint_transfer')
+            if group in groups
+            for variant, (target, render) in groups[group].items()]
+    if not rows:
+        return
+    figure, axes = plt.subplots(len(rows), 2, figsize=(5, 2.2 * len(rows)), squeeze=False)
+    for (group, variant, target, prediction), (left, right) in zip(rows, axes):
+        for axis, image in ((left, target), (right, prediction)):
+            axis.imshow(image, origin='lower')
+            axis.axis('off')
+        left.set_title(f'{variant} · mesh', fontsize=9)
+        wording = {'seen': 'trained color', 'unseen': 'unseen color',
+                   'unseen_cross_object': 'embedded color', 'unseen_anchored': 'anchored color',
+                   'unseen_trim_embedding': 'embedded trim',
+                   'unseen_paint_transfer': 'paint transfer'}
+        right.set_title(f'{wording[group]} · physical render', fontsize=9)
+    figure.tight_layout()
+    figure.savefig(out / 'color-preview.webp', dpi=110)
+    plt.close(figure)
