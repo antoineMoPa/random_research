@@ -7794,14 +7794,14 @@ a.anchor-link {
   }
 </style>
 <!-- End of mermaid configuration --></head>
-<body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light"><nav aria-label="Research navigation" style="padding:16px 24px;font:14px system-ui;line-height:1.6"><a href="../../../index.html">Research home</a> · <a href="../../../experiments/index.html">All experiments</a> · <a href="../../4.ipynb" download>Download notebook</a> · Static export of saved results</nav>
+<body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light"><nav aria-label="Research navigation" style="padding:16px 24px;font:14px system-ui;line-height:1.6"><a href="../../../index.html">Research home</a> · <a href="../../../experiments/index.html">All experiments</a> · <a href="../../000004.ipynb" download>Download notebook</a> · Static export of saved results</nav>
 <main>
 <div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=281bd6f9">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Radiance-fields-%C2%B7-experiment-4-%E2%80%94-width-104-%E2%86%92-148">Radiance fields · experiment 4 — width 104 → 148<a class="anchor-link" href="#Radiance-fields-%C2%B7-experiment-4-%E2%80%94-width-104-%E2%86%92-148">¶</a></h1><p>Another roughly 50% capacity increase over <a href="../../3.ipynb">experiment 3</a>, fitted from scratch on the same four objects and training schedule. Chain parameters grow <strong>6,880,080 → 10,299,540</strong>; combined trainable parameters grow <strong>7,078,796 → 10,594,132 (+49.66%)</strong>. The frozen MiniLM encoder is unchanged.</p>
+<h1 id="Radiance-fields-%C2%B7-experiment-4-%E2%80%94-width-104-%E2%86%92-148">Radiance fields · experiment 4 — width 104 → 148<a class="anchor-link" href="#Radiance-fields-%C2%B7-experiment-4-%E2%80%94-width-104-%E2%86%92-148">¶</a></h1><p>Another roughly 50% capacity increase over <a href="../../000003.ipynb">experiment 3</a>, fitted from scratch on the same four objects and training schedule. Chain parameters grow <strong>6,880,080 → 10,299,540</strong>; combined trainable parameters grow <strong>7,078,796 → 10,594,132 (+49.66%)</strong>. The frozen MiniLM encoder is unchanged.</p>
 <p>GELU, target tensors, resolutions, tokens, heads, blocks, losses, seeds, and optimizer policy remain fixed. All support files are under <code>data/4/</code>. The activation comparison remains deferred.</p>
 <p>This is part of a sequential sweep with a one-hour wall-clock limit. A diminishing-returns stop needs two successive increases with less than <strong>0.5 dB (Higher is better)</strong> mean gain over the three learned image outputs' PSNR (Higher is better), and less than <strong>0.2 dB (Higher is better)</strong> physical foreground PSNR (Higher is better) gain. First/final phase checkpoints limit disk use without changing training updates.</p>
 </div>

@@ -1,0 +1,131 @@
+const $=s=>document.querySelector(s), status=$('#status'), button=$('#run');
+const worker=new Worker('worker.js'); let encoder, fieldReady=false;
+function paint(canvas, values, tileHeight = canvas.height) {
+  const { width, height } = canvas;
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(width, height);
+  for (let y = 0; y < height; y++) {
+    // Model images have their origin at the bottom left. Flip each view in place.
+    const sourceY = Math.floor(y / tileHeight) * tileHeight + tileHeight - 1 - y % tileHeight;
+    for (let x = 0; x < width; x++) {
+      const source = (sourceY * width + x) * 3;
+      const target = (y * width + x) * 4;
+      for (let c = 0; c < 3; c++) image.data[target + c] = Math.round(values[source + c] * 255);
+      image.data[target + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+}
+const canvas=$('#volume'), gl=canvas.getContext('webgl2'); let yaw=139*Math.PI/180,pitch=35.264*Math.PI/180,zoom=1;
+let draw=()=>{};
+if(gl){
+ const vs=`#version 300 es
+ in vec2 p; void main(){gl_Position=vec4(p,0,1);}`;
+ const fs=`#version 300 es
+ precision highp float; precision highp sampler3D;
+ uniform sampler3D volume; uniform float yaw,pitch,zoom; out vec4 color;
+ void main(){vec2 uv=(gl_FragCoord.xy/vec2(512.)*2.-1.)*1.08*zoom; float a=yaw,b=pitch;
+ vec3 right=vec3(cos(a),0.,-sin(a)), up=vec3(-sin(a)*sin(b),cos(b),-cos(a)*sin(b)), forward=vec3(-sin(a)*cos(b),-sin(b),-cos(a)*cos(b));
+ vec3 origin = uv.x * right + uv.y * up - 3. * forward;
+ float start = -1e6, end = 1e6;
+ for (int axis = 0; axis < 3; axis++) {
+   if (abs(forward[axis]) < 1e-6) {
+     if (abs(origin[axis]) > 1.) end = -1e6;
+   } else {
+     float t0 = (-1. - origin[axis]) / forward[axis];
+     float t1 = (1. - origin[axis]) / forward[axis];
+     start = max(start, min(t0, t1));
+     end = min(end, max(t0, t1));
+   }
+ }
+ vec3 rgb = vec3(0.);
+ float trans = 1.;
+ if (end > start) {
+   float stepSize = (end - start) / 64.;
+   for (int i = 0; i < 64; i++) {
+     vec3 xyz = origin + (start + (float(i) + .5) * stepSize) * forward;
+     // Map the cube boundary to the outer voxel centers, as in align_corners=True.
+     vec4 v = texture(volume, ((xyz.zyx + 1.) * 15.5 + .5) / 32.);
+     float alpha = 1. - pow(max(1. - v.a, .000001), stepSize * 15.5);
+     rgb += trans * alpha * v.rgb;
+     trans *= 1. - alpha;
+   }
+ }
+ color = vec4(rgb + trans * vec3(.068, .073, .101), 1.);
+ }`;
+ function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+ const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
+ const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+ const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,texture);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
+ draw=()=>{if(!fieldReady)return;gl.uniform1f(gl.getUniformLocation(program,'yaw'),yaw);gl.uniform1f(gl.getUniformLocation(program,'pitch'),pitch);gl.uniform1f(gl.getUniformLocation(program,'zoom'),zoom);gl.viewport(0,0,512,512);gl.drawArrays(gl.TRIANGLES,0,3);};
+ worker.onmessage = ({ data }) => {
+   if (data.status) {
+     status.textContent = data.status;
+     return;
+   }
+   if (data.error) {
+     status.textContent = 'Error: ' + data.error;
+     button.disabled = false;
+     return;
+   }
+   paint($('#image'), data.image);
+   paint($('#views'), data.views, 64);
+   gl.bindTexture(gl.TEXTURE_3D, texture);
+   // Half floats preserve the low opacities that round to zero in an 8-bit texture.
+   gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 32, 32, 32, 0, gl.RGBA, gl.FLOAT, data.field);
+   fieldReady = true;
+   draw();
+   status.textContent = 'Generated. Drag the field to explore.';
+   button.disabled = false;
+ };
+ let last;canvas.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!last)return;yaw+=(e.clientX-last[0])*.01;pitch=Math.max(-1.55,Math.min(1.55,pitch+(e.clientY-last[1])*.01));last=[e.clientX,e.clientY];draw()});canvas.addEventListener('pointerup',()=>last=null);canvas.addEventListener('pointercancel',()=>last=null);canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.5,Math.min(2,zoom*Math.exp(e.deltaY*.001)));draw()},{passive:false});
+}else{status.textContent='This viewer requires WebGL 2.';button.disabled=true;}
+const confirmation = $('#download-confirmation');
+const promptInput = $('#prompt');
+const promptPicker = $('#experiment-prompts');
+let downloadApproved = false;
+
+promptPicker.addEventListener('change', () => {
+  if (promptPicker.value) promptInput.value = promptPicker.value;
+});
+promptInput.addEventListener('input', () => {
+  promptPicker.value = promptInput.value;
+  if (promptPicker.selectedIndex < 0) promptPicker.selectedIndex = 0;
+});
+
+button.addEventListener('click', () => {
+  const prompt = promptInput.value.trim();
+  if (!prompt) {
+    status.textContent = 'Enter an object description first.';
+    return;
+  }
+  if (downloadApproved) {
+    generate(prompt);
+    return;
+  }
+  confirmation.returnValue = '';
+  confirmation.addEventListener('close', () => {
+    if (confirmation.returnValue === 'download') {
+      downloadApproved = true;
+      generate(prompt);
+    }
+  }, { once: true });
+  confirmation.showModal();
+});
+
+async function generate(prompt) {
+  button.disabled = true;
+  try {
+    if (!encoder) {
+      status.textContent = 'Loading the MiniLM text encoder (first run may take a while)…';
+      const { pipeline } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+      encoder = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { dtype: 'fp32' });
+    }
+    status.textContent = 'Encoding description…';
+    const result = await encoder(prompt, { pooling: 'mean', normalize: false, truncation: true, max_length: 128 });
+    worker.postMessage(result.data);
+  } catch (error) {
+    status.textContent = 'Could not load or run the text encoder: ' + error.message;
+    button.disabled = false;
+  }
+}

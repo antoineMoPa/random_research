@@ -7,14 +7,14 @@ The two factors are pretraining/full-chain learning-rate scale and the number of
 
 | Exp | Width | Pretrain LR | Joint LR | Phase steps | Mean image PSNR (Higher is better), dB (Higher is better) | Final-image PSNR (Higher is better), dB (Higher is better) | Physical foreground PSNR (Higher is better), dB (Higher is better) | Status |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
-| [2](../../2.ipynb) | 72 | 0.002 | 0.0002 | 1750 | 49.92 | 50.36 | 17.54 | reference |
-| [3](../../3.ipynb) | 104 | 0.002 | 0.0002 | 1750 | 25.01 | 27.01 | 17.21 | reference |
-| [4](../../4.ipynb) | 148 | 0.002 | 0.0002 | 1750 | 20.51 | 18.61 | 15.44 | reference |
-| [5](../../5.ipynb) | 104 | 0.001 | 0.0001 | 1750 | 44.93 | 47.53 | 17.08 | complete |
-| [6](../../6.ipynb) | 104 | 0.0005 | 5e-05 | 1750 | 38.82 | 41.89 | 17.61 | complete |
-| [7](../../7.ipynb) | 104 | 0.002 | 0.0002 | 3500 | 33.90 | 38.88 | 18.29 | complete |
-| [8](../../8.ipynb) | 148 | 0.001 | 0.0001 | 1750 | 34.62 | 42.20 | 18.25 | complete |
-| [9](../../9.ipynb) | 104 | 0.001 | 0.0001 | 3500 | 53.52 | 54.14 | 17.33 | complete |
+| [2](../../000002.ipynb) | 72 | 0.002 | 0.0002 | 1750 | 49.92 | 50.36 | 17.54 | reference |
+| [3](../../000003.ipynb) | 104 | 0.002 | 0.0002 | 1750 | 25.01 | 27.01 | 17.21 | reference |
+| [4](../../000004.ipynb) | 148 | 0.002 | 0.0002 | 1750 | 20.51 | 18.61 | 15.44 | reference |
+| [5](../../000005.ipynb) | 104 | 0.001 | 0.0001 | 1750 | 44.93 | 47.53 | 17.08 | complete |
+| [6](../../000006.ipynb) | 104 | 0.0005 | 5e-05 | 1750 | 38.82 | 41.89 | 17.61 | complete |
+| [7](../../000007.ipynb) | 104 | 0.002 | 0.0002 | 3500 | 33.90 | 38.88 | 18.29 | complete |
+| [8](../../000008.ipynb) | 148 | 0.001 | 0.0001 | 1750 | 34.62 | 42.20 | 18.25 | complete |
+| [9](../../000009.ipynb) | 104 | 0.001 | 0.0001 | 3500 | 53.52 | 54.14 | 17.33 | complete |
 
 
 ## Interpretation

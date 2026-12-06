@@ -51,22 +51,27 @@ def physical_quality_gate(baseline_noise, candidate_noise, anchors=None, toleran
                 allowed_psnr_loss_db=20*math.log10(1+tolerance))
 
 
-def expanded_targets(root, config, artifacts, extra_objects):
+def expanded_targets(root, config, artifacts, extra_objects, parent_experiment=None):
     """Preserve every existing target tensor exactly; append new targets."""
     from .data import build_dataset
     root, artifacts = Path(root), Path(artifacts)
-    path = artifacts/'runs/width104/dataset.pt'
+    path = artifacts / 'runs' / f'width{config.width}' / 'dataset.pt'
     if path.exists():
         saved = torch.load(path, weights_only=True)
         if saved['config'] != asdict(config) or saved['extra_objects'] != list(extra_objects):
             raise ValueError('Cached dataset belongs to a different recipe')
         return {k:v for k,v in saved.items() if k not in ('version','config','extra_objects')}
-    baseline = torch.load(root/'radiance-fields-experiments/data/10/runs/width104/dataset.pt',weights_only=True)
-    previous_path=artifacts.parent/str(int(artifacts.name)-1)/'runs/width104/dataset.pt'
+    baseline = None
+    parent = int(artifacts.name) - 1 if parent_experiment is None else parent_experiment
+    previous_provenance = artifacts.parent / str(parent) / 'provenance.json'
+    previous_width = json.loads(previous_provenance.read_text())['config']['width'] if previous_provenance.exists() else 104
+    previous_path = artifacts.parent / str(parent) / 'runs' / f'width{previous_width}' / 'dataset.pt'
     if previous_path.exists():
         previous=torch.load(previous_path,weights_only=True)
         if previous.get('extra_objects') == list(extra_objects[:-1]):
             baseline=previous
+    if baseline is None:
+        baseline = torch.load(root/'radiance-fields-experiments/data/10/runs/width104/dataset.pt', weights_only=True)
     count=len(baseline['specs'])
     data = build_dataset(root, config, samples=640_000, offline=True, extra_objects=extra_objects)
     if [s['name'] for s in data['specs'][:count]] != [s['name'] for s in baseline['specs']]:
@@ -96,10 +101,10 @@ def assess(root, artifacts, noise, study_folder="object-sweep"):
 
 def create_notebook(root, number, extra_objects, study_folder="object-sweep"):
     root=Path(root);base=root/'radiance-fields-experiments';data=base/'data'
-    path=base/f'{number}.ipynb';artifacts=data/str(number)
+    path=base/f'{number:06d}.ipynb';artifacts=data/str(number)
     if path.exists() or artifacts.exists():
         raise FileExistsError(f'Refusing to overwrite experiment {number}')
-    n=nbformat.read(base/'10.ipynb',4)
+    n=nbformat.read(base/'000010.ipynb',4)
     assets=json.loads((data/'radiance_cycle/assets.json').read_text())['assets']
     names=['Car','Bench','Streetlamp']+[assets[key]['name'] for key in extra_objects]
     for c in n.cells:
@@ -145,6 +150,19 @@ This compares linear RGB error, not a percentage of a logarithmic PSNR score. Ph
             'report_every=1750, deadline=TRAINING_DEADLINE, checkpoint_policy=CheckpointPolicy.PHASE_ENDS)')
         n.cells[-1].source='gate = assess(ROOT, ARTIFACTS, noise, study_folder=STUDY_FOLDER)'
         n.metadata['radiance_experiment']['quality_study']=study_folder
+    overview = next(cell for cell in n.cells if cell.source.startswith('## Pipeline outputs'))
+    picture = next(cell for cell in n.cells if cell.source.startswith('preview(model,data,'))
+    n.cells.remove(overview)
+    n.cells.remove(picture)
+    overview.source = (
+        '## Final results\n\n'
+        'Read each row from the source description to the known description retrieved by '
+        'cosine similarity to the output embedding. The figure shows the per-object '
+        'tensor shapes above the panels and uses the fitted descriptions for retrieval.'
+    )
+    picture.source = picture.source.replace('preview(model,data,', 'final_preview(model, data, ')
+    picture.source = 'from radiance_cycle.final_preview import final_preview\n\n' + picture.source
+    n.cells.extend([overview, picture])
     artifacts.mkdir()
     (artifacts/'runs/width104').mkdir(parents=True)
     template=json.loads((data/'10/provenance.json').read_text())
@@ -181,7 +199,7 @@ def summary(data,state):
            '| Experiment | Objects | Mean foreground RMSE (Lower is better) | Limit (Lower is better) | Decision |',
            '|---|---:|---:|---:|---|']
     for row in state['runs']:
-        g=row['gate'];lines.append(f"| [{row['number']}](../../{row['number']}.ipynb) | {row['objects']} | {g['mean_rmse']:.6f} | {g['mean_limit']:.6f} | {'PASS' if g['passed'] else 'STOP'} |")
+        g=row['gate'];lines.append(f"| [{row['number']}](../../{row['number']:06d}.ipynb) | {row['objects']} | {g['mean_rmse']:.6f} | {g['mean_limit']:.6f} | {'PASS' if g['passed'] else 'STOP'} |")
     (folder/'summary.md').write_text('\n'.join(lines)+'\n')
 
 
@@ -205,7 +223,7 @@ def add_deadline_controls(path):
 def execute_version(root, number, hard_deadline, study_folder="object-sweep"):
     if time.time() >= hard_deadline-120:
         return 'deadline',0.0
-    data=root/'radiance-fields-experiments/data';path=root/f'radiance-fields-experiments/{number}.ipynb'
+    data=root/'radiance-fields-experiments/data';path=root/f'radiance-fields-experiments/{number:06d}.ipynb'
     add_deadline_controls(path)
     logdir=data/study_folder/'runs';logdir.mkdir(parents=True,exist_ok=True)
     soft_deadline=hard_deadline-120
@@ -276,7 +294,7 @@ def run_additions(root,data,folder,state,snapshot,start_index,hard_deadline,elap
         needed = (400*1024**2 + 1024**3) if state.get('study_folder') else 2.5*1024**3
         if shutil.disk_usage(data).free < needed:
             state.update(status='storage_limit',reason='Preserve room for checkpoints and completed reports.');break
-        number=11+index;extras=('apple',*OBJECT_ORDER[:index+1]);path=root/f'radiance-fields-experiments/{number}.ipynb'
+        number=11+index;extras=('apple',*OBJECT_ORDER[:index+1]);path=root/f'radiance-fields-experiments/{number:06d}.ipynb'
         if not path.exists():create_notebook(root,number,extras,study_folder=state.get('study_folder','object-sweep'))
         print(f'Start experiment {number}: {len(extras)+3} objects',flush=True)
         status,elapsed=execute_version(root,number,hard_deadline,study_folder=state.get('study_folder','object-sweep'))

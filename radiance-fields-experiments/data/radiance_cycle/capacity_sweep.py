@@ -47,12 +47,12 @@ def diminishing_returns(records):
 
 def create_notebook(root, number, parent, config, reference, source_commit):
     folder = root/'radiance-fields-experiments'
-    n = nbformat.read(folder/'2.ipynb',4)
+    n = nbformat.read(folder/'000002.ipynb',4)
     n.cells = n.cells[:15]  # Leave the committed template's results in its own version.
     before, after = parameter_counts(reference), parameter_counts(config)
     n.cells[0].source = f'''# Radiance fields · experiment {number} — width {reference.width} → {config.width}
 
-Another roughly 50% capacity increase over [experiment {parent}]({parent}.ipynb), fitted from scratch on the same four objects and training schedule. Chain parameters grow **{before['chain']:,} → {after['chain']:,}**; combined trainable parameters grow **{before['total']:,} → {after['total']:,} (+{100*(after['total']/before['total']-1):.2f}%)**. The frozen MiniLM encoder is unchanged.
+Another roughly 50% capacity increase over [experiment {parent}]({parent:06d}.ipynb), fitted from scratch on the same four objects and training schedule. Chain parameters grow **{before['chain']:,} → {after['chain']:,}**; combined trainable parameters grow **{before['total']:,} → {after['total']:,} (+{100*(after['total']/before['total']-1):.2f}%)**. The frozen MiniLM encoder is unchanged.
 
 GELU, target tensors, resolutions, tokens, heads, blocks, losses, seeds, and optimizer policy remain fixed. All support files are under `data/{number}/`. The activation comparison remains deferred.
 
@@ -117,7 +117,7 @@ Reuse the exact car, bench, streetlamp, and apple dataset from experiment 1 and 
     n.metadata['radiance_experiment'] = dict(number=number,locked=False,reference=parent,status='pending')
     for cell in n.cells:
         if cell.cell_type=='code': compile(cell.source,'<generated-experiment>','exec')
-    path = folder/f'{number}.ipynb'
+    path = folder/f'{number:06d}.ipynb'
     with path.open('x') as handle: nbformat.write(n,handle)
     return path
 
@@ -163,7 +163,7 @@ def finish_notebook(root,number,parent,config,reference,source_commit,elapsed,sc
         f"physical foreground **{noise_changes[NOISE_KEYS[2]]:+.1f}%**. "
         'Negative percentages indicate less residual variation. Structured detail/geometry errors also contribute; '
         'this is not pure stochastic noise. No generalization or repeated-seed claim is made.']
-    path=folder/f'{number}.ipynb';n=nbformat.read(path,4)
+    path=folder/f'{number:06d}.ipynb';n=nbformat.read(path,4)
     n.cells.append(nbformat.v4.new_markdown_cell('\n'.join(lines)))
     n.metadata['radiance_experiment']['status']='complete'
     nbformat.validate(n);nbformat.write(n,path)
@@ -187,7 +187,7 @@ def write_summary(data,state):
         '| Experiment | Width | Trainable parameters | Mean image gain PSNR (Higher is better), dB (Higher is better) | Physical gain PSNR (Higher is better), dB (Higher is better) | Minutes | Status |',
         '|---|---:|---:|---:|---:|---:|---|']
     for row in state['runs']:
-        lines.append(f"| [{row['number']}](../../{row['number']}.ipynb) | {row['width']} | {row['parameters']['total']:,} | "
+        lines.append(f"| [{row['number']}](../../{row['number']:06d}.ipynb) | {row['width']} | {row['parameters']['total']:,} | "
             f"{row.get('mean_image_gain',float('nan')):+.2f} | {row.get('physical_gain',float('nan')):+.2f} | "
             f"{row.get('elapsed_seconds',0)/60:.1f} | {row['status']} |")
     lines += ['', 'One seed per width; negative high-frequency residual changes mean improvement (Lower is better). '
@@ -199,7 +199,7 @@ def write_summary(data,state):
         values=json.loads((data/str(number)/'metrics.json').read_text())
         config=json.loads((data/str(number)/'provenance.json').read_text())['config']
         means=[sum(row[key] for row in values.values())/len(values) for key in (*IMAGE_METRICS,'cycle_foreground_psnr')]
-        lines.append(f'| [{number}](../../{number}.ipynb) | {config["width"]} | '+' | '.join(f'{value:.2f}' for value in means)+' |')
+        lines.append(f'| [{number}](../../{number:06d}.ipynb) | {config["width"]} | '+' | '.join(f'{value:.2f}' for value in means)+' |')
     if state.get('interpretation'):
         lines += ['',state['interpretation']]
     (summary/'summary.md').write_text('\n'.join(lines)+'\n')
@@ -313,7 +313,7 @@ def create_training_notebook(root,number,width,lr,factor,source_commit):
     n=nbformat.read(path,4)
     n.cells[0].source=f'''# Radiance fields · experiment {number} — width {width}, LR {lr:g}, {factor}× training
 
-Test whether the large model's earlier failure improves with **learning rate {lr:g}** and **{factor}× stage-training updates**. Compare against the same-sized original [experiment {parent}]({parent}.ipynb): pretraining LR 0.002, full-chain LR 0.0002, and 1,750 steps in each of three phases. Model structure, GELU, data, seed policy, loss weights, and gradient clipping remain fixed. The direct coordinate-field comparator is reused unchanged, not refitted.
+Test whether the large model's earlier failure improves with **learning rate {lr:g}** and **{factor}× stage-training updates**. Compare against the same-sized original [experiment {parent}]({parent:06d}.ipynb): pretraining LR 0.002, full-chain LR 0.0002, and 1,750 steps in each of three phases. Model structure, GELU, data, seed policy, loss weights, and gradient clipping remain fixed. The direct coordinate-field comparator is reused unchanged, not refitted.
 
 This is one cell of a bounded learning-rate/training-budget sweep, with a one-hour deadline. All support files live under `data/{number}/`. One seed per recipe does not establish uncertainty or generalization.'''
     for c in n.cells:
@@ -391,9 +391,9 @@ def training_summary(data,state):
         values=json.loads((data/str(number)/'metrics.json').read_text())
         means={key:sum(v[key] for v in values.values())/len(values) for key in (*IMAGE_METRICS,'cycle_foreground_psnr')}
         width=json.loads((data/str(number)/'provenance.json').read_text())['config']['width']
-        lines.append(f"| [{number}](../../{number}.ipynb) | {width} | 0.002 | 0.0002 | 1750 | {sum(means[k] for k in IMAGE_METRICS)/3:.2f} | {means['last_image_psnr']:.2f} | {means['cycle_foreground_psnr']:.2f} | reference |")
+        lines.append(f"| [{number}](../../{number:06d}.ipynb) | {width} | 0.002 | 0.0002 | 1750 | {sum(means[k] for k in IMAGE_METRICS)/3:.2f} | {means['last_image_psnr']:.2f} | {means['cycle_foreground_psnr']:.2f} | reference |")
     for row in state['runs']:
-        lines.append(f"| [{row['number']}](../../{row['number']}.ipynb) | {row['width']} | {row['lr']:g} | {row['lr']*0.1:g} | {1750*row['factor']} | "
+        lines.append(f"| [{row['number']}](../../{row['number']:06d}.ipynb) | {row['width']} | {row['lr']:g} | {row['lr']*0.1:g} | {1750*row['factor']} | "
             f"{row.get('mean_image_score',float('nan')):.2f} | {row.get('final_image_score',float('nan')):.2f} | {row.get('physical_score',float('nan')):.2f} | {row['status']} |")
     (folder/'summary.md').write_text('\n'.join(lines)+'\n')
 

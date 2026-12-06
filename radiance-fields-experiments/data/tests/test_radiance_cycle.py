@@ -156,7 +156,7 @@ class CapacitySweepTests(unittest.TestCase):
         self.assertLess(abs(ratio-1.5),0.01)
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);folder=root/'radiance-fields-experiments';folder.mkdir()
-            shutil.copy2(Path(__file__).resolve().parents[2]/'2.ipynb',folder/'2.ipynb')
+            shutil.copy2(Path(__file__).resolve().parents[2]/'000002.ipynb',folder/'000002.ipynb')
             path=create_notebook(root,3,2,config,reference,'test-commit')
             n=nbformat.read(path,4)
             self.assertIn("LOCKED_RUN = SUPPORT / '2/runs/width72'",n.cells[1].source)
@@ -196,7 +196,7 @@ class TrainingRecipeSweepTests(unittest.TestCase):
         from dataclasses import asdict
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);folder=root/'radiance-fields-experiments';(folder/'data/3').mkdir(parents=True)
-            shutil.copy2(Path(__file__).resolve().parents[2]/'2.ipynb',folder/'2.ipynb')
+            shutil.copy2(Path(__file__).resolve().parents[2]/'000002.ipynb',folder/'000002.ipynb')
             (folder/'data/3/provenance.json').write_text(json.dumps(dict(config=asdict(config))))
             path,_,parent=create_training_notebook(root,5,104,0.0005,2,'test-commit')
             n=nbformat.read(path,4)
@@ -254,7 +254,7 @@ class ObjectCountQualityTests(unittest.TestCase):
         source=Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);folder=root/'radiance-fields-experiments';folder.mkdir()
-            shutil.copy2(source/'10.ipynb',folder/'10.ipynb')
+            shutil.copy2(source/'000010.ipynb',folder/'000010.ipynb')
             for name in ('10/provenance.json','radiance_cycle/assets.json'):
                 target=folder/'data'/name;target.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copy2(source/'data'/name,target)

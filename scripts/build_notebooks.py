@@ -1,8 +1,10 @@
 """Execute unfinished Python notebooks and publish saved outputs as static HTML."""
 
 import argparse
+import base64
 import hashlib
 from html import escape, unescape
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -13,10 +15,34 @@ from urllib.parse import quote, unquote, urlsplit, urlunsplit
 import nbformat
 from nbclient import NotebookClient
 from nbconvert import HTMLExporter
+from PIL import Image, features
 
 
 START = "    <!-- notebooks:start -->"
 END = "    <!-- notebooks:end -->"
+EMBEDDED_PNG = re.compile(
+    r"""(<img\b[^>]*?\s+src=["'])data:image/png;base64,([A-Za-z0-9+/=\s]+)(?=["'])""",
+    re.IGNORECASE,
+)
+
+
+def compress_embedded_pngs(html):
+    """Use lossless WebP for figures when it reduces the HTML size."""
+    if not features.check("webp"):
+        return html
+
+    def replace(match):
+        with Image.open(BytesIO(base64.b64decode(match[2]))) as png:
+            if (png.mode not in ("RGB", "RGBA") or png.info.get("icc_profile")
+                    or getattr(png, "is_animated", False) or max(png.size) > 16383):
+                return match[0]
+            encoded = BytesIO()
+            png.save(encoded, format="WEBP", lossless=True, exact=True)
+        uri = "data:image/webp;base64," + base64.b64encode(encoded.getvalue()).decode("ascii")
+        replacement = match[1] + uri
+        return replacement if len(replacement) < len(match[0]) else match[0]
+
+    return EMBEDDED_PNG.sub(replace, html)
 
 
 def code_hash(notebook):
@@ -93,13 +119,15 @@ def notebook_targets(root):
     if any(not path.stem.isdecimal() or int(path.stem)<1 for path in numbered):
         raise ValueError('Radiance experiments must use positive numbered notebook filenames')
     for path in sorted(numbered, key=lambda item:int(item.stem)):
-        targets.append((path, experiments/'data'/path.stem/'index.html',
+        targets.append((path, experiments/'data'/str(int(path.stem))/'index.html',
                         experiments/'data/build-state.json', path.name))
     return targets
 
 
 def update_index(root, entries):
     catalog = root / 'experiments/index.html'
+    executor = root / 'radiance-fields-experiments/executor-30/index.html'
+    executor_available = executor.is_file()
     lines = ['<!doctype html>', '<html lang="en">', '<head>',
              '  <meta charset="utf-8">', '  <meta name="viewport" content="width=device-width, initial-scale=1">',
              '  <title>Notebook experiments · Random research</title>',
@@ -126,8 +154,11 @@ def update_index(root, entries):
             title = legacy_titles.get(source.name, title)
             result_target = output if output.exists() else source
             pending = '' if output.exists() else ' · results pending'
+            executor_link = ''
+            if numbered and int(source.stem) == 30 and executor_available:
+                executor_link = f' · <a href="{relative_url(executor, catalog.parent)}">Run in browser</a>'
             lines.append(f'      <li><a href="{relative_url(result_target,catalog.parent)}">{escape(title)}</a>{pending} '
-                         f'<small>(<a href="{relative_url(source,catalog.parent)}" download>notebook</a>)</small></li>')
+                         f'<small>(<a href="{relative_url(source,catalog.parent)}" download>notebook</a>{executor_link})</small></li>')
         lines += ['    </ul>', '  </section>']
     archive = root/'pages/graveyard/neural-radiance-cycle.html'
     if archive.exists():
@@ -140,10 +171,12 @@ def update_index(root, entries):
 
     index = root / 'index.html'
     text = index.read_text(encoding='utf-8')
-    section = '\n'.join([START, '    <section aria-labelledby="notebooks-title">',
+    section_lines = [START, '    <section aria-labelledby="notebooks-title">',
         '      <h2 id="notebooks-title">Notebook experiments</h2>',
-        '      <p><a href="experiments/index.html">Browse all notebooks and saved results</a></p>',
-        '    </section>', END])
+        '      <p><a href="experiments/index.html">Browse all notebooks and saved results</a></p>']
+    if executor_available:
+        section_lines.append(f'      <p><a href="{relative_url(executor, index.parent)}">Run experiment 30 in your browser</a></p>')
+    section = '\n'.join([*section_lines, '    </section>', END])
     if START in text and END in text:
         start, end = text.index(START), text.index(END) + len(END)
         text = text[:start] + section + text[end:]
@@ -224,6 +257,8 @@ def build(root, force=False, timeout=3600, only=()):
         title = notebook_title(notebook, path.stem)
         html, _resources = exporter.from_notebook_node(notebook,
             resources={"metadata": {"name": path.stem, "path": str(path.parent)}})
+        if path.parent == root / 'radiance-fields-experiments':
+            html = compress_embedded_pngs(html)
         html = rewrite_notebook_links(html, path, output, root)
         navigation = notebook_navigation(root,path,output)
         html = re.sub(r"(<body\b[^>]*>)", lambda match: match.group(1) + navigation, html, count=1)

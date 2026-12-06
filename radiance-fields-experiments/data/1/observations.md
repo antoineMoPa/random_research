@@ -1,6 +1,6 @@
 # Radiance cycle v2: post-joint continuation
 
-Notebook: [experiment 1](../../1.ipynb). Saved HTML: [saved results](index.html).
+Notebook: [experiment 1](../../000001.ipynb). Saved HTML: [saved results](index.html).
 
 Copied the restored three-object baseline and continued `joint-01400` for another 1,400 updates. Adam moments and LR 0.0002 were retained. Losses, 0.5 teacher-input supervision, seeds, architecture, target data, and evaluation cameras were unchanged. The original notebook and `output/radiance-cycle/` tensors were preserved. V2 tensors and machine-readable comparisons live locally under `radiance-fields-experiments/data/1/runs/three-objects/`; results and plots are embedded in the notebook for review without tensors.
 

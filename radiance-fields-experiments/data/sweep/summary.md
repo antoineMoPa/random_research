@@ -7,8 +7,8 @@ Matched 3,000 coordinate-field / 1,750 each-stage / 1,750 full-chain / 1,750 ext
 
 | Experiment | Width | Trainable parameters | Mean image gain PSNR (Higher is better), dB (Higher is better) | Physical gain PSNR (Higher is better), dB (Higher is better) | Minutes | Status |
 |---|---:|---:|---:|---:|---:|---|
-| [3](../../3.ipynb) | 104 | 7,078,796 | -24.91 | -0.33 | 5.2 | complete |
-| [4](../../4.ipynb) | 148 | 10,594,132 | -4.50 | -1.77 | 7.4 | complete |
+| [3](../../000003.ipynb) | 104 | 7,078,796 | -24.91 | -0.33 | 5.2 | complete |
+| [4](../../000004.ipynb) | 148 | 10,594,132 | -4.50 | -1.77 | 7.4 | complete |
 
 One seed per width; negative high-frequency residual changes mean improvement (Lower is better). Per-object scores, noise diagnostics, six-view grids, previews, and provenance are in each numbered notebook and its data folder.
 
@@ -16,9 +16,9 @@ One seed per width; negative high-frequency residual changes mean improvement (L
 
 | Experiment | Width | Text-image PSNR (Higher is better), dB (Higher is better) | Six-view PSNR (Higher is better), dB (Higher is better) | Final-image PSNR (Higher is better), dB (Higher is better) | Physical foreground PSNR (Higher is better), dB (Higher is better) |
 |---|---:|---:|---:|---:|---:|
-| [2](../../2.ipynb) | 72 | 50.16 | 49.25 | 50.36 | 17.54 |
-| [3](../../3.ipynb) | 104 | 23.62 | 24.42 | 27.01 | 17.21 |
-| [4](../../4.ipynb) | 148 | 26.59 | 16.34 | 18.61 | 15.44 |
+| [2](../../000002.ipynb) | 72 | 50.16 | 49.25 | 50.36 | 17.54 |
+| [3](../../000003.ipynb) | 104 | 23.62 | 24.42 | 27.01 | 17.21 |
+| [4](../../000004.ipynb) | 148 | 26.59 | 16.34 | 18.61 | 15.44 |
 
 The stopping rule fired on two regressions, not on a smooth capacity plateau. Width 72 remains the best tested model under this fixed recipe. Width 104 had poor image pretraining; width 148 saturated its image→six-views output and lost object distinctions. This points to a training/optimization limit at the unchanged schedule and learning rates, not proof of an intrinsic parameter ceiling. The reduced physical high-frequency residuals do not imply better geometry: collapsed or blurred predictions can lower that score while fidelity worsens.
 

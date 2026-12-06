@@ -6,11 +6,11 @@ Fixed four-object physical-render baseline; foreground RGB RMSE (Lower is better
 
 | Experiment | Objects | Mean foreground RMSE (Lower is better) | Limit (Lower is better) | Decision |
 |---|---:|---:|---:|---|
-| [11](../../11.ipynb) | 5 | 0.135052 | 0.159368 | PASS |
-| [12](../../12.ipynb) | 6 | 0.133182 | 0.159368 | PASS |
-| [13](../../13.ipynb) | 7 | 0.138197 | 0.159368 | PASS |
-| [14](../../14.ipynb) | 8 | 0.130981 | 0.159368 | PASS |
-| [15](../../15.ipynb) | 9 | 0.140762 | 0.159368 | PASS |
+| [11](../../000011.ipynb) | 5 | 0.135052 | 0.159368 | PASS |
+| [12](../../000012.ipynb) | 6 | 0.133182 | 0.159368 | PASS |
+| [13](../../000013.ipynb) | 7 | 0.138197 | 0.159368 | PASS |
+| [14](../../000014.ipynb) | 8 | 0.130981 | 0.159368 | PASS |
+| [15](../../000015.ipynb) | 9 | 0.140762 | 0.159368 | PASS |
 
 ## Findings
 
@@ -23,12 +23,12 @@ The gate uses physical volume renders at three held-out camera angles, with targ
 
 | Experiment | Objects | Final-image PSNR (Higher is better), dB (Higher is better) | Physical foreground PSNR (Higher is better), dB (Higher is better) | Mean physical foreground RMSE (Lower is better) |
 |---|---:|---:|---:|---:|
-| [10](../../10.ipynb) | 4 | 54.14 | 17.33 | 0.138581 |
-| [11](../../11.ipynb) | 5 | 54.94 | 17.56 | 0.135052 |
-| [12](../../12.ipynb) | 6 | 51.14 | 17.62 | 0.133182 |
-| [13](../../13.ipynb) | 7 | 53.24 | 17.43 | 0.138197 |
-| [14](../../14.ipynb) | 8 | 52.51 | 17.93 | 0.130981 |
-| [15](../../15.ipynb) | 9 | 50.93 | 17.22 | 0.140762 |
+| [10](../../000010.ipynb) | 4 | 54.14 | 17.33 | 0.138581 |
+| [11](../../000011.ipynb) | 5 | 54.94 | 17.56 | 0.135052 |
+| [12](../../000012.ipynb) | 6 | 51.14 | 17.62 | 0.133182 |
+| [13](../../000013.ipynb) | 7 | 53.24 | 17.43 | 0.138197 |
+| [14](../../000014.ipynb) | 8 | 52.51 | 17.93 | 0.130981 |
+| [15](../../000015.ipynb) | 9 | 50.93 | 17.22 | 0.140762 |
 
 The run uses one seed. Numeric tolerance is not a guarantee of subjective visual equivalence; the physical previews show the practical change. High-frequency residuals include geometry/detail errors as well as speckle.
 

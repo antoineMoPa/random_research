@@ -1,0 +1,62 @@
+{
+  "config": {
+    "text_dim": 384,
+    "image_side": 64,
+    "field_side": 32,
+    "tokens": 8,
+    "width": 132,
+    "heads": 4,
+    "blocks": 2
+  },
+  "schedule": {
+    "coordinate_text_to_field": 3000,
+    "each_stage_pretrain": 3500,
+    "full_chain_finetune": 3500,
+    "extra_full_chain": 3500
+  },
+  "activation": "GELU",
+  "learning_rates": {
+    "pretrain": 0.001,
+    "full_chain": 0.0001
+  },
+  "shared_model_sha256": "cd0e53494b5a35f51b6aac2d1b142d8edc81efb7ec4723b1329960f183c526aa",
+  "number": 28,
+  "extra_objects": [
+    "apple",
+    "bench_vise",
+    "espresso_machine",
+    "kick_scooter",
+    "cash_register",
+    "benchtop_monocular_laboratory_microscope",
+    "metronome",
+    "pedal_trash_bin",
+    "food_processor",
+    "drawer_cabinet",
+    "wheelchair",
+    "vacuum_cleaner",
+    "binoculars",
+    "internet_router",
+    "laptop_clamshell",
+    "signal",
+    "bus",
+    "crow",
+    "control-tower"
+  ],
+  "cycle_seed": 731566,
+  "direct_seed": 731565,
+  "locked": false,
+  "baseline_experiment": 10,
+  "quality_tolerance": 0.15,
+  "training_step_factor": 2,
+  "execution_status": "complete",
+  "trainer_sha256": "7cd281c260079656bf5e914d28fc0d5e63ae49c653a4d5a87b2c21e63e49eb5e",
+  "checkpoint_policy": "phase_ends",
+  "quality_study": "object-sweep-5/28",
+  "parent_experiment": 27,
+  "target_source": "experiment 27 targets plus pinned Control tower mesh",
+  "dataset_sha256": "eb6e0f5c0d81cd73605958a36d93961571cb7e6c21975267e1f04f9f5cc5d713",
+  "training_device": "cuda",
+  "checkpoint": "runs/width132/post-joined-stages/post_joint-03500/training.pt",
+  "checkpoint_sha256": "571c8014245165c6b5a3366eae5c560b15465641a655274a990287ccd3a29ece",
+  "quality_accepted": true
+}

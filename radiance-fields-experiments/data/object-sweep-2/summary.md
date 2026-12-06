@@ -6,10 +6,10 @@ Fixed four-object physical-render baseline; foreground RGB RMSE (Lower is better
 
 | Experiment | Objects | Mean foreground RMSE (Lower is better) | Limit (Lower is better) | Decision |
 |---|---:|---:|---:|---|
-| [16](../../16.ipynb) | 10 | 0.139806 | 0.159368 | PASS |
-| [17](../../17.ipynb) | 11 | 0.139292 | 0.159368 | PASS |
-| [18](../../18.ipynb) | 12 | 0.136437 | 0.159368 | PASS |
-| [19](../../19.ipynb) | 13 | 0.136236 | 0.159368 | PASS |
+| [16](../../000016.ipynb) | 10 | 0.139806 | 0.159368 | PASS |
+| [17](../../000017.ipynb) | 11 | 0.139292 | 0.159368 | PASS |
+| [18](../../000018.ipynb) | 12 | 0.136437 | 0.159368 | PASS |
+| [19](../../000019.ipynb) | 13 | 0.136236 | 0.159368 | PASS |
 
 ## Findings
 
@@ -22,12 +22,12 @@ The gate uses physical volume renders at three held-out camera angles, with targ
 
 | Experiment | Objects | Final-image PSNR (Higher is better), dB (Higher is better) | Physical foreground PSNR (Higher is better), dB (Higher is better) | Mean physical foreground RMSE (Lower is better) |
 |---|---:|---:|---:|---:|
-| [10](../../10.ipynb) | 4 | 54.14 | 17.33 | 0.138581 |
-| [15](../../15.ipynb) | 9 | 50.93 | 17.22 | 0.140762 |
-| [16](../../16.ipynb) | 10 | 48.66 | 17.25 | 0.139806 |
-| [17](../../17.ipynb) | 11 | 48.96 | 17.29 | 0.139292 |
-| [18](../../18.ipynb) | 12 | 47.76 | 17.51 | 0.136437 |
-| [19](../../19.ipynb) | 13 | 46.46 | 17.49 | 0.136236 |
+| [10](../../000010.ipynb) | 4 | 54.14 | 17.33 | 0.138581 |
+| [15](../../000015.ipynb) | 9 | 50.93 | 17.22 | 0.140762 |
+| [16](../../000016.ipynb) | 10 | 48.66 | 17.25 | 0.139806 |
+| [17](../../000017.ipynb) | 11 | 48.96 | 17.29 | 0.139292 |
+| [18](../../000018.ipynb) | 12 | 47.76 | 17.51 | 0.136437 |
+| [19](../../000019.ipynb) | 13 | 46.46 | 17.49 | 0.136236 |
 
 The run uses one seed. Numeric tolerance is not a guarantee of subjective visual equivalence; the physical previews show the practical change. High-frequency residuals include geometry/detail errors as well as speckle.
 
