@@ -17,12 +17,20 @@ def main():
     parser.add_argument('--preserve-dataset', action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--image-backgrounds', action='store_true', help='Vary source image backdrops during training')
+    mode.add_argument('--image-pose', action='store_true', help='Vary source image angles and position with background augmentation')
+    mode.add_argument('--match-image-rotation', action='store_true', help='Match image-path supervision to the sampled source rotation')
     mode.add_argument('--tune', action='store_true')
+    parser.add_argument('--expand-image-poses', action='store_true', help='Extend the rotation-matched pose bank and shift range')
+    parser.add_argument('--image-deformations', action='store_true', help='Apply matched 3D image and field deformations during training')
     parser.add_argument('--launch-deadline', type=int, help='UTC epoch seconds for the last training launch')
     parser.add_argument('--wait-for-parent', action='store_true')
     args = parser.parse_args()
     if args.wait_for_parent and args.launch_deadline is None:
         parser.error('--wait-for-parent requires --launch-deadline')
+    if args.expand_image_poses and not args.match_image_rotation:
+        parser.error('--expand-image-poses requires --match-image-rotation')
+    if args.image_deformations and not args.match_image_rotation:
+        parser.error('--image-deformations requires --match-image-rotation')
 
     root = Path(__file__).resolve().parent.parent
     sys.path.insert(0, str(root / 'radiance-fields-experiments/data'))
@@ -53,10 +61,15 @@ def main():
         from radiance_cycle.final_preview import standard_report_format
         model, data, _, _ = run_experiment(root, args.number, parent=parent, steps=args.steps,
             preserve_dataset=args.preserve_dataset, field_width=args.field_width, field_side=args.field_side,
-            learning_rate=args.learning_rate, image_backgrounds=args.image_backgrounds)
+            learning_rate=args.learning_rate, image_backgrounds=args.image_backgrounds, image_pose=args.image_pose,
+            match_image_rotation=args.match_image_rotation, expand_image_poses=args.expand_image_poses,
+            deform_images=args.image_deformations)
         out = root / 'radiance-fields-experiments/data' / str(args.number)
         standard_report_format(model, data, out / 'pipeline-preview.html',
                                title=f'Experiment {args.number} · Full radiance pipeline')
+        if args.image_pose or args.match_image_rotation:
+            from radiance_cycle.pose_evaluation import evaluate
+            evaluate(root, args.number, device='cuda')
 
 
 if __name__ == '__main__':

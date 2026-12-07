@@ -8,7 +8,7 @@ function modelWeightsURL(model) {
 }
 
 export async function loadModelManifest() {
-  for (const path of ['published/weights.json', 'weights.json']) {
+  for (const path of ['published/local-weights.json', 'published/weights.json', 'weights.json']) {
     const response = await fetch(new URL(path, import.meta.url), { cache: 'no-store' });
     if (response.ok) return response.json();
   }

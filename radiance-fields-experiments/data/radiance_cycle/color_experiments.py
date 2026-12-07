@@ -14,13 +14,20 @@ from .color_variants import PALETTES, append_color_variants, variant_names
 from .core import BACKGROUND, Config, Cycle, render_field
 from .data import embed_prompt_variations, expanded_prompt_variations
 from .experiment import CheckpointPolicy, continue_joint, noise_diagnostics
+from .deformation import RECIPE as DEFORMATION_RECIPE
+from .image_pose import (EXPANDED_RECIPE, MATCHED_TARGETS, RECIPE as POSE_RECIPE, matched_atlases,
+                         pose_angles, pose_bank, pose_transforms)
 from .object_series import ERROR_KEY, physical_quality_gate
-from .orientation import SOURCE_FRONTS, VAN_FRONT, aligned_experiment_dataset, finer_field_dataset
+from .orientation import (SOURCE_FRONTS, VAN_FRONT, add_aligned_objects, aligned_experiment_dataset,
+                          finer_field_dataset)
 from .reporting import save_prompt_set, write_json
 
 CAMERAS = ((31, 17), (211, -23), (77, 52))
 TARGETS = ('text', 'image', 'multiview', 'field', 'heldout')
+ROAD_VAN_FIRST_EXPERIMENT = 49
 PARAPHRASES = {
+    'Road van': ['An orange delivery van with an ivory top, blue glass, and four black tires on steel rims.',
+                 'A four-wheeled road van with steel rims, an orange body, and an ivory roof over blue windows.'],
     'Stove top': ['A cooktop with burner grates and a row of control knobs.',
                   'A cooking hob with a set of front-mounted dials.'],
     'Sailboat': ['A small boat carrying triangular sails on a single tall mast.',
@@ -103,16 +110,23 @@ def hash_file(path):
         return hashlib.file_digest(source, 'sha256').hexdigest()
 
 
-def extend_dataset(root, config, parent_data, variants, path):
+def extend_dataset(root, config, parent_data, variants, path, *, new_objects=()):
     if not path.exists():
+        data = parent_data
+        if new_objects:
+            data = add_aligned_objects(root, config, data, new_objects)
+        if variants:
+            data = append_color_variants(root, config, data, variants)
         path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=path.parent) as temporary:
             staging = Path(temporary) / path.name
-            torch.save(append_color_variants(root, config, parent_data, variants), staging)
+            torch.save(data, staging)
             staging.replace(path)
     data = torch.load(path, weights_only=True, map_location='cpu')
     count = len(parent_data['specs'])
-    if (data['color_variants'] != [*parent_data['color_variants'], *variants]
+    if (data['extra_objects'] != [*parent_data['extra_objects'], *new_objects]
+            or data['color_variants'] != [*parent_data['color_variants'], *variants]
+            or len(data['specs']) != count + len(new_objects) + len(variants)
             or data['specs'][:count] != parent_data['specs']
             or not all(torch.equal(data[key][:count], parent_data[key]) for key in TARGETS)):
         raise ValueError(f'{path} does not preserve the parent dataset and requested variants')
@@ -398,21 +412,30 @@ def train_repair(root, data, candidate_checkpoint, directory, failures, config, 
 
 def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, prior_repair_steps=0,
                    preserve_dataset=False, field_width=None, field_side=None, learning_rate=None, trial=None,
-                   image_backgrounds=False):
+                   image_backgrounds=False, image_pose=False, match_image_rotation=False,
+                   expand_image_poses=False, deform_images=False):
     parent = number - 1 if parent is None else parent
+    reuse_parent_recipe = preserve_dataset or (number >= ROAD_VAN_FIRST_EXPERIMENT and number not in RECIPES)
     support = root / 'radiance-fields-experiments/data'
     out = support / str(number)
     if trial is not None:
         if not preserve_dataset or not trial or Path(trial).name != trial or trial in ('.', '..'):
             raise ValueError('Expected a trial name in a fixed-dataset continuation')
         out = out / 'runs' / 'tuning' / trial
-    if image_backgrounds and (not preserve_dataset or field_side is not None or field_width is not None):
-        raise ValueError('Image background experiments require the parent dataset and architecture')
+    if expand_image_poses and not match_image_rotation:
+        raise ValueError('Expanded image poses require rotation-matched targets')
+    if deform_images and not match_image_rotation:
+        raise ValueError('Image deformations require rotation-matched targets')
+    pose_recipe = EXPANDED_RECIPE if expand_image_poses else POSE_RECIPE
+    image_pose = image_pose or match_image_rotation
+    image_backgrounds = image_backgrounds or image_pose
+    if image_backgrounds and (not reuse_parent_recipe or field_side is not None or field_width is not None):
+        raise ValueError('Image augmentation requires a continuation with the parent architecture')
     base = support / str(parent)
     parent_record = read_json(base / 'provenance.json')
-    if preserve_dataset:
+    if reuse_parent_recipe:
         if steps is None or steps < 1 or repair_steps or prior_repair_steps:
-            raise ValueError('A fixed-dataset continuation requires an explicit step count')
+            raise ValueError('This continuation requires an explicit step count')
         variants, held_out_variants = [], parent_record['held_out_color_variants']
     else:
         variants, held_out_variants, default_steps = (
@@ -432,16 +455,18 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             raise ValueError('Voxel refinement requires preserving the dataset and doubling the field side')
         config = replace(config, field_side=field_side)
     source_dataset = base / 'runs' / f'width{parent_config.width}' / 'dataset.pt'
-    if preserve_dataset and hash_file(source_dataset) != parent_record['dataset_sha256']:
+    if reuse_parent_recipe and hash_file(source_dataset) != parent_record['dataset_sha256']:
         raise ValueError(f'Parent dataset hash mismatch for {source_dataset}')
     parent_data = torch.load(source_dataset, weights_only=True, map_location='cpu')
+    new_objects = ('road_van',) if (number >= ROAD_VAN_FIRST_EXPERIMENT and not preserve_dataset
+                                    and 'road_van' not in parent_data['extra_objects']) else ()
     run = out / 'runs' / f'width{config.width}'
     dataset_path = run / 'dataset.pt'
     torch.set_num_threads(4)
     torch.manual_seed(731566)
     if field_side is not None:
         data = finer_field_dataset(root, config, parent_data, dataset_path)
-    elif preserve_dataset:
+    elif reuse_parent_recipe and not new_objects:
         run.mkdir(parents=True, exist_ok=True)
         if not dataset_path.exists():
             os.link(source_dataset, dataset_path)
@@ -451,7 +476,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     elif number in (39, 40):
         data = aligned_experiment_dataset(root, config, parent_data, dataset_path, number, variants)
     else:
-        data = extend_dataset(root, config, parent_data, variants, dataset_path)
+        data = extend_dataset(root, config, parent_data, variants, dataset_path, new_objects=new_objects)
     if number == 39:
         write_json(out / 'orientation.json', {
             'reference': 'Car', 'front_camera_yaw': VAN_FRONT,
@@ -519,12 +544,39 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     training_data = data
     if image_backgrounds:
         recipe_path = run / 'image-background-recipe.json'
-        if recipe_path.exists() and read_json(recipe_path) != BACKGROUND_RECIPE:
-            raise ValueError(f'Image background recipe differs at {recipe_path}')
+        recipe = dict(BACKGROUND_RECIPE, pose=pose_recipe) if image_pose else BACKGROUND_RECIPE
+        if match_image_rotation:
+            recipe['pose_matched_targets'] = MATCHED_TARGETS
+        if deform_images:
+            recipe['image_deformations'] = DEFORMATION_RECIPE
+        if recipe_path.exists() and read_json(recipe_path) != recipe:
+            raise ValueError(f'Image augmentation recipe differs at {recipe_path}')
         if checkpoint.exists() and not recipe_path.exists():
             raise ValueError(f'Existing checkpoint has no image background recipe at {checkpoint}')
-        write_json(recipe_path, BACKGROUND_RECIPE)
-        training_data = dict(data, source_transmittance=source_transmittance(root, data))
+        write_json(recipe_path, recipe)
+        if deform_images:
+            transforms = pose_transforms(pose_angles(len(data['specs']), pose_recipe))
+            training_data = dict(data, deformation_pose_transforms=transforms,
+                                 pose_shift_fraction=pose_recipe['max_shift_fraction'])
+        elif image_pose:
+            bank_path = run / 'source-poses.pt'
+            parent_bank = source_dataset.with_name(bank_path.name)
+            parent_pose = parent_record.get('image_pose')
+            if not new_objects and not bank_path.exists() and parent_bank.is_file() and parent_pose == pose_recipe:
+                os.link(parent_bank, bank_path)
+            extend_cache = not new_objects and expand_image_poses and parent_pose == POSE_RECIPE
+            dataset_hash = hash_file(dataset_path) if new_objects else parent_record['dataset_sha256']
+            bank = pose_bank(root, data, bank_path, dataset_hash, pose_recipe,
+                             prior_path=parent_bank if extend_cache else None)
+            training_data = dict(data, source_pose_bank=bank)
+            if match_image_rotation and not checkpoint.is_file():
+                atlas_path = run / 'pose-target-atlases'
+                prior_atlas = source_dataset.parent / atlas_path.name if extend_cache else None
+                atlases, transforms = matched_atlases(root, data, atlas_path, pose_recipe, prior_atlas)
+                training_data.update(pose_target_atlases=atlases, pose_target_transforms=transforms,
+                                     pose_shift_fraction=pose_recipe['max_shift_fraction'])
+        else:
+            training_data = dict(data, source_transmittance=source_transmittance(root, data))
     elif (run / 'image-background-recipe.json').exists():
         raise ValueError('Existing run uses image background augmentation')
     if checkpoint.exists():
@@ -548,7 +600,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             deadline=float(os.environ.get('RADIANCE_TRAINING_DEADLINE', 'inf')),
             checkpoint_policy=(CheckpointPolicy.TRAINING_ONLY if image_backgrounds
                                else CheckpointPolicy.PHASE_ENDS), text_dropout=dropout,
-            learning_rate=learning_rate, launch_deadline=launch_deadline)
+            learning_rate=learning_rate, launch_deadline=launch_deadline, resume=image_pose)
     model.cpu().eval()
 
     baseline = read_json(support / 'object-sweep-5/30/baseline.json')
@@ -566,10 +618,11 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         gate = physical_quality_gate(
             baseline['noise'], noise, baseline['anchors'], require_per_object=require_per_object)
         gates[label] = gate
-        if number == 40 or preserve_dataset:
+        if number == 40 or reuse_parent_recipe:
             reference = {name: {ERROR_KEY: row['rmse']}
                          for name, row in previous_gates[label]['objects'].items()}
-            relative_gates[label] = physical_quality_gate(reference, noise, require_per_object=False)
+            retained_noise = {name: noise[name] for name in reference} if new_objects else noise
+            relative_gates[label] = physical_quality_gate(reference, retained_noise, require_per_object=False)
         print(f"{label}: {'PASS' if gate['passed'] else 'FAIL'} at {gate['mean_rmse']:.4f} mean RMSE. "
               f"Individual entries above their reference band: {', '.join(gate['failed_objects']) or 'none'}.")
     accepted = all(gate['passed'] for gate in gates.values())
@@ -589,7 +642,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     if held_out_variants:
         composition = run / 'composition-targets.pt'
         parent_composition = source_dataset.with_name(composition.name)
-        if image_backgrounds and parent_composition.is_file():
+        if image_backgrounds and not new_objects and parent_composition.is_file():
             composition = parent_composition
         library = extend_dataset(root, config, data, held_out_variants, composition)
         keys = [spec.get('color_variant') for spec in library['specs']]
@@ -626,7 +679,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             color['unseen_paint_transfer'] = color_diagnostics(
                 model, library, [('paint_transfer', None)], painted,
                 preview.setdefault('unseen_paint_transfer', {}), field_override=torch.stack(fields))
-    if image_backgrounds:
+    if image_backgrounds and not image_pose:
         if not held_out_variants:
             parent_model = Cycle(parent_config)
             parent_model.load_state_dict(torch.load(source, weights_only=True, map_location='cpu')['state'])
@@ -649,7 +702,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         dataset_sha256=hash_file(dataset_path), checkpoint=str(checkpoint.relative_to(out)),
         object_count=len(data['specs']), checkpoint_sha256=hash_file(checkpoint),
         quality_accepted=accepted, prompt_set=prompt_set, **repair)
-    if preserve_dataset:
+    if reuse_parent_recipe:
         parameter_count = sum(parameter.numel() for parameter in model.parameters())
         parent_parameter_count = (parameter_count if config == parent_config else
                                   sum(value.numel() for value in torch.load(
@@ -664,6 +717,12 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                           base_object_count=len(data['specs']) - len(data['color_variants']))
     if image_backgrounds:
         provenance['image_backgrounds'] = BACKGROUND_RECIPE
+    if image_pose:
+        provenance['image_pose'] = pose_recipe
+    if match_image_rotation:
+        provenance['pose_matched_targets'] = MATCHED_TARGETS
+    if deform_images:
+        provenance['image_deformations'] = DEFORMATION_RECIPE
     if not require_per_object:
         provenance['quality_criterion'] = 'mean'
     with TemporaryDirectory(dir=out) as temporary:

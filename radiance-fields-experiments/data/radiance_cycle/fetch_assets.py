@@ -14,6 +14,8 @@ def main():
         if destination.exists() and hashlib.sha256(destination.read_bytes()).hexdigest() == asset['source_sha256']:
             print('Verified:', asset['name'])
             continue
+        if 'source_url' not in asset:
+            raise ValueError(f"Missing or modified repository asset: {destination}")
         destination.parent.mkdir(parents=True, exist_ok=True)
         temporary = destination.with_suffix('.download')
         url = asset['source_url'].replace('/blob/', '/resolve/', 1)

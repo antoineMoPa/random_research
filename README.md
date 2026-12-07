@@ -18,19 +18,4 @@ Refresh the experiment catalog without running notebooks:
 .venv/bin/python scripts/build_notebooks.py --catalog-only
 ```
 
-## Model viewer weights
 
-Install Git LFS, then run these commands in the repository to download the
-viewer weights. Run `git lfs install` before adding new viewer exports so the
-push hook uploads the weight objects.
-
-```sh
-git lfs install
-git lfs pull
-```
-
-For the first LFS deployment, set **Settings → Pages → Build and deployment →
-Source** to **GitHub Actions** before pushing the migration to `main`. The
-**Deploy GitHub Pages** workflow downloads the weights and includes the full
-binaries in the site artifact. You can also run the workflow manually from
-`main`.

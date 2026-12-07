@@ -1,0 +1,1 @@
+Note to agents: don't edit this file or any .md unless explicitly told.

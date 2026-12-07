@@ -10,6 +10,8 @@ from torch.nn import functional as F
 from .backgrounds import training_images
 from .core import (Config, Cycle, DirectField, STAGES, field_loss, render_field,
                    save_modules, ISO, BACKGROUND)
+from .deformation import coordinate_grid, deformation_targets
+from .image_pose import MATCHED_TARGETS, RECIPE as POSE_RECIPE, posed_training_images, rotate_fields, sample_poses
 
 
 class CheckpointPolicy(Enum):
@@ -26,11 +28,13 @@ def targets(data):
     return (data['text'],data['image'],data['multiview'],data['field'],data['image'],data['text'])
 
 
-def cycle_losses(model, data, teacher=False, text_input=None, image_input=None):
+def cycle_losses(model, data, teacher=False, text_input=None, image_input=None, image_targets=None):
     values = targets(data)
     if text_input is None:
         text_input = values[0]
     if teacher:
+        if image_targets is not None:
+            values = (*values[:2], *image_targets, values[-1])
         image_input = values[1] if image_input is None else image_input
         inputs = (text_input, image_input, *values[2:4], image_input)
         outputs = {name:model.stages[name](value) for name,value in zip(STAGES,inputs)}
@@ -118,9 +122,23 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
             source_phase=saved['phase'], source_step=saved['step'], additional_steps=steps,
             started_at_epoch=started, device=str(device),
             learning_rates=[group['lr'] for group in optimizer.param_groups]), indent=2))
+    if start_step and 'cpu_rng' in saved:
+        torch.set_rng_state(saved['cpu_rng'].cpu())
+        if device == 'cuda' and saved.get('cuda_rng') is not None:
+            torch.cuda.set_rng_state(saved['cuda_rng'].cpu())
     return _fit_cycle(model, data, directory, optimizer, list(saved['history']),
                       (('post_joint', steps),), report_every, deadline=deadline,
                       checkpoint_policy=checkpoint_policy, text_dropout=text_dropout, start_step=start_step)
+
+
+def _save_partial(model, optimizer, directory, phase, step, history):
+    device = next(model.parameters()).device
+    staged = directory / 'time-limit.tmp.pt'
+    torch.save(dict(config=asdict(model.config), state=model.state_dict(),
+        optimizer=optimizer.state_dict(), phase=phase, step=step, history=history,
+        status='time_limit', cpu_rng=torch.get_rng_state(),
+        cuda_rng=torch.cuda.get_rng_state(device) if device.type == 'cuda' else None), staged)
+    staged.replace(directory / 'time-limit.pt')
 
 
 def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, start_step=0):
@@ -133,6 +151,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
     if not 0 <= text_dropout < 1:
         raise ValueError('Text dropout must be in [0, 1)')
     high_resolution = config.field_side >= 64
+    xyz = coordinate_grid(data['field']) if 'deformation_pose_transforms' in data else None
     for phase,steps in phases:
         if phase=='joint':
             # Generated intermediates initially differ from teacher inputs.
@@ -140,9 +159,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
             optimizer = torch.optim.Adam(model.parameters(),lr=lr*0.1)
         for step in range(start_step + 1, steps + 1):
             if deadline is not None and time.time() >= deadline:
-                torch.save(dict(config=asdict(config), state=model.state_dict(),
-                    optimizer=optimizer.state_dict(), phase=phase, step=step-1, history=history,
-                    status='time_limit'), directory/'time-limit.pt')
+                _save_partial(model, optimizer, directory, phase, step-1, history)
                 raise TimeoutError('Training time limit reached; partial state saved to time-limit.pt')
             model.train()
             optimizer.zero_grad(set_to_none=True)
@@ -154,10 +171,27 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 text_input = torch.where(choices[:, None] == 0, text_input, alternative)
             text_input = F.dropout(text_input, p=text_dropout, training=model.training)
             image_input = None
-            if 'source_transmittance' in data:
+            image_targets = None
+            if xyz is not None:
+                image_input, image_targets = deformation_targets(data, step, xyz)
+            elif 'pose_target_atlases' in data:
+                image_input, pose_image, indices = sample_poses(
+                    data['image'], data['source_pose_bank'], step,
+                    canonical_probability=MATCHED_TARGETS['canonical_probability'],
+                    max_shift_fraction=data.get('pose_shift_fraction', POSE_RECIPE['max_shift_fraction']))
+                rows = torch.arange(len(indices), device=indices.device)
+                rotations = data['pose_target_transforms'][rows, indices]
+                pose_fields = torch.empty_like(data['field'])
+                for block in rows.split(8):
+                    pose_fields[block] = rotate_fields(data['field'][block], rotations[block])
+                image_targets = (data['pose_target_atlases'][rows, indices], pose_fields, pose_image)
+            elif 'source_pose_bank' in data:
+                image_input = posed_training_images(data['image'], data['source_pose_bank'], step)
+            elif 'source_transmittance' in data:
                 image_input = training_images(data['image'], data['source_transmittance'], step)
             losses, outputs = cycle_losses(model, data, teacher=phase=='independent',
-                                           text_input=text_input, image_input=image_input)
+                                           text_input=text_input, image_input=image_input,
+                                           image_targets=image_targets)
             loss = sum(losses.values())
             if high_resolution:
                 if not torch.isfinite(loss):
@@ -166,7 +200,8 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 del outputs
             # Keep independent entry points usable after end-to-end fine-tuning.
             if phase in ('joint', 'post_joint'):
-                local, outputs = cycle_losses(model, data, teacher=True, image_input=image_input)
+                local, outputs = cycle_losses(model, data, teacher=True, image_input=image_input,
+                                              image_targets=image_targets)
                 auxiliary = 0.5 * sum(local.values())
                 if high_resolution:
                     if not torch.isfinite(auxiliary):
@@ -185,6 +220,8 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 record=dict(phase=phase,step=step,**{k:float(v.detach()) for k,v in losses.items()})
                 history.append(record)
                 print(phase,step,' '.join(f'{k}={v:.5f}' for k,v in record.items() if isinstance(v,float)),flush=True)
+                if xyz is not None and phase == 'post_joint' and step % report_every == 0 and step < steps:
+                    _save_partial(model, optimizer, directory, phase, step, history)
                 if checkpoint_policy is not CheckpointPolicy.REPORTS:
                     (directory/'progress.json').write_text(json.dumps(record,indent=2))
                     if step != steps:

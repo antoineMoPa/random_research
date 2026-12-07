@@ -115,7 +115,8 @@ def add_aligned_objects(root, config, parent, extra_objects, samples=640_000):
     if not extra_objects or set(extra_objects).intersection(parent['extra_objects']):
         raise ValueError('Select new base objects for the aligned dataset')
     keys = [*parent['extra_objects'], *extra_objects]
-    specs = object_specs(root, keys, parent['yaw_degrees'])
+    yaw_degrees = parent.get('yaw_degrees')
+    specs = object_specs(root, keys, yaw_degrees)
     start = len(specs) - len(extra_objects)
     new_specs = specs[start:]
     targets = [
@@ -123,6 +124,8 @@ def add_aligned_objects(root, config, parent, extra_objects, samples=640_000):
         for index, spec in enumerate(new_specs, start=start)
     ]
     data = dict(parent, extra_objects=keys)
+    if yaw_degrees is not None:
+        data['yaw_degrees'] = yaw_degrees | {spec['name']: spec['yaw_degrees'] for spec in new_specs}
     data['specs'] = [*parent['specs'], *[{key: value for key, value in spec.items() if key != 'path'}
                                      for spec in new_specs]]
     data['text'] = torch.cat((parent['text'], embed(new_specs, root)))

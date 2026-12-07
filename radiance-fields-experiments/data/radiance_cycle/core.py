@@ -267,7 +267,7 @@ def ray_samples(yaw, pitch, side, steps, device):
     return xyz,length/steps
 
 
-def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64):
+def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64, *, return_alpha=False):
     """Differentiable trilinear ray integration; density independent of step count."""
     if field.ndim!=5 or len(set(field.shape[1:4]))!=1 or field.shape[-1]!=4 or field.shape[1]<2:
         raise ValueError('Expected cubic [batch,N,N,N,4] field with N >= 2')
@@ -285,7 +285,9 @@ def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64):
     weights = trans[...,:-1]*alpha
     rgb = (weights[...,None]*values[...,:3]).sum(-2)
     bg = field.new_tensor(BACKGROUND)
-    return (rgb+trans[...,-1,None]*bg).reshape(batch,side,side,3)
+    remaining = trans[..., -1]
+    image = (rgb+remaining[..., None]*bg).reshape(batch,side,side,3)
+    return (image, 1 - remaining.reshape(batch,side,side)) if return_alpha else image
 
 
 def six_views(field, side):

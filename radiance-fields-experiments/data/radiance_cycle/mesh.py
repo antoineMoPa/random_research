@@ -76,9 +76,21 @@ def shade_hits(obj, hit, triangle, forward):
     return np.round(rgba*255)/255
 
 
-def render_mesh(obj, yaw, pitch, side):
-    rays = obj['rays']
+def camera_basis(yaw, pitch, roll=0):
     right, up, forward = camera(yaw, pitch)
+    if roll:
+        angle = np.deg2rad(roll)
+        cosine, sine = np.cos(angle), np.sin(angle)
+        right, up = cosine * right + sine * up, cosine * up - sine * right
+    return np.column_stack((right, up, forward))
+
+
+def render_mesh(obj, yaw, pitch, side, *, roll=0, camera_transform=None):
+    rays = obj['rays']
+    basis = camera_basis(yaw, pitch, roll)
+    if camera_transform is not None:
+        basis = camera_transform @ basis
+    right, up, forward = basis.T
     axis = ((np.arange(side) + 0.5)*2/side - 1)*1.08
     u, v = np.meshgrid(axis, axis)
     origins = u.reshape(-1, 1)*right + v.reshape(-1, 1)*up - 3*forward

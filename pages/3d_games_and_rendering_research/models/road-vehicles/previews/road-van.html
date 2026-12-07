@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Road van · 3D preview</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#17191c;color:#eee;font:14px system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(360px,1fr) auto;min-height:100dvh}
+header{padding:18px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font-size:20px;margin:0}a{color:#a8d9eb}
+button{background:#303640;color:#eee;border:1px solid #4a5462;border-radius:6px;padding:8px 12px;cursor:pointer}
+button[aria-pressed=true]{border-color:#7adced}
+#stage{position:relative}canvas{position:absolute;inset:0;display:block;touch-action:none}
+#status{margin:0;padding:12px 24px;color:#afb7c2}
+.tools{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+</style>
+<script type="importmap">{"imports":{"three":"../../flying-cars/previews/vendor/three.module.js","three/addons/":"../../flying-cars/previews/vendor/addons/"}}</script></head>
+<body>
+<header><a href="../../assets.html">← Assets</a><h1>Road van</h1><div class="tools">
+  <button id="reset" type="button" disabled>Reset view</button><button id="wire" type="button" aria-pressed="false" disabled>Wireframe</button>
+  <a href="../road-van.glb" download>Download GLB</a><a href="../road-van.claydash" download>Download editable Claydash scene</a>
+</div></header>
+<div id="stage"></div><p id="status" role="status">Loading GLB…</p>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const stage = document.querySelector('#stage');
+const status = document.querySelector('#status');
+const resetButton = document.querySelector('#reset');
+const wireButton = document.querySelector('#wire');
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setClearColor(0x222830);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+stage.append(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, .01, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd6ecff, 0x655345, 2));
+const key = new THREE.DirectionalLight(0xffefd8, 3);
+key.position.set(4, 6, -5);
+scene.add(key);
+const room = new RoomEnvironment();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(room, .04).texture;
+room.dispose();
+pmrem.dispose();
+
+function render() {
+  renderer.render(scene, camera);
+}
+
+function resize() {
+  renderer.setSize(stage.clientWidth, stage.clientHeight);
+  camera.aspect = stage.clientWidth / stage.clientHeight;
+  camera.updateProjectionMatrix();
+  render();
+}
+
+controls.addEventListener('change', render);
+new ResizeObserver(resize).observe(stage);
+resize();
+
+new GLTFLoader().load('../road-van.glb', ({scene: van}) => {
+  scene.add(van);
+  const bounds = new THREE.Box3().setFromObject(van);
+  const center = bounds.getCenter(new THREE.Vector3());
+  const size = bounds.getSize(new THREE.Vector3());
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = shadowCanvas.height = 128;
+  const context = shadowCanvas.getContext('2d');
+  const gradient = context.createRadialGradient(64, 64, 12, 64, 64, 64);
+  gradient.addColorStop(0, 'rgba(0,0,0,.76)');
+  gradient.addColorStop(.55, 'rgba(0,0,0,.40)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 128, 128);
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(size.x * 1.7, size.z * 1.3),
+    new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false})
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.set(center.x, bounds.min.y - .005, center.z);
+  scene.add(shadow);
+
+  function reset() {
+    const distance = Math.max(size.x, size.y, size.z) / 5 / Math.min(camera.aspect, 1);
+    controls.target.copy(center);
+    camera.position.set(5.8, 2.95, -7.4).multiplyScalar(distance).add(center);
+    controls.update();
+    render();
+  }
+
+  resetButton.onclick = reset;
+  wireButton.onclick = () => {
+    const wireframe = wireButton.getAttribute('aria-pressed') !== 'true';
+    wireButton.setAttribute('aria-pressed', String(wireframe));
+    van.traverse(object => {
+      if (object.isMesh) object.material.wireframe = wireframe;
+    });
+    render();
+  };
+  resetButton.disabled = wireButton.disabled = false;
+  reset();
+  status.textContent = 'Drag to orbit · Scroll or pinch to zoom';
+  document.body.dataset.loaded = 'true';
+}, undefined, error => {
+  console.error(error);
+  status.textContent = 'Unable to load the road van.';
+});
+</script></body></html>

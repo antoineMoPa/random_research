@@ -1,4 +1,5 @@
 """Deterministic local mesh teachers and the existing frozen text embedding."""
+from functools import lru_cache
 from pathlib import Path
 import hashlib
 import json
@@ -29,13 +30,18 @@ def object_specs(root, extra_objects=(), yaw_degrees=None):
         asset = assets[key]
         path = root / asset['path']
         if not path.exists():
+            if 'source_url' not in asset:
+                raise FileNotFoundError(f'Missing {key}: {path}. This asset is stored in the repository.')
             raise FileNotFoundError(f'Missing {key}: {path}. Run PYTHONPATH=radiance-fields-experiments/data python -m radiance_cycle.fetch_assets')
         if hashlib.sha256(path.read_bytes()).hexdigest() != asset['source_sha256']:
             raise ValueError(f'Selected asset hash differs: {key}')
         specs.append(dict(asset, path=path, upright=None))
     if yaw_degrees is not None:
         for spec in specs:
-            spec['yaw_degrees'] = yaw_degrees[spec['name']]
+            if spec['name'] in yaw_degrees:
+                spec['yaw_degrees'] = yaw_degrees[spec['name']]
+            elif 'yaw_degrees' not in spec:
+                raise KeyError(f"No yaw specified for {spec['name']}")
     return specs
 
 
@@ -62,11 +68,17 @@ def surface_field(obj, side, samples=300_000, seed=731565):
     return torch.from_numpy(np.stack(channels,-1).reshape(side,side,side,4).astype('float32'))
 
 
-def embed(specs, root, offline=True):
+@lru_cache(maxsize=1)
+def _text_encoder(root, offline):
     from transformers import AutoTokenizer, AutoModel
     kwargs = dict(cache_dir=root/'.venv/model-cache',local_files_only=offline)
     tokenizer = AutoTokenizer.from_pretrained('sentence-transformers/all-MiniLM-L6-v2',**kwargs)
     encoder = AutoModel.from_pretrained('sentence-transformers/all-MiniLM-L6-v2',use_safetensors=True,**kwargs).eval()
+    return tokenizer, encoder
+
+
+def embed(specs, root, offline=True):
+    tokenizer, encoder = _text_encoder(root, offline)
     tokens = tokenizer([s['description'] for s in specs],padding=True,truncation=True,max_length=128,return_tensors='pt')
     with torch.no_grad():
         hidden = encoder(**tokens).last_hidden_state

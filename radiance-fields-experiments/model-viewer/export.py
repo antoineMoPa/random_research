@@ -34,7 +34,7 @@ def accepted_checkpoints():
             yield directory, record, record['checkpoint'], record['checkpoint_sha256'], False
 
 
-def export_latest(*, if_available=False):
+def export_latest(*, if_available=False, publish=False):
     for directory, record, checkpoint, digest, tuned in accepted_checkpoints():
         path = directory / checkpoint
         if path.is_file():
@@ -46,7 +46,7 @@ def export_latest(*, if_available=False):
     target = HERE / 'models' / digest
     published = HERE / 'published'
     weights = published / f'{digest}.bin'
-    manifest_file = published / 'weights.json'
+    manifest_file = published / ('weights.json' if publish else 'local-weights.json')
     if (weights.is_file() and manifest_file.is_file()
             and json.loads(manifest_file.read_text()).get('checkpoint_sha256') == digest):
         return
@@ -97,10 +97,13 @@ def export_latest(*, if_available=False):
             os.replace(staging / 'weights.bin', weights)
         copyfile(target / 'weights.json', staging / 'weights.json')
         os.replace(staging / 'weights.json', manifest_file)
-    print(f'Published viewer weights for Experiment {directory.name} ({digest[:12]}).')
+    action = 'Published' if publish else 'Exported local'
+    print(f'{action} viewer weights for Experiment {directory.name}: {weights.relative_to(HERE.parent.parent)}')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--if-available', action='store_true', help='Skip when no accepted checkpoint is present')
-    export_latest(if_available=parser.parse_args().if_available)
+    parser.add_argument('--publish', action='store_true', help='Update the tracked deployment manifest')
+    args = parser.parse_args()
+    export_latest(if_available=args.if_available, publish=args.publish)

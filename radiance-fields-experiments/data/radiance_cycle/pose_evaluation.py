@@ -1,0 +1,277 @@
+"""Compare image-conditioned six views and 3D renders against held-out mesh views."""
+import argparse
+import json
+from pathlib import Path
+from statistics import mean
+
+import numpy as np
+import torch
+import trimesh
+
+from .backgrounds import backdrop, source_objects
+from .core import BACKGROUND, FACES, ISO, Config, Cycle, render_field
+from .deformation import Deformation, FAMILIES, RECIPE as DEFORMATION_RECIPE, draw_deformations, forward_points
+from .image_pose import RECIPE, camera_transform, render_source, translate
+from .mesh import load_object, normalized_object, render_mesh
+from .reporting import write_json
+
+NOVEL = ((31, 17), (211, -23), (77, 52))
+SEEN = ('Car', 'Bench', 'Apple', 'Espresso machine', 'City bus', 'Fox', 'Sailboat', 'Wheelchair')
+UNSEEN = ('cathedral', 'jet', 'lift-chair', 'orange-sign', 'runabout', 'spruce', 'tram')
+CONDITIONS = ('canonical', 'shift', 'angles', 'shift_angles', 'shift_angles_background')
+TRIALS = 3
+
+
+def tomato():
+    """Build a held-out tomato proxy with a lobed body and green calyx."""
+    body = trimesh.creation.icosphere(subdivisions=4)
+    x, y, z = body.vertices.T.copy()
+    azimuth = np.arctan2(z, x)
+    lobe = 1 + 0.07 * np.cos(6 * azimuth) * (1 - y * y)
+    body.vertices = np.column_stack((x * lobe, y * 0.73, z * lobe))
+    body.visual.vertex_colors = [211, 43, 32, 255]
+    leaves = []
+    for angle in np.linspace(0, 2 * np.pi, 5, endpoint=False):
+        leaf = trimesh.creation.icosphere(subdivisions=1)
+        leaf.apply_scale((0.23, 0.04, 0.085))
+        leaf.apply_transform(trimesh.transformations.rotation_matrix(angle, [0, 1, 0]))
+        leaf.apply_translation((0.20 * np.cos(angle), 0.71, -0.20 * np.sin(angle)))
+        leaf.visual.vertex_colors = [64, 104, 30, 255]
+        leaves.append(leaf)
+    mesh = trimesh.util.concatenate([body, *leaves])
+    return normalized_object({'name': 'Synthetic tomato'}, mesh, mesh.visual.vertex_colors / 255)
+
+
+def cohorts(root, data):
+    seen = dict(data, specs=[spec for spec in data['specs'] if spec['name'] in SEEN])
+    assert len(seen['specs']) == len(SEEN)
+    for spec, obj in zip(seen['specs'], source_objects(root, seen)):
+        yield 'seen', spec['name'], obj
+    folder = root / 'pages/3d_games_and_rendering_research/neural-lod/jobines'
+    used = {spec.get('source_object', spec['name']).lower().replace(' ', '-') for spec in data['specs']}
+    if used.intersection(UNSEEN):
+        raise ValueError('Evaluation meshes overlap training objects')
+    for name in UNSEEN:
+        yield 'unseen', name, load_object(dict(name=name, path=folder / f'{name}.glb', upright=None))
+    yield 'unseen', 'Synthetic tomato', tomato()
+
+
+def target_images(obj, side, cameras, transform=None):
+    rgba = torch.stack([torch.from_numpy(render_mesh(obj, yaw, pitch, side, camera_transform=transform))
+                        for yaw, pitch in cameras])
+    alpha = rgba[..., 3:]
+    return rgba[..., :3] * alpha + (1 - alpha) * rgba.new_tensor(BACKGROUND), alpha[..., 0]
+
+
+def target_batch(obj, side, cameras, transforms, reference_rows):
+    rgb, alpha = zip(*(target_images(obj, side, cameras, transform) for transform in transforms))
+    return torch.stack(rgb)[reference_rows], torch.stack(alpha)[reference_rows]
+
+
+def image_cases(obj, side, generator):
+    canonical = render_source(obj, side, (0, 0, 0))
+    background = canonical.new_tensor([17, 19, 26]) / 255  # Viewer canvas matte.
+    angles = (torch.rand(TRIALS, 3, generator=generator) * 2 - 1) * RECIPE['max_angle_degrees']
+    shifts = (torch.rand(TRIALS, 2, generator=generator) * 2 - 1) * RECIPE['max_shift_fraction']
+    posed = torch.stack([render_source(obj, side, degrees) for degrees in angles.tolist()])
+    shifted = translate(canonical.expand_as(posed), shifts)
+    both = translate(posed, shifts)
+    draws = torch.rand(TRIALS, 11, generator=generator)
+    draws[:, 6] = (torch.arange(TRIALS) + 0.5) / TRIALS
+    backdrops = backdrop(draws, side)
+
+    inputs = (prompt_rgb(canonical[None], background), prompt_rgb(shifted, background),
+              prompt_rgb(posed, background), prompt_rgb(both, background), prompt_rgb(both, backdrops))
+    return torch.cat(inputs), angles
+
+
+def prompt_rgb(premultiplied, background):
+    rgb = premultiplied[..., :3] + (1 - premultiplied[..., 3:]) * background
+    return (rgb.clamp(0, 1) * 255).round() / 255
+
+
+def deformed_cases(obj, side, generator, trials):
+    families = torch.arange(len(FAMILIES)).repeat_interleave(trials)
+    transforms = draw_deformations(len(families), generator, 'cpu', families)
+    original = torch.as_tensor(np.asarray(obj['mesh'].vertices), dtype=torch.float32)[None]
+    objects = [obj]
+    for index in range(len(families)):
+        part = Deformation(*(value[index:index+1] for value in transforms))
+        mesh = obj['mesh'].copy()
+        mesh.vertices = forward_points(original, part)[0].numpy()
+        objects.append(dict(obj, mesh=mesh, rays=type(obj['rays'])(mesh)))
+    sources = torch.stack([render_source(mesh, side, (0, 0, 0)) for mesh in objects])
+    matte = sources.new_tensor([17, 19, 26]) / 255
+    targets = [tuple(torch.stack(values) for values in zip(*(target_images(mesh, side, cameras)
+                                                            for mesh in objects)))
+               for cameras in ([camera[1:] for camera in FACES], NOVEL, [ISO])]
+    return prompt_rgb(sources, matte), targets
+
+
+def foreground_error(rgb, target, alpha):
+    foreground = alpha > 0.05
+    squared = (rgb - target).square().mean(-1)
+    error = (squared * foreground).flatten(1).sum(1)
+    return (error / foreground.flatten(1).sum(1).clamp_min(1)).sqrt()
+
+
+@torch.no_grad()
+def score(model, inputs, multi, novel, iso, *, collect_opacity=False):
+    side = model.config.image_side
+    atlas = model.run(inputs, start='image_to_multiview', end='image_to_multiview')
+    fields = model.run(atlas, start='multiview_to_field', end='multiview_to_field')
+    # Undo the two-row atlas layout for per-view foreground scores.
+    views = atlas.reshape(len(atlas), 2, side, 3, side, 3).transpose(2, 3).reshape(-1, 6, side, side, 3)
+    learned = model.run(fields, start='field_to_image', end='field_to_image')
+    scores = dict(six_view_rgb_rmse=foreground_error(views, *multi),
+                  learned_iso_rgb_rmse=foreground_error(learned, *iso))
+    renders, rgb_errors, ious, opacities = [], [], [], []
+    for index, (yaw, pitch) in enumerate(NOVEL):
+        rgb, alpha = render_field(fields, yaw, pitch, side, return_alpha=True)
+        renders.append(rgb.cpu())
+        if collect_opacity:
+            opacities.append(alpha.cpu())
+        rgb_errors.append(foreground_error(rgb, novel[0][:, index], novel[1][:, index]))
+        predicted, truth = alpha >= 0.5, novel[1][:, index] >= 0.5
+        ious.append((predicted & truth).sum((1, 2)) / (predicted | truth).sum((1, 2)).clamp_min(1))
+    scores['novel_rgb_rmse'] = torch.stack(rgb_errors).mean(0)
+    scores['novel_silhouette_iou'] = torch.stack(ious).mean(0)
+    result = {metric: values.tolist() for metric, values in scores.items()}, torch.stack(renders, dim=1), atlas.cpu()
+    return (*result, torch.stack(opacities, dim=1)) if collect_opacity else result
+
+
+def preview(path, examples, headings):
+    import matplotlib.pyplot as plt
+
+    figure, axes = plt.subplots(len(examples), len(headings), figsize=(12, 1.65 * len(examples)), squeeze=False)
+    for axis, label in zip(axes[0], headings):
+        axis.set_title(label, fontsize=10)
+    for row, (label, images) in zip(axes, examples):
+        for axis, image in zip(row, images):
+            axis.imshow(image, origin='lower')
+            axis.set_xticks([])
+            axis.set_yticks([])
+            for spine in axis.spines.values():
+                spine.set_visible(False)
+        row[0].set_ylabel(label, rotation=0, ha='right', va='center', fontsize=10)
+    figure.tight_layout()
+    figure.savefig(path, dpi=115)
+    plt.close(figure)
+
+
+def evaluate(root, number, *, device='cpu', canonical_targets=False, deformations=False):
+    data_root = root / 'radiance-fields-experiments/data'
+    out = data_root / str(number)
+    current = json.loads((out / 'provenance.json').read_text())
+    matched = bool(current.get('pose_matched_targets')) and not canonical_targets
+    prefix = 'canonical-' if canonical_targets and current.get('pose_matched_targets') else ''
+    conditions, trials, seed = CONDITIONS, TRIALS, RECIPE['evaluation_seed']
+    reference_frame = 'input_rotation' if matched else 'canonical'
+    if deformations:
+        prefix, reference_frame = 'deformed-', 'deformed_mesh'
+        conditions, trials, seed = ('canonical', *FAMILIES), 2, DEFORMATION_RECIPE['evaluation_seed']
+    parent = current['parent_experiment']
+    models = {}
+    for n in (parent, number):
+        directory = data_root / str(n)
+        record = json.loads((directory / 'provenance.json').read_text())
+        model = Cycle(Config.from_dict(record['config']))
+        state = torch.load(directory / record['checkpoint'], map_location='cpu', weights_only=True, mmap=True)
+        model.load_state_dict(state['state'])
+        models[str(n)] = model.eval().to(device)
+    config = models[str(number)].config
+    assert models[str(parent)].config == config
+    data = torch.load(out / 'runs' / f'width{config.width}' / 'dataset.pt',
+                      map_location='cpu', weights_only=True, mmap=True)
+    generator = torch.Generator().manual_seed(seed)
+    cases, examples, view_examples = {'seen': {}, 'unseen': {}}, {}, {}
+    blocks = [slice(0, 1), *(slice(start, start + trials)
+                             for start in range(1, 1 + (len(conditions) - 1) * trials, trials))]
+    example_families = {'Apple': 'lattice', 'Synthetic tomato': 'sine_scale', 'spruce': 'box', 'runabout': 'linear'}
+    for cohort, name, obj in cohorts(root, data):
+        side = config.image_side
+        if deformations:
+            inputs, (multi, novel, iso) = deformed_cases(obj, side, generator, trials)
+        else:
+            inputs, angles = image_cases(obj, side, generator)
+            transforms = [None]
+            reference_rows = torch.zeros(len(inputs), dtype=torch.long)
+            if matched:
+                transforms.extend(camera_transform(degrees) for degrees in angles.tolist())
+                reference_rows[1 + TRIALS:] = torch.arange(1, TRIALS + 1).repeat(3)
+            multi, novel, iso = [target_batch(obj, side, cameras, transforms, reference_rows)
+                                 for cameras in ([camera[1:] for camera in FACES], NOVEL, [ISO])]
+        iso = tuple(value[:, 0] for value in iso)
+        family = example_families.get(name, FAMILIES[-1])
+        example_index = blocks[conditions.index(family)].start if deformations else len(inputs) - trials
+        by_model, preview_renders, preview_views = {}, {}, {}
+        for label, model in models.items():
+            values, opacities = {}, []
+            for offset in range(0, len(inputs), 4):
+                block = slice(offset, offset + 4)
+                chunk = inputs[block].to(device)
+                targets = [tuple(value[block].to(device) for value in pair) for pair in (multi, novel, iso)]
+                metrics, renders, atlases, *alpha = score(model, chunk, *targets, collect_opacity=deformations)
+                opacities.extend(alpha)
+                for metric, results in metrics.items():
+                    values.setdefault(metric, []).extend(results)
+                representative = example_index - offset
+                if 0 <= representative < len(chunk):
+                    preview_renders[label] = renders[representative]
+                    preview_views[label] = atlases[representative]
+            if deformations:
+                generated = torch.cat(opacities)
+                expected = novel[1]
+                response = torch.nn.functional.cosine_similarity(
+                    (generated - generated[:1]).flatten(2), (expected - expected[:1]).flatten(2), dim=-1)
+                values['novel_alpha_response_cosine'] = response.mean(1).tolist()
+            by_model[label] = {
+                condition: {metric: mean(scores[block]) for metric, scores in values.items()}
+                for condition, block in zip(conditions, blocks)
+            }
+        cases[cohort][name] = by_model
+        if name in example_families:
+            before, after = preview_renders[str(parent)], preview_renders[str(number)]
+            examples[name] = (inputs[example_index], novel[0][example_index, 0], before[0], after[0],
+                              novel[0][example_index, 1], before[1], after[1])
+            target_atlas = multi[0][example_index].reshape(2, 3, side, side, 3).transpose(1, 2).reshape(2*side, 3*side, 3)
+            view_examples[name] = (inputs[example_index], target_atlas,
+                                   preview_views[str(parent)], preview_views[str(number)])
+        print(f'Image-to-3D evaluation · {cohort} · {name}', flush=True)
+    summary = {}
+    for cohort, objects in cases.items():
+        summary[cohort] = {}
+        for label in models:
+            summary[cohort][label] = {}
+            for condition in conditions:
+                metrics = [rows[label][condition] for rows in objects.values()]
+                summary[cohort][label][condition] = {
+                    metric: mean(row[metric] for row in metrics) for metric in metrics[0]
+                }
+    write_json(out / f'{prefix}image-to-3d-scores.json', dict(parent=parent, experiment=number,
+        reference_frame=reference_frame, evaluation_seed=seed, trials_per_perturbed_condition=trials,
+        cameras=NOVEL, summary=summary, objects=cases))
+    labels = {name: f"{name}\n{family.replace('_', ' ')}" if deformations else name
+              for name, family in example_families.items()}
+    preview(out / f'{prefix}image-to-3d-preview.webp', [(labels[name], examples[name]) for name in labels],
+            ('Image prompt', 'Mesh · view 1', f'Exp. {parent}', f'Exp. {number}',
+             'Mesh · view 2', f'Exp. {parent}', f'Exp. {number}'))
+    preview(out / f'{prefix}image-to-multiview-preview.webp', [(labels[name], view_examples[name]) for name in labels],
+            ('Image prompt', 'Mesh views', f'Exp. {parent} · six views', f'Exp. {number} · six views'))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('experiment', type=int)
+    parser.add_argument('--device', choices=('cuda', 'cpu'), default='cpu')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--canonical-targets', action='store_true', help='Measure against canonical references even for rotation-matched models')
+    mode.add_argument('--deformations', action='store_true', help='Evaluate matched mesh deformations with unseen draws')
+    args = parser.parse_args()
+    torch.set_num_threads(4)
+    evaluate(Path(__file__).resolve().parents[3], args.experiment, device=args.device,
+             canonical_targets=args.canonical_targets, deformations=args.deformations)
+
+
+if __name__ == '__main__':
+    main()

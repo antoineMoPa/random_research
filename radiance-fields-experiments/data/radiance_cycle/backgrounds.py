@@ -10,23 +10,31 @@ RECIPE = dict(version=1, seed=49201, clean_probability=0.25,
               styles=['solid', 'linear', 'radial'], evaluation_seed=49202)
 
 
-def source_transmittance(root, data):
-    """Recover the true isometric alpha, including translucent surfaces."""
+def source_objects(root, data):
+    """Load meshes in the dataset's row order, including recolors."""
     from .color_variants import recolored_object, variant_names
     from .data import object_specs
-    from .mesh import load_object, render_mesh
+    from .mesh import load_object
 
     specs = object_specs(root, data['extra_objects'], data.get('yaw_degrees'))
     by_name = {spec['name']: spec for spec in specs}
     variants = variant_names()
-    transmittance = []
-    for entry, image in zip(data['specs'], data['image']):
+    for entry in data['specs']:
         variant = entry.get('color_variant')
         if variant:
             name, finish = variants[variant]
             obj, *_ = recolored_object(by_name[name], name, finish, variant)
         else:
             obj = load_object(by_name[entry['name']])
+        yield obj
+
+
+def source_transmittance(root, data):
+    """Recover the true isometric alpha, including translucent surfaces."""
+    from .mesh import render_mesh
+
+    transmittance = []
+    for entry, image, obj in zip(data['specs'], data['image'], source_objects(root, data)):
         rgba = torch.from_numpy(render_mesh(obj, *ISO, image.shape[0]))
         clear = 1 - rgba[..., 3:]
         reference = rgba[..., :3] * rgba[..., 3:] + clear * image.new_tensor(BACKGROUND)
