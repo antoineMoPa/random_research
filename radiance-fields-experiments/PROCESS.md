@@ -12,6 +12,6 @@
 Train on host CUDA with [run_radiance_gpu.sh](../scripts/run_radiance_gpu.sh).
 
 To deploy an accepted model, run `.venv/bin/python radiance-fields-experiments/model-viewer/export.py --publish`.
-Stage the printed `.bin` path with `git add --force` and stage `model-viewer/published/weights.json` with it.
+Stage the printed `.bin` path with `git add --force` and stage `radiance-fields-experiments/model-viewer/published/weights.json` with it.
 
 Note to agents: don't edit this file unless explicitly told.
