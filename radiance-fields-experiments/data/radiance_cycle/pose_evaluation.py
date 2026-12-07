@@ -42,7 +42,7 @@ def tomato():
     return normalized_object({'name': 'Synthetic tomato'}, mesh, mesh.visual.vertex_colors / 255)
 
 
-def cohorts(root, data):
+def cohorts(root, data, *, road_van_added=False):
     seen = dict(data, specs=[spec for spec in data['specs'] if spec['name'] in SEEN])
     assert len(seen['specs']) == len(SEEN)
     for spec, obj in zip(seen['specs'], source_objects(root, seen)):
@@ -54,6 +54,9 @@ def cohorts(root, data):
     for name in UNSEEN:
         yield 'unseen', name, load_object(dict(name=name, path=folder / f'{name}.glb', upright=None))
     yield 'unseen', 'Synthetic tomato', tomato()
+    if road_van_added:
+        added = dict(data, specs=[spec for spec in data['specs'] if spec['name'] == 'Road van'])
+        yield 'added', 'Road van', next(source_objects(root, added))
 
 
 def target_images(obj, side, cameras, transform=None):
@@ -90,9 +93,17 @@ def prompt_rgb(premultiplied, background):
     return (rgb.clamp(0, 1) * 255).round() / 255
 
 
-def deformed_cases(obj, side, generator, trials):
-    families = torch.arange(len(FAMILIES)).repeat_interleave(trials)
-    transforms = draw_deformations(len(families), generator, 'cpu', families)
+def deformed_cases(obj, side, generator, trials, *, recipe=DEFORMATION_RECIPE, wave_sweep=False):
+    wave_indices = None
+    if wave_sweep:
+        wave_indices = torch.arange(len(recipe['wave_periods'])).repeat_interleave(trials)
+        families = torch.full_like(wave_indices, FAMILIES.index('sine_scale'))
+    else:
+        families = torch.arange(len(FAMILIES)).repeat_interleave(trials)
+    height = float(obj['mesh'].extents[1])
+    heights = torch.full_like(families, max(height, 0.1), dtype=torch.float32)
+    transforms = draw_deformations(len(families), generator, 'cpu', families, recipe=recipe,
+                                    object_heights=heights, wave_indices=wave_indices)
     original = torch.as_tensor(np.asarray(obj['mesh'].vertices), dtype=torch.float32)[None]
     objects = [obj]
     for index in range(len(families)):
@@ -159,7 +170,7 @@ def preview(path, examples, headings):
     plt.close(figure)
 
 
-def evaluate(root, number, *, device='cpu', canonical_targets=False, deformations=False):
+def evaluate(root, number, *, device='cpu', canonical_targets=False, deformations=False, wave_sweep=False):
     data_root = root / 'radiance-fields-experiments/data'
     out = data_root / str(number)
     current = json.loads((out / 'provenance.json').read_text())
@@ -167,10 +178,19 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
     prefix = 'canonical-' if canonical_targets and current.get('pose_matched_targets') else ''
     conditions, trials, seed = CONDITIONS, TRIALS, RECIPE['evaluation_seed']
     reference_frame = 'input_rotation' if matched else 'canonical'
+    deformation_recipe = DEFORMATION_RECIPE
+    deformations = deformations or wave_sweep
     if deformations:
         prefix, reference_frame = 'deformed-', 'deformed_mesh'
         conditions, trials, seed = ('canonical', *FAMILIES), 2, DEFORMATION_RECIPE['evaluation_seed']
+    if wave_sweep:
+        deformation_recipe = current['image_deformations']
+        if 'broad_wave_height_factors' not in deformation_recipe:
+            raise ValueError('The broad-wave sweep requires an object-relative wave recipe')
+        prefix, conditions = 'broad-wave-', ('canonical', 'ripple', 'broad_short', 'broad_long')
     parent = current['parent_experiment']
+    previous = json.loads((data_root / str(parent) / 'provenance.json').read_text())
+    road_van_added = 'road_van' in current.get('extra_objects', []) and 'road_van' not in previous.get('extra_objects', [])
     models = {}
     for n in (parent, number):
         directory = data_root / str(n)
@@ -188,10 +208,16 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
     blocks = [slice(0, 1), *(slice(start, start + trials)
                              for start in range(1, 1 + (len(conditions) - 1) * trials, trials))]
     example_families = {'Apple': 'lattice', 'Synthetic tomato': 'sine_scale', 'spruce': 'box', 'runabout': 'linear'}
-    for cohort, name, obj in cohorts(root, data):
+    if wave_sweep:
+        example_families = {'Apple': 'ripple', 'Synthetic tomato': 'broad_short',
+                            'spruce': 'broad_long', 'runabout': 'broad_long'}
+    if road_van_added:
+        example_families['Road van'] = 'broad_long' if wave_sweep else 'lattice'
+    for cohort, name, obj in cohorts(root, data, road_van_added=road_van_added):
         side = config.image_side
         if deformations:
-            inputs, (multi, novel, iso) = deformed_cases(obj, side, generator, trials)
+            inputs, (multi, novel, iso) = deformed_cases(obj, side, generator, trials,
+                                                       recipe=deformation_recipe, wave_sweep=wave_sweep)
         else:
             inputs, angles = image_cases(obj, side, generator)
             transforms = [None]
@@ -202,7 +228,7 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
             multi, novel, iso = [target_batch(obj, side, cameras, transforms, reference_rows)
                                  for cameras in ([camera[1:] for camera in FACES], NOVEL, [ISO])]
         iso = tuple(value[:, 0] for value in iso)
-        family = example_families.get(name, FAMILIES[-1])
+        family = example_families.get(name, conditions[-1])
         example_index = blocks[conditions.index(family)].start if deformations else len(inputs) - trials
         by_model, preview_renders, preview_views = {}, {}, {}
         for label, model in models.items():
@@ -229,7 +255,7 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
                 condition: {metric: mean(scores[block]) for metric, scores in values.items()}
                 for condition, block in zip(conditions, blocks)
             }
-        cases[cohort][name] = by_model
+        cases.setdefault(cohort, {})[name] = by_model
         if name in example_families:
             before, after = preview_renders[str(parent)], preview_renders[str(number)]
             examples[name] = (inputs[example_index], novel[0][example_index, 0], before[0], after[0],
@@ -248,9 +274,10 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
                 summary[cohort][label][condition] = {
                     metric: mean(row[metric] for row in metrics) for metric in metrics[0]
                 }
+    metadata = {'wave_recipe': deformation_recipe} if wave_sweep else {}
     write_json(out / f'{prefix}image-to-3d-scores.json', dict(parent=parent, experiment=number,
         reference_frame=reference_frame, evaluation_seed=seed, trials_per_perturbed_condition=trials,
-        cameras=NOVEL, summary=summary, objects=cases))
+        cameras=NOVEL, summary=summary, objects=cases, **metadata))
     labels = {name: f"{name}\n{family.replace('_', ' ')}" if deformations else name
               for name, family in example_families.items()}
     preview(out / f'{prefix}image-to-3d-preview.webp', [(labels[name], examples[name]) for name in labels],
@@ -267,10 +294,11 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--canonical-targets', action='store_true', help='Measure against canonical references even for rotation-matched models')
     mode.add_argument('--deformations', action='store_true', help='Evaluate matched mesh deformations with unseen draws')
+    mode.add_argument('--wave-sweep', action='store_true', help='Evaluate the three sine-wave bands of an object-relative recipe')
     args = parser.parse_args()
     torch.set_num_threads(4)
     evaluate(Path(__file__).resolve().parents[3], args.experiment, device=args.device,
-             canonical_targets=args.canonical_targets, deformations=args.deformations)
+             canonical_targets=args.canonical_targets, deformations=args.deformations, wave_sweep=args.wave_sweep)
 
 
 if __name__ == '__main__':

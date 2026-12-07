@@ -14,6 +14,8 @@ RECIPE = dict(version=1, seed=48126, evaluation_seed=48127, families=list(FAMILI
               scale=0.055, wave_amplitude=0.065, wave_periods=[0.65, 1.0, 1.55],
               offset=0.06, linear=0.045, box=0.075, lattice=0.045, lattice_side=3,
               teacher_render_side=48, teacher_ray_steps=32)
+LARGE_WAVE_RECIPE = dict(RECIPE, version=2, wave_amplitudes=[0.065, 0.195, 0.195],
+                         broad_wave_height_factors=[0.75, 1.25])
 
 
 class Deformation(NamedTuple):
@@ -24,23 +26,33 @@ class Deformation(NamedTuple):
     lattice: torch.Tensor
 
 
-def draw_deformations(count, generator, device, families=None):
+def draw_deformations(count, generator, device, families=None, *, recipe=RECIPE,
+                      object_heights=None, wave_indices=None):
     def symmetric(*shape):
         return torch.rand((count, *shape), generator=generator, device=device) * 2 - 1
 
     if families is None:
         families = torch.randint(len(FAMILIES), (count,), generator=generator, device=device)
     scale, sine, offset, linear, box, lattice = [(families == i) for i in range(len(FAMILIES))]
-    matrix = torch.eye(3, device=device) * (1 + symmetric(1, 1) * RECIPE['scale'] * scale[:, None, None])
-    matrix = matrix + symmetric(3, 3) * RECIPE['linear'] * linear[:, None, None]
-    translation = symmetric(3) * RECIPE['offset'] * offset[:, None]
-    period_indices = torch.randint(len(RECIPE['wave_periods']), (count,), generator=generator, device=device)
-    periods = matrix.new_tensor(RECIPE['wave_periods'])[period_indices]
-    wave = torch.stack((symmetric() * RECIPE['wave_amplitude'] * sine,
+    matrix = torch.eye(3, device=device) * (1 + symmetric(1, 1) * recipe['scale'] * scale[:, None, None])
+    matrix = matrix + symmetric(3, 3) * recipe['linear'] * linear[:, None, None]
+    translation = symmetric(3) * recipe['offset'] * offset[:, None]
+    period_count = len(recipe['wave_periods'])
+    sampled = torch.randint(period_count, (count,), generator=generator, device=device)
+    indices = sampled if wave_indices is None else wave_indices
+    periods = matrix.new_tensor(recipe['wave_periods']).expand(count, -1)
+    if 'broad_wave_height_factors' in recipe:
+        if object_heights is None:
+            raise ValueError('Object-relative wave periods require the object heights')
+        broad_periods = object_heights[:, None] * matrix.new_tensor(recipe['broad_wave_height_factors'])
+        periods = torch.cat((periods[:, :1], broad_periods), dim=1)
+    periods = periods.gather(1, indices[:, None])[:, 0]
+    amplitudes = matrix.new_tensor(recipe.get('wave_amplitudes', [recipe['wave_amplitude']] * period_count))
+    wave = torch.stack((symmetric() * amplitudes[indices] * sine,
                         2 * math.pi / periods, symmetric() * math.pi), dim=-1)
-    box_amount = symmetric(2) * RECIPE['box'] * box[:, None]
-    side = RECIPE['lattice_side']
-    lattice_offsets = symmetric(3, side, side, side) * RECIPE['lattice'] * lattice[:, None, None, None, None]
+    box_amount = symmetric(2) * recipe['box'] * box[:, None]
+    side = recipe['lattice_side']
+    lattice_offsets = symmetric(3, side, side, side) * recipe['lattice'] * lattice[:, None, None, None, None]
     return Deformation(matrix, translation, wave, box_amount, lattice_offsets)
 
 
@@ -83,6 +95,14 @@ def coordinate_grid(fields):
     return torch.stack(torch.meshgrid(axis, axis, axis, indexing='ij'), dim=-1).reshape(1, -1, 3)
 
 
+def field_heights(fields):
+    occupied = (fields[..., 3] > 0).any(dim=(1, 3))
+    axis = torch.linspace(-1, 1, occupied.shape[1], device=fields.device)
+    bottom = torch.where(occupied, axis, 1).amin(dim=1)
+    top = torch.where(occupied, axis, -1).amax(dim=1)
+    return (top - bottom).clamp_min(0.1)
+
+
 def teacher_rgba(fields, camera, side):
     rendered_side = min(side, RECIPE['teacher_render_side'])
     rgb, opacity = render_field(fields, *camera, side=rendered_side, steps=RECIPE['teacher_ray_steps'],
@@ -105,8 +125,10 @@ def deformation_targets(data, step, xyz):
     fields = data['field']
     transforms = data['deformation_pose_transforms']
     device = fields.device
-    generator = torch.Generator(device=device).manual_seed(RECIPE['seed'] + step)
-    deformation = draw_deformations(len(fields), generator, device)
+    recipe = data.get('deformation_recipe', RECIPE)
+    generator = torch.Generator(device=device).manual_seed(recipe['seed'] + step)
+    deformation = draw_deformations(len(fields), generator, device, recipe=recipe,
+                                    object_heights=data.get('deformation_object_heights'))
     indices, shifts = draw_poses(len(fields), transforms.shape[1] - 1, device, step,
                                 canonical_probability=0, max_shift_fraction=data['pose_shift_fraction'])
     rows = torch.arange(len(fields), device=device)

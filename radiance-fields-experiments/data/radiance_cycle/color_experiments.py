@@ -14,7 +14,7 @@ from .color_variants import PALETTES, append_color_variants, variant_names
 from .core import BACKGROUND, Config, Cycle, render_field
 from .data import embed_prompt_variations, expanded_prompt_variations
 from .experiment import CheckpointPolicy, continue_joint, noise_diagnostics
-from .deformation import RECIPE as DEFORMATION_RECIPE
+from .deformation import LARGE_WAVE_RECIPE, RECIPE as DEFORMATION_RECIPE, field_heights
 from .image_pose import (EXPANDED_RECIPE, MATCHED_TARGETS, RECIPE as POSE_RECIPE, matched_atlases,
                          pose_angles, pose_bank, pose_transforms)
 from .object_series import ERROR_KEY, physical_quality_gate
@@ -413,7 +413,7 @@ def train_repair(root, data, candidate_checkpoint, directory, failures, config, 
 def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, prior_repair_steps=0,
                    preserve_dataset=False, field_width=None, field_side=None, learning_rate=None, trial=None,
                    image_backgrounds=False, image_pose=False, match_image_rotation=False,
-                   expand_image_poses=False, deform_images=False):
+                   expand_image_poses=False, deform_images=False, broad_deformation_waves=False):
     parent = number - 1 if parent is None else parent
     reuse_parent_recipe = preserve_dataset or (number >= ROAD_VAN_FIRST_EXPERIMENT and number not in RECIPES)
     support = root / 'radiance-fields-experiments/data'
@@ -426,6 +426,9 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         raise ValueError('Expanded image poses require rotation-matched targets')
     if deform_images and not match_image_rotation:
         raise ValueError('Image deformations require rotation-matched targets')
+    if broad_deformation_waves and not deform_images:
+        raise ValueError('Broad deformation waves require image deformations')
+    deformation_recipe = LARGE_WAVE_RECIPE if broad_deformation_waves else DEFORMATION_RECIPE
     pose_recipe = EXPANDED_RECIPE if expand_image_poses else POSE_RECIPE
     image_pose = image_pose or match_image_rotation
     image_backgrounds = image_backgrounds or image_pose
@@ -548,7 +551,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         if match_image_rotation:
             recipe['pose_matched_targets'] = MATCHED_TARGETS
         if deform_images:
-            recipe['image_deformations'] = DEFORMATION_RECIPE
+            recipe['image_deformations'] = deformation_recipe
         if recipe_path.exists() and read_json(recipe_path) != recipe:
             raise ValueError(f'Image augmentation recipe differs at {recipe_path}')
         if checkpoint.exists() and not recipe_path.exists():
@@ -557,7 +560,10 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         if deform_images:
             transforms = pose_transforms(pose_angles(len(data['specs']), pose_recipe))
             training_data = dict(data, deformation_pose_transforms=transforms,
-                                 pose_shift_fraction=pose_recipe['max_shift_fraction'])
+                                 pose_shift_fraction=pose_recipe['max_shift_fraction'],
+                                 deformation_recipe=deformation_recipe)
+            if broad_deformation_waves:
+                training_data['deformation_object_heights'] = field_heights(data['field'])
         elif image_pose:
             bank_path = run / 'source-poses.pt'
             parent_bank = source_dataset.with_name(bank_path.name)
@@ -722,7 +728,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     if match_image_rotation:
         provenance['pose_matched_targets'] = MATCHED_TARGETS
     if deform_images:
-        provenance['image_deformations'] = DEFORMATION_RECIPE
+        provenance['image_deformations'] = deformation_recipe
     if not require_per_object:
         provenance['quality_criterion'] = 'mean'
     with TemporaryDirectory(dir=out) as temporary:
