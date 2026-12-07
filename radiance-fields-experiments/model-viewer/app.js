@@ -74,6 +74,7 @@ if(gl){
      button.disabled = false;
      return;
    }
+   $('#result-image-title').textContent = data.fromImage ? 'Image prompt' : 'First impression';
    paint($('#image'), data.image);
    paint($('#views'), data.views, 64);
    gl.bindTexture(gl.TEXTURE_3D, texture);
@@ -107,9 +108,13 @@ if(gl){
  }, { passive: false });
 }else{status.textContent='This viewer requires WebGL 2.';button.disabled=true;}
 const confirmation = $('#download-confirmation');
+const promptForm = $('#prompt-form');
 const promptInput = $('#prompt');
 const promptPicker = $('#experiment-prompts');
-let downloadApproved = false;
+const imageInput = $('#prompt-image');
+const clearImage = $('#clear-image');
+let experimentDownloadApproved = false;
+let encoderDownloadApproved = false;
 const modelManifest = loadModelManifest().then(model => {
   if (model.experiment) {
     const label = `Experiment ${model.experiment}${model.tuned ? ' · regularized' : ''}`;
@@ -140,6 +145,18 @@ promptInput.addEventListener('input', () => {
   promptPicker.value = promptInput.value;
   if (promptPicker.selectedIndex < 0) promptPicker.selectedIndex = 0;
 });
+function updatePromptAction() {
+  const fromImage = imageInput.files.length > 0;
+  button.textContent = fromImage ? 'Generate from image →' : 'Generate from text →';
+  clearImage.hidden = !fromImage;
+}
+imageInput.addEventListener('change', updatePromptAction);
+clearImage.addEventListener('click', () => {
+  imageInput.value = '';
+  updatePromptAction();
+  imageInput.focus();
+});
+updatePromptAction();
 
 async function hasCachedEncoderWeights() {
   if (encoder) return true;
@@ -152,41 +169,92 @@ async function hasCachedEncoderWeights() {
   }
 }
 
-button.addEventListener('click', async () => {
+promptForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (button.disabled) return;
+  const file = imageInput.files[0];
   const prompt = promptInput.value.trim();
-  if (!prompt) {
-    status.textContent = 'Enter an object description first.';
-    return;
-  }
-  if (downloadApproved) {
-    generate(prompt);
+  const fromImage = Boolean(file);
+  if (!file && !prompt) {
+    status.textContent = 'Enter an object description or choose an image.';
+    promptInput.focus();
     return;
   }
   button.disabled = true;
   const manifest = await modelManifest;
   if (!manifest) return;
-  const [encoderCached, experimentCached] = await Promise.all([
-    hasCachedEncoderWeights(), hasCachedExperimentWeights(manifest),
-  ]);
-  if (encoderCached && experimentCached) {
-    generate(prompt);
-    return;
-  }
-  button.disabled = false;
-  const downloadMB = (encoderCached ? 0 : 90) + (experimentCached ? 0 : Math.round((manifest.weight_bytes ?? 30e6) / 1e6));
-  $('#download-description').textContent = `This will download about ${downloadMB} MB of model weights.`;
-  confirmation.returnValue = '';
-  confirmation.addEventListener('close', () => {
-    if (confirmation.returnValue === 'download') {
-      downloadApproved = true;
-      generate(prompt);
+  let image;
+  if (fromImage) {
+    try {
+      image = await readPromptImage(file, manifest.config.image_side);
+    } catch {
+      status.textContent = 'Could not read that image. Choose a PNG, JPEG, or WebP.';
+      button.disabled = false;
+      imageInput.focus();
+      return;
     }
-  }, { once: true });
-  confirmation.showModal();
+  }
+  const [encoderReady, experimentReady] = await Promise.all([
+    fromImage || encoderDownloadApproved || hasCachedEncoderWeights(),
+    experimentDownloadApproved || hasCachedExperimentWeights(manifest),
+  ]);
+  if (!encoderReady || !experimentReady) {
+    const downloadMB = (encoderReady ? 0 : 90)
+      + (experimentReady ? 0 : Math.round((manifest.weight_bytes ?? 30e6) / 1e6));
+    $('#download-description').textContent = `This will download about ${downloadMB} MB of model weights.`;
+    confirmation.returnValue = '';
+    const approved = await new Promise(resolve => {
+      confirmation.addEventListener('close', () => {
+        resolve(confirmation.returnValue === 'download');
+      }, { once: true });
+      confirmation.showModal();
+    });
+    if (!approved) {
+      button.disabled = false;
+      button.focus();
+      return;
+    }
+    experimentDownloadApproved ||= !experimentReady;
+    encoderDownloadApproved ||= !encoderReady;
+  }
+  status.textContent = 'Preparing the model…';
+  if (fromImage) {
+    worker.postMessage({ image, manifest }, [image.buffer]);
+  } else {
+    generateFromText(prompt, manifest);
+  }
 });
 
-async function generate(prompt) {
-  button.disabled = true;
+async function readPromptImage(file, side) {
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = side;
+  const context = canvas.getContext('2d');
+  try {
+    // Match the training background for transparent pixels and letterboxing.
+    context.fillStyle = '#11131a';
+    context.fillRect(0, 0, side, side);
+    const scale = side / Math.max(bitmap.width, bitmap.height);
+    const width = bitmap.width * scale;
+    const height = bitmap.height * scale;
+    context.drawImage(bitmap, (side - width) / 2, (side - height) / 2, width, height);
+  } finally {
+    bitmap.close();
+  }
+  const { data } = context.getImageData(0, 0, side, side);
+  const rgb = new Float32Array(side * side * 3);
+  for (let y = 0; y < side; y++) {
+    // Canvas pixels start at the top left and the model starts at the bottom left.
+    for (let x = 0; x < side; x++) {
+      const source = ((side - 1 - y) * side + x) * 4;
+      const target = (y * side + x) * 3;
+      for (let c = 0; c < 3; c++) rgb[target + c] = data[source + c] / 255;
+    }
+  }
+  return rgb;
+}
+
+async function generateFromText(prompt, manifest) {
   try {
     if (!encoder) {
       status.textContent = 'Loading the MiniLM text encoder…';
@@ -195,8 +263,6 @@ async function generate(prompt) {
     }
     status.textContent = 'Encoding description…';
     const result = await encoder(prompt, { pooling: 'mean', normalize: false, truncation: true, max_length: 128 });
-    const manifest = await modelManifest;
-    if (!manifest) return;
     worker.postMessage({ embedding: result.data, manifest });
   } catch (error) {
     status.textContent = 'Could not load or run the text encoder: ' + error.message;

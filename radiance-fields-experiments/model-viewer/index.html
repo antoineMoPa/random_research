@@ -1,6 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Radiance model viewer</title><link rel="stylesheet" href="style.css"></head><body>
-<main><header><a id="experiment-link" href="../../experiments/index.html">← Experiments</a><p class="eyebrow" id="model-label">Bundled model</p><h1>Imagine an object.</h1><p>Turn a description into a learned image, six views and a rotatable radiance field. Everything runs in your browser.</p></header>
-<section class="input"><label for="prompt">Object description</label><div class="entry"><input id="prompt" value="An apple." maxlength="1000" placeholder="Describe an object"><button id="run">Generate →</button></div>
+<main><header><a id="experiment-link" href="../../experiments/index.html">← Experiments</a><p class="eyebrow" id="model-label">Bundled model</p><h1>Imagine an object.</h1><p>Turn a description or an image into six views and a rotatable radiance field. Everything runs in your browser.</p></header>
+<form id="prompt-form" class="input">
+<div class="prompt-fields">
+<div>
+<label for="prompt">Object description</label><input id="prompt" value="An apple." maxlength="1000" placeholder="Describe an object">
 <div class="experiment-prompt-picker">
   <label for="experiment-prompts">Notebook prompt</label>
   <select id="experiment-prompts">
@@ -31,13 +34,23 @@
   </select>
   <p class="hint">Choose an object to fill in its exact notebook description. You can edit the description before generating.</p>
 </div>
-<p id="status" role="status" aria-live="polite">Ready to generate.</p></section>
+</div>
+<div>
+  <label for="prompt-image">Object image</label>
+  <input id="prompt-image" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="image-hint">
+  <p class="hint" id="image-hint">A PNG, JPEG, or WebP takes precedence over the description. A centered object on a dark background works best.</p>
+  <button id="clear-image" type="button" hidden>Remove image</button>
+</div>
+</div>
+<button id="run" type="submit">Generate from text →</button>
+<p id="status" role="status" aria-live="polite">Ready to generate.</p>
+</form>
 <dialog id="download-confirmation" class="panel" aria-labelledby="download-title" aria-describedby="download-description">
   <h2 id="download-title">Download model weights?</h2>
-  <p id="download-description">This will download about 120 MB of weights for the text encoder and radiance model.</p>
+  <p id="download-description">This will download the model weights needed to generate.</p>
   <form method="dialog" class="dialog-actions">
     <button value="cancel" class="dialog-cancel" autofocus>Cancel</button>
     <button value="download">Download and generate</button>
   </form>
 </dialog>
-<section class="results"><div class="volume panel"><div class="panel-head"><div><span>01 / RADIANCE FIELD</span><h2>Explore the object</h2></div><span>DRAG TO ROTATE</span></div><canvas id="volume" width="512" height="512" aria-label="Rotatable generated radiance field"></canvas><p class="hint">Drag to rotate · scroll to zoom · the field is a learned approximation, not a mesh.</p></div><div class="side"><div class="panel"><div class="panel-head"><div><span>02 / IMAGE</span><h2>First impression</h2></div></div><canvas id="image" width="64" height="64"></canvas></div><div class="panel"><div class="panel-head"><div><span>03 / SIX VIEWS</span><h2>Imagined perspectives</h2></div></div><canvas id="views" width="192" height="128"></canvas><div class="labels"><span>−X</span><span>+X</span><span>−Y</span><span>+Y</span><span>−Z</span><span>+Z</span></div></div></div></section><footer>Text → image → six views → field. Predictions may be blurry or unlike the prompt.</footer></main><script type="module" src="app.js"></script></body></html>
+<section class="results"><div class="volume panel"><div class="panel-head"><div><span>01 / RADIANCE FIELD</span><h2>Explore the object</h2></div><span>DRAG TO ROTATE</span></div><canvas id="volume" width="512" height="512" aria-label="Rotatable generated radiance field"></canvas><p class="hint">Drag to rotate · scroll to zoom · the field is a learned approximation, not a mesh.</p></div><div class="side"><div class="panel"><div class="panel-head"><div><span>02 / IMAGE</span><h2 id="result-image-title">First impression</h2></div></div><canvas id="image" width="64" height="64" aria-labelledby="result-image-title"></canvas></div><div class="panel"><div class="panel-head"><div><span>03 / SIX VIEWS</span><h2>Imagined perspectives</h2></div></div><canvas id="views" width="192" height="128"></canvas><div class="labels"><span>−X</span><span>+X</span><span>−Y</span><span>+Y</span><span>−Z</span><span>+Z</span></div></div></div></section><footer>Predictions may be blurry or unlike the prompt.</footer></main><script type="module" src="app.js"></script></body></html>

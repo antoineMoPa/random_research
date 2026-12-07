@@ -71,17 +71,20 @@ function stage(input,name,outputSize) {
  for(let t=0;t<T;t++)for(let j=0;j<W;j++){let v=mb[t];for(let s=0;s<T;s++)v+=mw[t*T+s]*x[s*W+j];mixed[t*W+j]=x[t*W+j]+v;}
  const y=linear(mixed,get('output.weight'),get('output.bias'),W,outchunk);for(let i=0;i<y.length;i++)y[i]=1/(1+Math.exp(-y[i]));return y.slice(0, outputSize);
 }
-self.onmessage = async ({ data: { embedding, manifest } }) => {
+self.onmessage = async ({ data: { embedding, image, manifest } }) => {
   try {
     await load(manifest);
-    self.postMessage({ status: 'Running text → image…' });
-    const image = stage(embedding, 'text_to_image', 64 * 64 * 3);
+    const fromImage = image !== undefined;
+    if (!fromImage) {
+      self.postMessage({ status: 'Running text → image…' });
+      image = stage(embedding, 'text_to_image', manifest.config.image_side ** 2 * 3);
+    }
     self.postMessage({ status: 'Running image → six views…' });
     const views = stage(image, 'image_to_multiview', 6 * image.length);
     self.postMessage({ status: 'Running six views → radiance field…' });
     const fieldSide = manifest.config.field_side;
     const field = stage(views, 'multiview_to_field', fieldSide ** 3 * 4);
-    self.postMessage({ image, views, field, fieldSide }, [image.buffer, views.buffer, field.buffer]);
+    self.postMessage({ image, views, field, fieldSide, fromImage }, [image.buffer, views.buffer, field.buffer]);
   } catch (error) {
     self.postMessage({ error: error.message });
   }
