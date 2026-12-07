@@ -175,6 +175,7 @@ This compares linear RGB error, not a percentage of a logarithmic PSNR score. Ph
         n.cells[1].source += (
             '\nfrom radiance_cycle.data import expanded_prompt_variations, embed_prompt_variations\n'
             'from radiance_cycle.object_series import PROMPT_DROPOUT, assess_prompt_variations\n'
+            'from radiance_cycle.reporting import save_prompt_set\n'
         )
         n.cells[4].source += (
             '\n\nTrain on alternate input phrasings and apply 1% embedding dropout. '
@@ -185,7 +186,7 @@ This compares linear RGB error, not a percentage of a logarithmic PSNR score. Ph
             "prompts = expanded_prompt_variations(data['specs'], paraphrases)\n"
             "training_prompts = prompts['training'] + [prompts['training'][3]]\n"
             "data['text_variants'] = embed_prompt_variations(training_prompts, ROOT)\n"
-            "write_json(ARTIFACTS / 'prompts.json', prompts)\n"
+            "RECORD['prompt_set'] = save_prompt_set(SUPPORT, prompts)\n"
         )
         n.cells[5].source = n.cells[5].source.replace("RECORD['dataset_sha256']", variant_setup + "RECORD['dataset_sha256']", 1)
         n.cells[5].source = n.cells[5].source.replace(

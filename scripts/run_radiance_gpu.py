@@ -15,7 +15,9 @@ def main():
     parser.add_argument('--field-side', type=int, help='Double the parent voxel grid side')
     parser.add_argument('--learning-rate', type=float)
     parser.add_argument('--preserve-dataset', action='store_true')
-    parser.add_argument('--tune', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--image-backgrounds', action='store_true', help='Vary source image backdrops during training')
+    mode.add_argument('--tune', action='store_true')
     parser.add_argument('--launch-deadline', type=int, help='UTC epoch seconds for the last training launch')
     parser.add_argument('--wait-for-parent', action='store_true')
     args = parser.parse_args()
@@ -51,7 +53,7 @@ def main():
         from radiance_cycle.final_preview import standard_report_format
         model, data, _, _ = run_experiment(root, args.number, parent=parent, steps=args.steps,
             preserve_dataset=args.preserve_dataset, field_width=args.field_width, field_side=args.field_side,
-            learning_rate=args.learning_rate)
+            learning_rate=args.learning_rate, image_backgrounds=args.image_backgrounds)
         out = root / 'radiance-fields-experiments/data' / str(args.number)
         standard_report_format(model, data, out / 'pipeline-preview.html',
                                title=f'Experiment {args.number} · Full radiance pipeline')

@@ -11,7 +11,7 @@ import torch
 from .color_experiments import read_json, run_experiment
 from .core import Config, Cycle
 from .final_preview import standard_report_format
-from .reporting import write_json
+from .reporting import save_prompt_set, write_json
 
 
 def _physical_scores(directory):
@@ -109,7 +109,9 @@ def tune_growth(root, number, parent, *, short_steps=500, long_steps=1500):
     data = torch.load(dataset_path, weights_only=True, map_location='cpu')
     standard_report_format(model, data, out / 'pipeline-preview.html',
                            title=f'Experiment {number} · Full radiance pipeline')
-    for filename in ('prompts.json', 'quality-gate.json', 'relative-quality-gate.json',
+    if 'prompt_set' not in record:
+        record['prompt_set'] = save_prompt_set(base, read_json(winner / 'prompts.json'))
+    for filename in ('quality-gate.json', 'relative-quality-gate.json',
                      'color-composition.json', 'color-preview.webp'):
         shutil.copyfile(winner / filename, out / filename)
     record['checkpoint'] = str(checkpoint.relative_to(out))

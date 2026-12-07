@@ -9,13 +9,14 @@ from tempfile import TemporaryDirectory
 
 import torch
 
+from .backgrounds import RECIPE as BACKGROUND_RECIPE, evaluate_backgrounds, source_transmittance
 from .color_variants import PALETTES, append_color_variants, variant_names
 from .core import BACKGROUND, Config, Cycle, render_field
 from .data import embed_prompt_variations, expanded_prompt_variations
 from .experiment import CheckpointPolicy, continue_joint, noise_diagnostics
 from .object_series import ERROR_KEY, physical_quality_gate
 from .orientation import SOURCE_FRONTS, VAN_FRONT, aligned_experiment_dataset, finer_field_dataset
-from .reporting import write_json
+from .reporting import save_prompt_set, write_json
 
 CAMERAS = ((31, 17), (211, -23), (77, 52))
 TARGETS = ('text', 'image', 'multiview', 'field', 'heldout')
@@ -396,7 +397,8 @@ def train_repair(root, data, candidate_checkpoint, directory, failures, config, 
 
 
 def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, prior_repair_steps=0,
-                   preserve_dataset=False, field_width=None, field_side=None, learning_rate=None, trial=None):
+                   preserve_dataset=False, field_width=None, field_side=None, learning_rate=None, trial=None,
+                   image_backgrounds=False):
     parent = number - 1 if parent is None else parent
     support = root / 'radiance-fields-experiments/data'
     out = support / str(number)
@@ -404,6 +406,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         if not preserve_dataset or not trial or Path(trial).name != trial or trial in ('.', '..'):
             raise ValueError('Expected a trial name in a fixed-dataset continuation')
         out = out / 'runs' / 'tuning' / trial
+    if image_backgrounds and (not preserve_dataset or field_side is not None or field_width is not None):
+        raise ValueError('Image background experiments require the parent dataset and architecture')
     base = support / str(parent)
     parent_record = read_json(base / 'provenance.json')
     if preserve_dataset:
@@ -476,7 +480,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         with_trim, trim_transfers = composed_trim_embeddings(data, data)
         if trim_transfers:
             data['text_variants'] = torch.cat((data['text_variants'], with_trim.unsqueeze(0)))
-    write_json(out / 'prompts.json', {
+    prompt_set = save_prompt_set(support, {
         'objects': [spec['name'] for spec in data['specs']], **prompts,
         'cross_object_color_augmentation': transfers,
         'anchored_color_augmentation': anchor_transfers,
@@ -512,6 +516,17 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         repair = dict(repair_steps=repair_steps + prior_repair_steps,
                       repair_objects=sorted(set(failures + previous_failures)),
                       repair_source_sha256=hash_file(candidate_checkpoint))
+    training_data = data
+    if image_backgrounds:
+        recipe_path = run / 'image-background-recipe.json'
+        if recipe_path.exists() and read_json(recipe_path) != BACKGROUND_RECIPE:
+            raise ValueError(f'Image background recipe differs at {recipe_path}')
+        if checkpoint.exists() and not recipe_path.exists():
+            raise ValueError(f'Existing checkpoint has no image background recipe at {checkpoint}')
+        write_json(recipe_path, BACKGROUND_RECIPE)
+        training_data = dict(data, source_transmittance=source_transmittance(root, data))
+    elif (run / 'image-background-recipe.json').exists():
+        raise ValueError('Existing run uses image background augmentation')
     if checkpoint.exists():
         model = Cycle(config)
         saved = torch.load(checkpoint, weights_only=True, map_location='cpu')
@@ -528,10 +543,11 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         model = train_repair(root, data, candidate_checkpoint, repair_run, failures,
                              config, repair_steps, device, dropout)
     else:
-        model, _ = continue_joint(data, config, source.parent, run, steps=steps,
+        model, _ = continue_joint(training_data, config, source.parent, run, steps=steps,
             report_every=250, device=device,
             deadline=float(os.environ.get('RADIANCE_TRAINING_DEADLINE', 'inf')),
-            checkpoint_policy=CheckpointPolicy.PHASE_ENDS, text_dropout=dropout,
+            checkpoint_policy=(CheckpointPolicy.TRAINING_ONLY if image_backgrounds
+                               else CheckpointPolicy.PHASE_ENDS), text_dropout=dropout,
             learning_rate=learning_rate, launch_deadline=launch_deadline)
     model.cpu().eval()
 
@@ -571,7 +587,11 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     color['seen_short'] = color_diagnostics(
         model, data, short_color_prompts(root, data), data['color_variants'])
     if held_out_variants:
-        library = extend_dataset(root, config, data, held_out_variants, run / 'composition-targets.pt')
+        composition = run / 'composition-targets.pt'
+        parent_composition = source_dataset.with_name(composition.name)
+        if image_backgrounds and parent_composition.is_file():
+            composition = parent_composition
+        library = extend_dataset(root, config, data, held_out_variants, composition)
         keys = [spec.get('color_variant') for spec in library['specs']]
         if not all(keys.index(variant) >= len(data['specs']) for variant in held_out_variants):
             raise ValueError('A composition target leaked into training')
@@ -606,6 +626,14 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             color['unseen_paint_transfer'] = color_diagnostics(
                 model, library, [('paint_transfer', None)], painted,
                 preview.setdefault('unseen_paint_transfer', {}), field_override=torch.stack(fields))
+    if image_backgrounds:
+        if not held_out_variants:
+            parent_model = Cycle(parent_config)
+            parent_model.load_state_dict(torch.load(source, weights_only=True, map_location='cpu')['state'])
+        background_scores = evaluate_backgrounds(
+            {str(parent): parent_model.eval(), str(number): model}, data,
+            training_data['source_transmittance'])
+        write_json(out / 'image-background-scores.json', background_scores)
     write_json(out / 'color-composition.json', color)
     for kind, results in color.items():
         votes = [row['prefers_requested'] for group in results.values() for row in group.values()]
@@ -620,7 +648,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         source_checkpoint_sha256=parent_record['checkpoint_sha256'],
         dataset_sha256=hash_file(dataset_path), checkpoint=str(checkpoint.relative_to(out)),
         object_count=len(data['specs']), checkpoint_sha256=hash_file(checkpoint),
-        quality_accepted=accepted, **repair)
+        quality_accepted=accepted, prompt_set=prompt_set, **repair)
     if preserve_dataset:
         parameter_count = sum(parameter.numel() for parameter in model.parameters())
         parent_parameter_count = (parameter_count if config == parent_config else
@@ -634,6 +662,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     if number in (39, 40):
         provenance.update(van_front_camera_yaw=VAN_FRONT, parent_quality_accepted=parent_record['quality_accepted'],
                           base_object_count=len(data['specs']) - len(data['color_variants']))
+    if image_backgrounds:
+        provenance['image_backgrounds'] = BACKGROUND_RECIPE
     if not require_per_object:
         provenance['quality_criterion'] = 'mean'
     with TemporaryDirectory(dir=out) as temporary:

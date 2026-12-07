@@ -7,6 +7,7 @@ import math
 import time
 import torch
 from torch.nn import functional as F
+from .backgrounds import training_images
 from .core import (Config, Cycle, DirectField, STAGES, field_loss, render_field,
                    save_modules, ISO, BACKGROUND)
 
@@ -14,6 +15,7 @@ from .core import (Config, Cycle, DirectField, STAGES, field_loss, render_field,
 class CheckpointPolicy(Enum):
     REPORTS = "reports"
     PHASE_ENDS = "phase_ends"
+    TRAINING_ONLY = "training_only"
 
 
 def psnr(a,b):
@@ -24,12 +26,13 @@ def targets(data):
     return (data['text'],data['image'],data['multiview'],data['field'],data['image'],data['text'])
 
 
-def cycle_losses(model, data, teacher=False, text_input=None):
+def cycle_losses(model, data, teacher=False, text_input=None, image_input=None):
     values = targets(data)
     if text_input is None:
         text_input = values[0]
     if teacher:
-        inputs = (text_input, *values[1:])
+        image_input = values[1] if image_input is None else image_input
+        inputs = (text_input, image_input, *values[2:4], image_input)
         outputs = {name:model.stages[name](value) for name,value in zip(STAGES,inputs)}
     else:
         outputs = model(text_input)
@@ -150,7 +153,11 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 alternative = variants[(choices - 1).clamp_min(0), rows]
                 text_input = torch.where(choices[:, None] == 0, text_input, alternative)
             text_input = F.dropout(text_input, p=text_dropout, training=model.training)
-            losses, outputs = cycle_losses(model,data,teacher=phase=='independent',text_input=text_input)
+            image_input = None
+            if 'source_transmittance' in data:
+                image_input = training_images(data['image'], data['source_transmittance'], step)
+            losses, outputs = cycle_losses(model, data, teacher=phase=='independent',
+                                           text_input=text_input, image_input=image_input)
             loss = sum(losses.values())
             if high_resolution:
                 if not torch.isfinite(loss):
@@ -159,7 +166,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 del outputs
             # Keep independent entry points usable after end-to-end fine-tuning.
             if phase in ('joint', 'post_joint'):
-                local, outputs = cycle_losses(model,data,teacher=True)
+                local, outputs = cycle_losses(model, data, teacher=True, image_input=image_input)
                 auxiliary = 0.5 * sum(local.values())
                 if high_resolution:
                     if not torch.isfinite(auxiliary):
@@ -178,15 +185,20 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 record=dict(phase=phase,step=step,**{k:float(v.detach()) for k,v in losses.items()})
                 history.append(record)
                 print(phase,step,' '.join(f'{k}={v:.5f}' for k,v in record.items() if isinstance(v,float)),flush=True)
-                if checkpoint_policy is CheckpointPolicy.PHASE_ENDS:
+                if checkpoint_policy is not CheckpointPolicy.REPORTS:
                     (directory/'progress.json').write_text(json.dumps(record,indent=2))
                     if step != steps:
                         continue
                 checkpoint = directory/f'{phase}-{step:05d}'
                 model.eval()
-                save_modules(model,checkpoint)
+                checkpoint.mkdir(exist_ok=True)
+                staged = checkpoint / 'training.tmp.pt'
                 torch.save(dict(version=1,config=asdict(config),state=model.state_dict(),optimizer=optimizer.state_dict(),
-                                phase=phase,step=step,history=history),checkpoint/'training.pt')
+                                phase=phase,step=step,history=history), staged)
+                staged.replace(checkpoint / 'training.pt')
+                if checkpoint_policy is CheckpointPolicy.TRAINING_ONLY:
+                    continue
+                save_modules(model,checkpoint)
                 with torch.no_grad():
                     _,outputs = cycle_losses(model,data)
                     torch.save({k:v.cpu() for k,v in outputs.items()},checkpoint/'intermediates.pt')

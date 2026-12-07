@@ -1,6 +1,8 @@
 """Presentation labels keep measurement direction beside every displayed score."""
+import hashlib
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 METRICS = {
@@ -41,3 +43,21 @@ def print_metrics(report):
 
 def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2))
+
+
+def save_prompt_set(data_root, prompts):
+    """Save a shared prompt snapshot and return its path relative to the data root."""
+    payload = json.dumps(prompts, indent=2).encode('utf-8')
+    name = hashlib.sha256(payload).hexdigest() + '.json'
+    reference = Path('prompt-sets') / name
+    path = Path(data_root) / reference
+    if path.exists():
+        if path.read_bytes() != payload:
+            raise ValueError(f'Prompt set content does not match its hash: {path}')
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=path.parent) as temporary:
+            staged = Path(temporary) / name
+            staged.write_bytes(payload)
+            staged.replace(path)
+    return reference.as_posix()
