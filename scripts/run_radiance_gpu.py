@@ -21,6 +21,7 @@ def main():
     mode.add_argument('--match-image-rotation', action='store_true', help='Match image-path supervision to the sampled source rotation')
     mode.add_argument('--tune', action='store_true')
     parser.add_argument('--expand-image-poses', action='store_true', help='Extend the rotation-matched pose bank and shift range')
+    parser.add_argument('--angle-growth-round', type=int, help='Apply the given successive 10% increase in pose count and angle range')
     parser.add_argument('--image-deformations', action='store_true', help='Apply matched 3D image and field deformations during training')
     parser.add_argument('--broad-deformation-waves', action='store_true', help='Strengthen the longer, object-relative sine waves')
     parser.add_argument('--deformation-replay-steps', type=int, help='Repeat the deformation draws after this many steps')
@@ -72,7 +73,8 @@ def main():
             match_image_rotation=args.match_image_rotation, expand_image_poses=args.expand_image_poses,
             deform_images=args.image_deformations, broad_deformation_waves=args.broad_deformation_waves,
             deformation_replay_steps=args.deformation_replay_steps, patterned_backgrounds=args.patterned_backgrounds,
-            short_prompts=args.short_prompts, normalize_framing=args.normalize_framing)
+            short_prompts=args.short_prompts, normalize_framing=args.normalize_framing,
+            angle_growth_round=args.angle_growth_round)
         out = root / 'radiance-fields-experiments/data' / str(args.number)
         standard_report_format(model, data, out / 'pipeline-preview.html',
                                title=f'Experiment {args.number} · Full radiance pipeline')
@@ -84,6 +86,9 @@ def main():
         if args.normalize_framing:
             from radiance_cycle.pose_evaluation import evaluate
             evaluate(root, args.number, device='cuda', framing=True)
+        if args.angle_growth_round is not None:
+            from radiance_cycle.pose_evaluation import evaluate
+            evaluate(root, args.number, device='cuda', varied_angles=True)
 
 
 if __name__ == '__main__':

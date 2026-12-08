@@ -16,7 +16,7 @@ from .data import embed_prompt_variations, expanded_prompt_variations, object_sp
 from .experiment import CheckpointPolicy, continue_joint, noise_diagnostics
 from .deformation import LARGE_WAVE_RECIPE, RECIPE as DEFORMATION_RECIPE, field_heights
 from .framing import RECIPE as FRAMING_RECIPE
-from .image_pose import (EXPANDED_RECIPE, MATCHED_TARGETS, RECIPE as POSE_RECIPE, matched_atlases,
+from .image_pose import (EXPANDED_RECIPE, MATCHED_TARGETS, RECIPE as POSE_RECIPE, angle_growth_recipe, matched_atlases,
                          pose_angles, pose_bank, pose_transforms)
 from .object_series import ERROR_KEY, physical_quality_gate
 from .orientation import (SOURCE_FRONTS, VAN_FRONT, add_aligned_objects, aligned_experiment_dataset,
@@ -431,7 +431,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                    image_backgrounds=False, image_pose=False, match_image_rotation=False,
                    expand_image_poses=False, deform_images=False, broad_deformation_waves=False,
                    deformation_replay_steps=None, patterned_backgrounds=False, short_prompts=False,
-                   normalize_framing=False):
+                   normalize_framing=False, angle_growth_round=None):
     parent = number - 1 if parent is None else parent
     reuse_parent_recipe = preserve_dataset or (number >= ROAD_VAN_FIRST_EXPERIMENT and number not in RECIPES)
     support = root / 'radiance-fields-experiments/data'
@@ -442,6 +442,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         out = out / 'runs' / 'tuning' / trial
     if expand_image_poses and not match_image_rotation:
         raise ValueError('Expanded image poses require rotation-matched targets')
+    if angle_growth_round is not None and (angle_growth_round < 1 or not deform_images):
+        raise ValueError('Angle growth requires a positive round and matched deformation training')
     if deform_images and not match_image_rotation:
         raise ValueError('Image deformations require rotation-matched targets')
     if broad_deformation_waves and not deform_images:
@@ -452,6 +454,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             raise ValueError('Deformation replay requires a positive period shorter than the deformation run')
         deformation_recipe = dict(deformation_recipe, replay_steps=deformation_replay_steps)
     pose_recipe = EXPANDED_RECIPE if expand_image_poses else POSE_RECIPE
+    if angle_growth_round is not None:
+        pose_recipe = angle_growth_recipe(angle_growth_round)
     image_pose = image_pose or match_image_rotation
     image_backgrounds = image_backgrounds or image_pose or patterned_backgrounds or normalize_framing
     background_recipe = PATTERNED_RECIPE if patterned_backgrounds else BACKGROUND_RECIPE

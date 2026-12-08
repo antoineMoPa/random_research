@@ -1,6 +1,7 @@
 """Perturb source camera angles and image position for image-to-3D training."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from decimal import Decimal, ROUND_HALF_UP
 
 import torch
 from torch.nn.functional import affine_grid, grid_sample
@@ -16,6 +17,22 @@ EXPANDED_RECIPE = dict(RECIPE, version=2, max_shift_fraction=0.0575, max_angle_d
 MATCHED_TARGETS = dict(version=1, orientation='input_camera_relative_to_canonical',
                        translation='canonical', field_interpolation='premultiplied_trilinear',
                        canonical_probability=0)
+
+
+def angle_growth_recipe(round_number):
+    views = EXPANDED_RECIPE['perturbed_views_per_object']
+    factor = Decimal('1.1')
+    for _ in range(round_number):
+        views = int((views * factor).to_integral_value(rounding=ROUND_HALF_UP))
+    limit = Decimal(str(EXPANDED_RECIPE['max_angle_degrees'])) * factor ** round_number
+    return dict(EXPANDED_RECIPE, version=3, angle_growth_round=round_number,
+                perturbed_views_per_object=views, max_angle_degrees=float(limit))
+
+
+def _bounded_angles(limit):
+    lower = torch.tensor([min(limit, 180), min(limit, 90 + ISO[1]), min(limit, 180)])
+    upper = torch.tensor([min(limit, 180), min(limit, 90 - ISO[1]), min(limit, 180)])
+    return lower, upper
 
 
 def render_source(obj, side, angles):
@@ -39,6 +56,28 @@ def translate(rgba, shifts):
 
 
 def pose_angles(count, recipe=RECIPE):
+    if 'angle_growth_round' in recipe:
+        bank = [pose_angles(count, EXPANDED_RECIPE)]
+        previous = EXPANDED_RECIPE
+        for step in range(1, recipe['angle_growth_round'] + 1):
+            current = angle_growth_recipe(step)
+            start = previous['perturbed_views_per_object']
+            size = current['perturbed_views_per_object'] - start
+            low, high = _bounded_angles(current['max_angle_degrees'])
+            prior_low, prior_high = _bounded_angles(previous['max_angle_degrees'])
+            generator = torch.Generator().manual_seed(RECIPE['render_seed'] + 100_000 + step)
+            draws = torch.rand(count, size, 3, generator=generator) * 2 - 1
+            negative = draws < 0
+            limits = torch.where(negative, low, high)
+            inner = torch.where(negative, prior_low, prior_high)
+            axis = (torch.arange(count)[:, None] + torch.arange(start, start + size)) % 3
+            axis = axis[..., None]
+            angles = draws * limits
+            boundary = draws.sign() * (inner + draws.abs() * (limits - inner))
+            wider = torch.where(limits > inner, boundary, angles)
+            bank.append(angles.scatter(2, axis, wider.gather(2, axis)))
+            previous = current
+        return torch.cat(bank, dim=1)
     generator = torch.Generator().manual_seed(RECIPE['render_seed'])
     angles = torch.rand(count, RECIPE['perturbed_views_per_object'], 3, generator=generator) * 2 - 1
     original_limit = RECIPE['max_angle_degrees']

@@ -22,6 +22,8 @@ UNSEEN = ('cathedral', 'jet', 'lift-chair', 'orange-sign', 'runabout', 'spruce',
 CONDITIONS = ('canonical', 'shift', 'angles', 'shift_angles', 'shift_angles_background')
 TRIALS = 3
 PATTERN_CONDITIONS = ('white_noise', 'stripes')
+ANGLE_BANDS = (('moderate_angles', 20, 35), ('wide_angles', 40, 70))
+ANGLE_EVALUATION_SEED = 59027
 
 
 def tomato():
@@ -100,6 +102,24 @@ def image_cases(obj, side, generator, pattern_generator=None):
 def prompt_rgb(premultiplied, background):
     rgb = premultiplied[..., :3] + (1 - premultiplied[..., 3:]) * background
     return (rgb.clamp(0, 1) * 255).round() / 255
+
+
+def varied_angle_cases(obj, side, generator):
+    """Independent offsets with yaw, pitch, and roll as the dominant axis in turn."""
+    offsets = []
+    for _, low, high in ANGLE_BANDS:
+        other = (torch.rand(3, 3, generator=generator) * 2 - 1) * (low / 3)
+        magnitude = low + torch.rand(3, generator=generator) * (high - low)
+        sign = torch.randint(0, 2, (3,), generator=generator) * 2 - 1
+        if high > 90 - ISO[1]:
+            sign[1] = -1
+        other.diagonal().copy_(magnitude * sign)
+        offsets.append(other)
+    angles = torch.cat(offsets)
+    all_angles = [(0, 0, 0), *angles.tolist()]
+    rgba = torch.stack([render_source(obj, side, orientation) for orientation in all_angles])
+    inputs = prompt_rgb(rgba, rgba.new_tensor([17, 19, 26]) / 255)
+    return inputs, angles
 
 
 def framed_cases(obj, side, generator, recipe):
@@ -191,7 +211,7 @@ def preview(path, examples, headings):
 
 
 def evaluate(root, number, *, device='cpu', canonical_targets=False, deformations=False, wave_sweep=False,
-             patterned_backgrounds=False, framing=False):
+             patterned_backgrounds=False, framing=False, varied_angles=False):
     data_root = root / 'radiance-fields-experiments/data'
     out = data_root / str(number)
     current = json.loads((out / 'provenance.json').read_text())
@@ -202,6 +222,10 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
     deformation_recipe = DEFORMATION_RECIPE
     if patterned_backgrounds:
         prefix, conditions = 'patterned-background-', (*CONDITIONS, *PATTERN_CONDITIONS)
+    if varied_angles:
+        prefix = 'varied-angles-'
+        conditions = ('canonical', *(name for name, _, _ in ANGLE_BANDS))
+        seed = ANGLE_EVALUATION_SEED
     if framing:
         framing_recipe = current.get('image_framing', FRAMING_RECIPE)
         prefix, conditions, seed = 'framing-', ('canonical', *FRAMING_CONDITIONS), framing_recipe['evaluation_seed']
@@ -247,6 +271,8 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
         example_families = {name: PATTERN_CONDITIONS[row % 2] for row, name in enumerate(example_families)}
     if framing:
         example_families = {name: FRAMING_CONDITIONS[row % 3] for row, name in enumerate(example_families)}
+    if varied_angles:
+        example_families = dict.fromkeys(example_families, 'wide_angles')
     for cohort, name, obj in cohorts(root, data, road_van_cohort=road_van_cohort):
         side = config.image_side
         if deformations:
@@ -255,18 +281,23 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
         else:
             if framing:
                 inputs = framed_cases(obj, side, generator, framing_recipe)
+            elif varied_angles:
+                inputs, angles = varied_angle_cases(obj, side, generator)
             else:
                 inputs, angles = image_cases(obj, side, generator, pattern_generator)
             transforms = [None]
             reference_rows = torch.zeros(len(inputs), dtype=torch.long)
             if matched:
                 transforms.extend(camera_transform(degrees) for degrees in angles.tolist())
-                reference_rows[1 + TRIALS:] = torch.arange(1, TRIALS + 1).repeat(len(conditions) - 2)
+                if varied_angles:
+                    reference_rows = torch.arange(len(inputs))
+                else:
+                    reference_rows[1 + TRIALS:] = torch.arange(1, TRIALS + 1).repeat(len(conditions) - 2)
             multi, novel, iso = [target_batch(obj, side, cameras, transforms, reference_rows)
                                  for cameras in ([camera[1:] for camera in FACES], NOVEL, [ISO])]
         iso = tuple(value[:, 0] for value in iso)
         family = example_families.get(name, conditions[-1])
-        example_index = (blocks[conditions.index(family)].start if deformations or patterned_backgrounds or framing
+        example_index = (blocks[conditions.index(family)].start if deformations or patterned_backgrounds or framing or varied_angles
                          else len(inputs) - trials)
         by_model, preview_renders, preview_views = {}, {}, {}
         for label, model in models.items():
@@ -317,10 +348,12 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
         metadata.update(pattern_evaluation_seed=pattern_seed, background_recipe=PATTERNED_RECIPE)
     if framing:
         metadata['framing_recipe'] = framing_recipe
+    if varied_angles:
+        metadata['angle_bands_degrees'] = ANGLE_BANDS
     write_json(out / f'{prefix}image-to-3d-scores.json', dict(parent=parent, experiment=number,
         reference_frame=reference_frame, evaluation_seed=seed, trials_per_perturbed_condition=trials,
         cameras=NOVEL, summary=summary, objects=cases, **metadata))
-    labels = {name: f"{name}\n{family.replace('_', ' ')}" if deformations or patterned_backgrounds or framing else name
+    labels = {name: f"{name}\n{family.replace('_', ' ')}" if deformations or patterned_backgrounds or framing or varied_angles else name
               for name, family in example_families.items()}
     preview(out / f'{prefix}image-to-3d-preview.webp', [(labels[name], examples[name]) for name in labels],
             ('Image prompt', 'Mesh · view 1', f'Exp. {parent}', f'Exp. {number}',
@@ -334,16 +367,18 @@ def main():
     parser.add_argument('experiment', type=int)
     parser.add_argument('--device', choices=('cuda', 'cpu'), default='cpu')
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--canonical-targets', action='store_true', help='Measure against canonical references even for rotation-matched models')
+    mode.add_argument('--canonical-targets', action='store_true', help='Measure against the original object orientation even for rotation-matched models')
     mode.add_argument('--deformations', action='store_true', help='Evaluate matched mesh deformations with unseen draws')
     mode.add_argument('--wave-sweep', action='store_true', help='Evaluate the three sine-wave bands of an object-relative recipe')
     mode.add_argument('--patterned-backgrounds', action='store_true', help='Also evaluate white-noise and striped source backgrounds')
     mode.add_argument('--framing', action='store_true', help='Evaluate source scale and perspective changes against original objects')
+    mode.add_argument('--varied-angles', action='store_true', help='Evaluate independent moderate and wide camera angles')
     args = parser.parse_args()
     torch.set_num_threads(4)
     evaluate(Path(__file__).resolve().parents[3], args.experiment, device=args.device,
              canonical_targets=args.canonical_targets, deformations=args.deformations, wave_sweep=args.wave_sweep,
-             patterned_backgrounds=args.patterned_backgrounds, framing=args.framing)
+             patterned_backgrounds=args.patterned_backgrounds, framing=args.framing,
+             varied_angles=args.varied_angles)
 
 
 if __name__ == '__main__':

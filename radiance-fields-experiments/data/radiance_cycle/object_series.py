@@ -102,7 +102,7 @@ def assess(root, artifacts, noise, study_folder="object-sweep"):
 
 
 def assess_prompt_variations(root, artifacts, model, data, prompts, gate, study_folder):
-    """Require the canonical and held-out prompt groups to clear the same gate."""
+    """Require the original descriptions and held-out prompt groups to clear the same gate."""
     from .data import embed_prompt_variations
     from .experiment import noise_diagnostics
 
@@ -179,7 +179,7 @@ This compares linear RGB error, not a percentage of a logarithmic PSNR score. Ph
         )
         n.cells[4].source += (
             '\n\nTrain on alternate input phrasings and apply 1% embedding dropout. '
-            'Use the same object targets and canonical output embedding for each phrasing.'
+            'Use the same object targets and original output embedding for each phrasing.'
         )
         variant_setup = (
             "paraphrases = json.loads((SUPPORT / '30/regularized/paraphrases.json').read_text())\n"

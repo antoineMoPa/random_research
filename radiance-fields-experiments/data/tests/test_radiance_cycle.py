@@ -10,7 +10,7 @@ from radiance_cycle.backgrounds import PATTERNED_RECIPE, backdrop, training_imag
 from radiance_cycle.deformation import LARGE_WAVE_RECIPE, coordinate_grid, deformation_targets
 from radiance_cycle.experiment import train_cycle, continue_joint, residual_scores
 from radiance_cycle.framing import RECIPE as FRAMING_RECIPE, draw_framing, scale_source
-from radiance_cycle.image_pose import EXPANDED_RECIPE, pose_angles, pose_transforms
+from radiance_cycle.image_pose import EXPANDED_RECIPE, angle_growth_recipe, pose_angles, pose_transforms
 
 class RadianceCycleTests(unittest.TestCase):
     def setUp(self):
@@ -96,6 +96,17 @@ class RadianceCycleTests(unittest.TestCase):
         scales, fovs = draw_framing(100, torch.Generator().manual_seed(3))
         self.assertTrue(((0.9 <= scales) & (scales <= 1.1)).all())
         self.assertTrue(((36 <= fovs) & (fovs <= 44)).all())
+
+    def test_angle_growth_keeps_parent_views_and_adds_wider_ones(self):
+        previous = pose_angles(12, EXPANDED_RECIPE)
+        for round_number, count, bound in ((1, 11, 22.77), (2, 12, 25.047)):
+            recipe = angle_growth_recipe(round_number)
+            current = pose_angles(12, recipe)
+            self.assertEqual(current.shape, (12, count, 3))
+            self.assertEqual(recipe['max_angle_degrees'], bound)
+            self.assertTrue(torch.equal(previous, current[:, :previous.shape[1]]))
+            self.assertGreater(current[:, previous.shape[1]:].abs().amax().item(), previous.abs().amax().item())
+            previous = current
 
     def test_all_stage_gradients_and_independent_exports(self):
         model=Cycle(self.config)
