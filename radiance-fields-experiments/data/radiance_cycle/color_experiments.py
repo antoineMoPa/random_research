@@ -10,23 +10,32 @@ from tempfile import TemporaryDirectory
 import torch
 
 from .backgrounds import PATTERNED_RECIPE, RECIPE as BACKGROUND_RECIPE, evaluate_backgrounds, source_transmittance
-from .color_variants import PALETTES, append_color_variants, variant_names
+from .color_variants import PALETTES, append_color_variants, default_color_variants, variant_names
 from .core import BACKGROUND, Config, Cycle, render_field
-from .data import embed_prompt_variations, expanded_prompt_variations
+from .data import embed_prompt_variations, expanded_prompt_variations, object_specs
 from .experiment import CheckpointPolicy, continue_joint, noise_diagnostics
 from .deformation import LARGE_WAVE_RECIPE, RECIPE as DEFORMATION_RECIPE, field_heights
+from .framing import RECIPE as FRAMING_RECIPE
 from .image_pose import (EXPANDED_RECIPE, MATCHED_TARGETS, RECIPE as POSE_RECIPE, matched_atlases,
                          pose_angles, pose_bank, pose_transforms)
 from .object_series import ERROR_KEY, physical_quality_gate
 from .orientation import (SOURCE_FRONTS, VAN_FRONT, add_aligned_objects, aligned_experiment_dataset,
                           finer_field_dataset)
 from .reporting import save_prompt_set, write_json
+from .short_prompts import short_prompt_groups
 
 CAMERAS = ((31, 17), (211, -23), (77, 52))
 TARGETS = ('text', 'image', 'multiview', 'field', 'heldout')
 ROAD_VAN_FIRST_EXPERIMENT = 49
-CONTINUATION_VARIANTS = {51: ['road-van:red', 'road-van:blue', 'road-van:purple', 'road-van:teal']}
-CONTINUATION_OBJECTS = {54: ('bridge', 'broad-tree', 'fuel-station', 'lift-pylon', 'ski-chalet', 'snow-groomer')}
+CONTINUATION_VARIANTS = {
+    51: ['road-van:red', 'road-van:blue', 'road-van:purple', 'road-van:teal'],
+    58: ['snow-groomer:red', 'snow-groomer:blue', 'ski-chalet:red-roofed', 'ski-chalet:green-roofed',
+         'fuel-station:red-trimmed', 'bike-share-bicycle:blue-guarded', 'traffic-cone:yellow', 'paint-bucket:red'],
+}
+CONTINUATION_OBJECTS = {
+    54: ('bridge', 'broad-tree', 'fuel-station', 'lift-pylon', 'ski-chalet', 'snow-groomer'),
+    55: ('bicycle', 'house-garden', 'officer', 'pedestrian', 'traffic-cone', 'hex-dumbbell', 'paint-bucket'),
+}
 PARAPHRASES = {
     'Road van': ['An orange delivery van with an ivory top, blue glass, and four black tires on steel rims.',
                  'A four-wheeled road van with steel rims, an orange body, and an ivory roof over blue windows.'],
@@ -135,7 +144,7 @@ def extend_dataset(root, config, parent_data, variants, path, *, new_objects=())
     return data
 
 
-def prompt_groups(root, data, paraphrases, *, compact_version=0, evaluation_only=False):
+def prompt_groups(root, data, paraphrases, *, compact_version=0, evaluation_only=False, short_prompts=False):
     names = variant_names()
     paraphrases = dict(paraphrases)
     for spec in data['specs']:
@@ -182,6 +191,11 @@ def prompt_groups(root, data, paraphrases, *, compact_version=0, evaluation_only
                 for group in compact:
                     group.append(spec['description'])
         prompts['training'].extend(compact)
+    if short_prompts:
+        extra_training, short_held_out = short_prompt_groups(
+            data['specs'], [*prompts['training'], *prompts['held_out']])
+        prompts['training'].extend(extra_training)
+        prompts['short_held_out'] = short_held_out
     training = None
     if not evaluation_only:
         training = embed_prompt_variations(prompts['training'] + [prompts['training'][3]], root)
@@ -416,7 +430,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                    preserve_dataset=False, field_width=None, field_side=None, learning_rate=None, trial=None,
                    image_backgrounds=False, image_pose=False, match_image_rotation=False,
                    expand_image_poses=False, deform_images=False, broad_deformation_waves=False,
-                   deformation_replay_steps=None, patterned_backgrounds=False):
+                   deformation_replay_steps=None, patterned_backgrounds=False, short_prompts=False,
+                   normalize_framing=False):
     parent = number - 1 if parent is None else parent
     reuse_parent_recipe = preserve_dataset or (number >= ROAD_VAN_FIRST_EXPERIMENT and number not in RECIPES)
     support = root / 'radiance-fields-experiments/data'
@@ -438,7 +453,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         deformation_recipe = dict(deformation_recipe, replay_steps=deformation_replay_steps)
     pose_recipe = EXPANDED_RECIPE if expand_image_poses else POSE_RECIPE
     image_pose = image_pose or match_image_rotation
-    image_backgrounds = image_backgrounds or image_pose or patterned_backgrounds
+    image_backgrounds = image_backgrounds or image_pose or patterned_backgrounds or normalize_framing
     background_recipe = PATTERNED_RECIPE if patterned_backgrounds else BACKGROUND_RECIPE
     if image_backgrounds and (not reuse_parent_recipe or field_side is not None or field_width is not None):
         raise ValueError('Image augmentation requires a continuation with the parent architecture')
@@ -457,8 +472,6 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         variants, held_out_variants, default_steps = (
             FALLBACK_38 if number == 38 and parent == 36 else RECIPES[number])
         steps = default_steps if steps is None else steps
-    if set(variants).intersection(held_out_variants):
-        raise ValueError('Training and held-out color combinations must be disjoint')
     if not parent_record['quality_accepted']:
         raise ValueError(f'Experiment {parent} has no accepted model')
     source = base / parent_record['checkpoint']
@@ -478,6 +491,14 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                                     and 'road_van' not in parent_data['extra_objects']) else ()
     if not preserve_dataset:
         new_objects += CONTINUATION_OBJECTS.get(number, ())
+    if number >= 58 and new_objects:
+        new_specs = object_specs(root, new_objects)[-len(new_objects):]
+        variants = list(dict.fromkeys([*variants, *default_color_variants(new_specs)]))
+        missing_palettes = [spec['name'] for spec in new_specs if spec['name'] not in PALETTES]
+        if missing_palettes:
+            print(f"Color palettes still needed for {', '.join(missing_palettes)}.", flush=True)
+    if set(variants).intersection(held_out_variants):
+        raise ValueError('Training and held-out color combinations must be disjoint')
     run = out / 'runs' / f'width{config.width}'
     dataset_path = run / 'dataset.pt'
     torch.set_num_threads(4)
@@ -507,7 +528,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
     paraphrases = read_json(support / '30/regularized/paraphrases.json') | PARAPHRASES
     compact_version = 3 if number >= 38 else 2 if number == 37 else int(number >= 34)
     prompts, data['text_variants'], groups = prompt_groups(
-        root, data, paraphrases, compact_version=compact_version)
+        root, data, paraphrases, compact_version=compact_version, short_prompts=short_prompts)
     transfers = []
     if number >= 33:
         composed, transfers = composed_embeddings(root, data, data)
@@ -569,6 +590,10 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             recipe['image_deformations'] = deformation_recipe
         if background_step_offset:
             recipe['background_step_offset'] = background_step_offset
+        if short_prompts:
+            recipe['short_prompt_set'] = prompt_set
+        if normalize_framing:
+            recipe['framing'] = FRAMING_RECIPE
         if recipe_path.exists() and read_json(recipe_path) != recipe:
             raise ValueError(f'Image augmentation recipe differs at {recipe_path}')
         if checkpoint.exists() and not recipe_path.exists():
@@ -602,6 +627,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             training_data = dict(data, source_transmittance=source_transmittance(root, data))
         training_data['background_recipe'] = dict(
             background_recipe, seed=background_recipe['seed'] + background_step_offset)
+        if normalize_framing:
+            training_data['framing_recipe'] = FRAMING_RECIPE
     elif (run / 'image-background-recipe.json').exists():
         raise ValueError('Existing run uses image background augmentation')
     if checkpoint.exists():
@@ -625,7 +652,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             deadline=float(os.environ.get('RADIANCE_TRAINING_DEADLINE', 'inf')),
             checkpoint_policy=(CheckpointPolicy.TRAINING_ONLY if image_backgrounds
                                else CheckpointPolicy.PHASE_ENDS), text_dropout=dropout,
-            learning_rate=learning_rate, launch_deadline=launch_deadline, resume=image_pose)
+            learning_rate=learning_rate, launch_deadline=launch_deadline, resume=image_pose or normalize_framing)
     model.cpu().eval()
 
     baseline = read_json(support / 'object-sweep-5/30/baseline.json')
@@ -658,6 +685,22 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                    dict(parent=parent, passed=passed, prompts=relative_gates,
                         mean_rmse_delta={label: gate['mean_rmse'] - gate['baseline_mean_rmse']
                                          for label, gate in relative_gates.items()}))
+    if short_prompts:
+        reference = Cycle(parent_config)
+        reference.load_state_dict(torch.load(source, weights_only=True, map_location='cpu', mmap=True)['state'])
+        short_embeddings = embed_prompt_variations(list(prompts['short_held_out'].values()), root)
+        short_data = dict(specs=data['specs'], image=data['image'].to(device), heldout=data['heldout'].to(device))
+        short_scores = {}
+        for label, candidate in ((str(parent), reference), (str(number), model)):
+            candidate.to(device)
+            scores = {}
+            for group, text in zip(prompts['short_held_out'], short_embeddings):
+                report = noise_diagnostics(candidate, dict(short_data, text=text.to(device)))
+                objects = {name: score[ERROR_KEY] for name, score in report.items()}
+                scores[group] = dict(objects=objects, mean_rmse=sum(objects.values()) / len(objects))
+            short_scores[label] = scores
+            candidate.cpu()
+        write_json(out / 'short-prompt-scores.json', dict(prompt_set=prompt_set, scores=short_scores))
 
     preview = {}
     color = {'seen': color_diagnostics(model, data, groups, data['color_variants'],
@@ -755,6 +798,10 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         provenance['pose_matched_targets'] = MATCHED_TARGETS
     if deform_images:
         provenance['image_deformations'] = deformation_recipe
+    if short_prompts:
+        provenance['short_prompt_variations'] = True
+    if normalize_framing:
+        provenance['image_framing'] = FRAMING_RECIPE
     if not require_per_object:
         provenance['quality_criterion'] = 'mean'
     with TemporaryDirectory(dir=out) as temporary:

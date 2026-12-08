@@ -112,7 +112,11 @@ const promptForm = $('#prompt-form');
 const promptInput = $('#prompt');
 const promptPicker = $('#experiment-prompts');
 const imageInput = $('#prompt-image');
+const imagePreview = $('#image-preview');
+const pasteImage = $('#paste-image');
 const clearImage = $('#clear-image');
+const imageTypes = new Set(imageInput.accept.split(','));
+let promptImage, previewUrl, imageSelection = 0;
 let experimentDownloadApproved = false;
 let encoderDownloadApproved = false;
 const modelManifest = loadModelManifest().then(model => {
@@ -145,18 +149,57 @@ promptInput.addEventListener('input', () => {
   promptPicker.value = promptInput.value;
   if (promptPicker.selectedIndex < 0) promptPicker.selectedIndex = 0;
 });
-function updatePromptAction() {
-  const fromImage = imageInput.files.length > 0;
+function setPromptImage(file) {
+  imageSelection++;
+  promptImage = file;
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = file ? URL.createObjectURL(file) : '';
+  if (file) imagePreview.src = previewUrl;
+  else imagePreview.removeAttribute('src');
+  imagePreview.hidden = !file;
+  const fromImage = Boolean(file);
   button.textContent = fromImage ? 'Generate from image →' : 'Generate from text →';
   clearImage.hidden = !fromImage;
 }
-imageInput.addEventListener('change', updatePromptAction);
+imageInput.addEventListener('change', () => setPromptImage(imageInput.files[0]));
 clearImage.addEventListener('click', () => {
   imageInput.value = '';
-  updatePromptAction();
+  setPromptImage();
+  status.textContent = 'Image removed.';
   imageInput.focus();
 });
-updatePromptAction();
+function usePastedImage(file) {
+  imageInput.value = '';
+  setPromptImage(file);
+  status.textContent = 'Pasted image ready.';
+}
+document.addEventListener('paste', event => {
+  const clipboard = event.clipboardData;
+  if (confirmation.open || !clipboard) return;
+  const file = Array.from(clipboard.files).find(file => imageTypes.has(file.type))
+    ?? Array.from(clipboard.items).find(item => item.kind === 'file' && imageTypes.has(item.type))?.getAsFile();
+  if (!file) return;
+  event.preventDefault();
+  usePastedImage(file);
+});
+if (navigator.clipboard?.read) {
+  pasteImage.hidden = false;
+  pasteImage.addEventListener('click', async () => {
+    const selection = imageSelection;
+    try {
+      const items = await navigator.clipboard.read();
+      const item = items.find(item => item.types.some(type => imageTypes.has(type)));
+      if (item) {
+        const image = await item.getType(item.types.find(type => imageTypes.has(type)));
+        if (selection === imageSelection) usePastedImage(image);
+      } else if (selection === imageSelection) {
+        status.textContent = 'Copy a PNG, JPEG, or WebP image first.';
+      }
+    } catch {
+      if (selection === imageSelection) status.textContent = 'Use Ctrl+V or ⌘V to paste the image here.';
+    }
+  });
+}
 
 async function hasCachedEncoderWeights() {
   if (encoder) return true;
@@ -172,7 +215,7 @@ async function hasCachedEncoderWeights() {
 promptForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (button.disabled) return;
-  const file = imageInput.files[0];
+  const file = promptImage;
   const prompt = promptInput.value.trim();
   const fromImage = Boolean(file);
   if (!file && !prompt) {

@@ -38,8 +38,12 @@
 <div>
   <label for="prompt-image">Object image</label>
   <input id="prompt-image" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="image-hint">
-  <p class="hint" id="image-hint">A PNG, JPEG, or WebP takes precedence over the description. A centered object on a dark background works best.</p>
-  <button id="clear-image" type="button" hidden>Remove image</button>
+  <p class="hint" id="image-hint">Choose a PNG, JPEG, or WebP, or paste a copied image with Ctrl+V or ⌘V. An image takes precedence over the description.</p>
+  <img id="image-preview" alt="Object image preview" hidden>
+  <div class="image-actions">
+    <button id="paste-image" type="button" hidden>Paste image</button>
+    <button id="clear-image" type="button" hidden>Remove image</button>
+  </div>
 </div>
 </div>
 <button id="run" type="submit">Generate from text →</button>

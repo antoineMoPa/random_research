@@ -9,6 +9,7 @@ from radiance_cycle.core import Config,Cycle,STAGES,FACES,render_field,ray_sampl
 from radiance_cycle.backgrounds import PATTERNED_RECIPE, backdrop, training_images
 from radiance_cycle.deformation import LARGE_WAVE_RECIPE, coordinate_grid, deformation_targets
 from radiance_cycle.experiment import train_cycle, continue_joint, residual_scores
+from radiance_cycle.framing import RECIPE as FRAMING_RECIPE, draw_framing, scale_source
 from radiance_cycle.image_pose import EXPANDED_RECIPE, pose_angles, pose_transforms
 
 class RadianceCycleTests(unittest.TestCase):
@@ -82,6 +83,19 @@ class RadianceCycleTests(unittest.TestCase):
         replay = training_images(images, clear, 226, recipe=PATTERNED_RECIPE)
         self.assertTrue(torch.equal(source[:, 8:-8, 8:-8], images[:, 8:-8, 8:-8]))
         self.assertFalse(torch.equal(source, replay))
+
+    def test_source_scale_and_camera_fov_change_apparent_size(self):
+        field = torch.zeros(2, 12, 12, 12, 4)
+        field[:, 3:9, 3:9, 3:9] = torch.tensor([0.8, 0.2, 0.4, 0.95])
+        _, alpha = render_field(field, 0, 0, 32, fov=torch.tensor(FRAMING_RECIPE['fov_degrees']),
+                                return_alpha=True)
+        self.assertGreater(float(alpha[0].sum()), float(alpha[1].sum()))
+        pair = alpha[:1, ..., None].expand(2, -1, -1, 4)
+        zoomed = scale_source(pair, torch.tensor(FRAMING_RECIPE['scale']))
+        self.assertGreater(float(zoomed[1, ..., 3].sum()), float(zoomed[0, ..., 3].sum()))
+        scales, fovs = draw_framing(100, torch.Generator().manual_seed(3))
+        self.assertTrue(((0.9 <= scales) & (scales <= 1.1)).all())
+        self.assertTrue(((36 <= fovs) & (fovs <= 44)).all())
 
     def test_all_stage_gradients_and_independent_exports(self):
         model=Cycle(self.config)

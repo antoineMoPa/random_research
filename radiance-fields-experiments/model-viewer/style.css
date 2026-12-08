@@ -13,7 +13,9 @@
 .dialog-cancel { background: #343a3c; color: #edece7; }
 
 .prompt-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
-#clear-image { background: #343a3c; color: #edece7; padding: 8px 12px; }
+.image-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.image-actions button { background: #343a3c; color: #edece7; padding: 8px 12px; }
+#image-preview { width: 112px; height: 96px; margin-bottom: 8px; object-fit: contain; background: #11131a; border-radius: 8px; }
 #run { margin-top: 12px; padding: 12px 20px; }
 @media (max-width: 720px) {
   .prompt-fields { grid-template-columns: 1fr; }

@@ -7,7 +7,7 @@ import numpy as np
 import torch
 import trimesh
 from .core import BACKGROUND, FACES, ISO
-from .mesh import load_object, render_mesh
+from .mesh import load_object, render_mesh, surface_colors
 
 UPRIGHT = (-0.07358083873987198,0.08095066249370575,-0.20533037185668945,0.9725596308708192)
 
@@ -55,7 +55,7 @@ def surface_field(obj, side, samples=300_000, seed=731565):
     mesh = obj['mesh']
     points,face = trimesh.sample.sample_surface(mesh,samples,seed=seed)
     bary = trimesh.triangles.points_to_barycentric(mesh.triangles[face],points)
-    rgba = (obj['rgba'][mesh.faces[face]]*bary[...,None]).sum(1)
+    rgba = surface_colors(obj, face, bary)
     normals = (mesh.vertex_normals[mesh.faces[face]]*bary[...,None]).sum(1)
     lengths = np.sqrt((normals*normals).sum(1,keepdims=True))
     unit = normals/np.maximum(lengths,1e-8)

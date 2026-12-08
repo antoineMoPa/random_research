@@ -103,10 +103,10 @@ def field_heights(fields):
     return (top - bottom).clamp_min(0.1)
 
 
-def teacher_rgba(fields, camera, side):
+def teacher_rgba(fields, camera, side, *, fov=None):
     rendered_side = min(side, RECIPE['teacher_render_side'])
     rgb, opacity = render_field(fields, *camera, side=rendered_side, steps=RECIPE['teacher_ray_steps'],
-                                return_alpha=True)
+                                return_alpha=True, fov=fov)
     alpha = opacity[..., None].clamp(0, 1)
     premultiplied = (rgb - (1 - alpha) * rgb.new_tensor(BACKGROUND)).clamp(0, 1)
     rgba = torch.cat((premultiplied, alpha), dim=-1)

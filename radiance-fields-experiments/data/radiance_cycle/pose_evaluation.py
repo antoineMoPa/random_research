@@ -11,6 +11,7 @@ import trimesh
 from .backgrounds import PATTERNED_RECIPE, backdrop, source_objects
 from .core import BACKGROUND, FACES, ISO, Config, Cycle, render_field
 from .deformation import Deformation, FAMILIES, RECIPE as DEFORMATION_RECIPE, draw_deformations, forward_points
+from .framing import CONDITIONS as FRAMING_CONDITIONS, RECIPE as FRAMING_RECIPE, draw_framing, scale_source
 from .image_pose import RECIPE, camera_transform, render_source, translate
 from .mesh import load_object, normalized_object, render_mesh
 from .reporting import write_json
@@ -101,6 +102,17 @@ def prompt_rgb(premultiplied, background):
     return (rgb.clamp(0, 1) * 255).round() / 255
 
 
+def framed_cases(obj, side, generator, recipe):
+    canonical = render_source(obj, side, (0, 0, 0))
+    scales, fovs = draw_framing(TRIALS, generator, recipe=recipe)
+    perspective = torch.stack([torch.from_numpy(render_mesh(obj, *ISO, side, fov=float(fov)))
+                               for fov in fovs])
+    perspective[..., :3] *= perspective[..., 3:]
+    inputs = torch.cat((canonical[None], scale_source(canonical.expand(TRIALS, -1, -1, -1), scales),
+                        perspective, scale_source(perspective, scales)))
+    return prompt_rgb(inputs, canonical.new_tensor([17, 19, 26]) / 255)
+
+
 def deformed_cases(obj, side, generator, trials, *, recipe=DEFORMATION_RECIPE, wave_sweep=False):
     wave_indices = None
     if wave_sweep:
@@ -179,17 +191,20 @@ def preview(path, examples, headings):
 
 
 def evaluate(root, number, *, device='cpu', canonical_targets=False, deformations=False, wave_sweep=False,
-             patterned_backgrounds=False):
+             patterned_backgrounds=False, framing=False):
     data_root = root / 'radiance-fields-experiments/data'
     out = data_root / str(number)
     current = json.loads((out / 'provenance.json').read_text())
-    matched = bool(current.get('pose_matched_targets')) and not canonical_targets
+    matched = bool(current.get('pose_matched_targets')) and not (canonical_targets or framing)
     prefix = 'canonical-' if canonical_targets and current.get('pose_matched_targets') else ''
     conditions, trials, seed = CONDITIONS, TRIALS, RECIPE['evaluation_seed']
     reference_frame = 'input_rotation' if matched else 'canonical'
     deformation_recipe = DEFORMATION_RECIPE
     if patterned_backgrounds:
         prefix, conditions = 'patterned-background-', (*CONDITIONS, *PATTERN_CONDITIONS)
+    if framing:
+        framing_recipe = current.get('image_framing', FRAMING_RECIPE)
+        prefix, conditions, seed = 'framing-', ('canonical', *FRAMING_CONDITIONS), framing_recipe['evaluation_seed']
     deformations = deformations or wave_sweep
     if deformations:
         prefix, reference_frame = 'deformed-', 'deformed_mesh'
@@ -230,13 +245,18 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
         example_families['Road van'] = 'broad_long' if wave_sweep else 'lattice'
     if patterned_backgrounds:
         example_families = {name: PATTERN_CONDITIONS[row % 2] for row, name in enumerate(example_families)}
+    if framing:
+        example_families = {name: FRAMING_CONDITIONS[row % 3] for row, name in enumerate(example_families)}
     for cohort, name, obj in cohorts(root, data, road_van_cohort=road_van_cohort):
         side = config.image_side
         if deformations:
             inputs, (multi, novel, iso) = deformed_cases(obj, side, generator, trials,
                                                        recipe=deformation_recipe, wave_sweep=wave_sweep)
         else:
-            inputs, angles = image_cases(obj, side, generator, pattern_generator)
+            if framing:
+                inputs = framed_cases(obj, side, generator, framing_recipe)
+            else:
+                inputs, angles = image_cases(obj, side, generator, pattern_generator)
             transforms = [None]
             reference_rows = torch.zeros(len(inputs), dtype=torch.long)
             if matched:
@@ -246,7 +266,7 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
                                  for cameras in ([camera[1:] for camera in FACES], NOVEL, [ISO])]
         iso = tuple(value[:, 0] for value in iso)
         family = example_families.get(name, conditions[-1])
-        example_index = (blocks[conditions.index(family)].start if deformations or patterned_backgrounds
+        example_index = (blocks[conditions.index(family)].start if deformations or patterned_backgrounds or framing
                          else len(inputs) - trials)
         by_model, preview_renders, preview_views = {}, {}, {}
         for label, model in models.items():
@@ -295,10 +315,12 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
     metadata = {'wave_recipe': deformation_recipe} if wave_sweep else {}
     if patterned_backgrounds:
         metadata.update(pattern_evaluation_seed=pattern_seed, background_recipe=PATTERNED_RECIPE)
+    if framing:
+        metadata['framing_recipe'] = framing_recipe
     write_json(out / f'{prefix}image-to-3d-scores.json', dict(parent=parent, experiment=number,
         reference_frame=reference_frame, evaluation_seed=seed, trials_per_perturbed_condition=trials,
         cameras=NOVEL, summary=summary, objects=cases, **metadata))
-    labels = {name: f"{name}\n{family.replace('_', ' ')}" if deformations or patterned_backgrounds else name
+    labels = {name: f"{name}\n{family.replace('_', ' ')}" if deformations or patterned_backgrounds or framing else name
               for name, family in example_families.items()}
     preview(out / f'{prefix}image-to-3d-preview.webp', [(labels[name], examples[name]) for name in labels],
             ('Image prompt', 'Mesh · view 1', f'Exp. {parent}', f'Exp. {number}',
@@ -316,11 +338,12 @@ def main():
     mode.add_argument('--deformations', action='store_true', help='Evaluate matched mesh deformations with unseen draws')
     mode.add_argument('--wave-sweep', action='store_true', help='Evaluate the three sine-wave bands of an object-relative recipe')
     mode.add_argument('--patterned-backgrounds', action='store_true', help='Also evaluate white-noise and striped source backgrounds')
+    mode.add_argument('--framing', action='store_true', help='Evaluate source scale and perspective changes against original objects')
     args = parser.parse_args()
     torch.set_num_threads(4)
     evaluate(Path(__file__).resolve().parents[3], args.experiment, device=args.device,
              canonical_targets=args.canonical_targets, deformations=args.deformations, wave_sweep=args.wave_sweep,
-             patterned_backgrounds=args.patterned_backgrounds)
+             patterned_backgrounds=args.patterned_backgrounds, framing=args.framing)
 
 
 if __name__ == '__main__':

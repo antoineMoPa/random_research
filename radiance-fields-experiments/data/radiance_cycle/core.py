@@ -244,15 +244,24 @@ def field_loss(prediction, target):
     return alpha+occupied_error+color
 
 
-def ray_samples(yaw, pitch, side, steps, device):
+def ray_samples(yaw, pitch, side, steps, device, *, fov=None):
     # Orthonormal camera basis is constructed analytically (no vector scaling helper).
     a,p = math.radians(yaw),math.radians(pitch)
     right = torch.tensor([math.cos(a),0,-math.sin(a)],device=device)
     up = torch.tensor([-math.sin(a)*math.sin(p),math.cos(p),-math.cos(a)*math.sin(p)],device=device)
     forward = torch.tensor([-math.sin(a)*math.cos(p),-math.sin(p),-math.cos(a)*math.cos(p)],device=device)
-    axis = ((torch.arange(side,device=device)+0.5)*2/side-1)*1.08
+    axis = (torch.arange(side,device=device)+0.5)*2/side-1
+    if fov is None:
+        axis = axis * 1.08
     v,u = torch.meshgrid(axis,axis,indexing='ij')
-    origin = u.flatten()[:,None]*right+v.flatten()[:,None]*up-3*forward
+    plane = u.flatten()[:,None]*right+v.flatten()[:,None]*up
+    origin = -3 * forward
+    if fov is None:
+        origin = plane + origin
+    else:
+        degrees = torch.as_tensor(fov, device=device, dtype=plane.dtype)
+        lens = torch.deg2rad(degrees).reshape(-1, 1, 1).mul(0.5).tan()
+        forward = F.normalize(forward + plane * lens, dim=-1)
     parallel = forward.abs()<1e-6
     safe = torch.where(parallel,torch.ones_like(forward),forward)
     t0,t1 = (-1-origin)/safe,(1-origin)/safe
@@ -262,25 +271,25 @@ def ray_samples(yaw, pitch, side, steps, device):
     hi = torch.where(parallel,torch.inf,hi)
     entry,end = lo.max(-1).values,hi.min(-1).values
     length = torch.where((end>entry)&~outside,end-entry,0)
-    distance = entry[:,None]+(torch.arange(steps,device=device)+0.5)[None,:]*length[:,None]/steps
-    xyz = origin[:,None,:]+distance[...,None]*forward
+    distance = entry[...,None]+(torch.arange(steps,device=device)+0.5)*length[...,None]/steps
+    xyz = origin.unsqueeze(-2)+distance[...,None]*forward.unsqueeze(-2)
     return xyz,length/steps
 
 
-def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64, *, return_alpha=False):
+def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64, *, return_alpha=False, fov=None):
     """Differentiable trilinear ray integration; density independent of step count."""
     if field.ndim!=5 or len(set(field.shape[1:4]))!=1 or field.shape[-1]!=4 or field.shape[1]<2:
         raise ValueError('Expected cubic [batch,N,N,N,4] field with N >= 2')
     if side<1 or steps<1:
         raise ValueError('Render side and steps must be positive')
     batch,n = field.shape[:2]
-    xyz,delta = ray_samples(yaw,pitch,side,steps,field.device)
+    xyz,delta = ray_samples(yaw,pitch,side,steps,field.device,fov=fov)
     # grid_sample D/H/W corresponds to world X/Y/Z: reorder grid coordinates.
-    grid = xyz[...,[2,1,0]].reshape(1,side,side,steps,3).expand(batch,-1,-1,-1,-1)
+    grid = xyz[...,[2,1,0]].reshape(-1,side,side,steps,3).expand(batch,-1,-1,-1,-1)
     values = F.grid_sample(field.permute(0,4,1,2,3),grid,align_corners=True,padding_mode='zeros')
     values = values.permute(0,2,3,4,1).reshape(batch,side*side,steps,4)
     sigma = -torch.log1p(-values[...,3].clamp(0,1-1e-6))/(2/(n-1))
-    alpha = -torch.expm1(-sigma*delta[None,:,None])
+    alpha = -torch.expm1(-sigma*delta.reshape(-1,side*side,1))
     trans = torch.cumprod(torch.cat((torch.ones_like(alpha[...,:1]),1-alpha+1e-10),-1),-1)
     weights = trans[...,:-1]*alpha
     rgb = (weights[...,None]*values[...,:3]).sum(-2)

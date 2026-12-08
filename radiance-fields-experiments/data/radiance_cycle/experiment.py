@@ -11,6 +11,7 @@ from .backgrounds import RECIPE as BACKGROUND_RECIPE, training_images
 from .core import (Config, Cycle, DirectField, STAGES, field_loss, render_field,
                    save_modules, ISO, BACKGROUND)
 from .deformation import coordinate_grid, deformation_targets
+from .framing import framed_training_images
 from .image_pose import MATCHED_TARGETS, RECIPE as POSE_RECIPE, posed_training_images, rotate_fields, sample_poses
 
 
@@ -153,6 +154,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
     high_resolution = config.field_side >= 64
     xyz = coordinate_grid(data['field']) if 'deformation_pose_transforms' in data else None
     background_recipe = data.get('background_recipe', BACKGROUND_RECIPE)
+    framing_every = data['framing_recipe']['every_steps'] if 'framing_recipe' in data else None
     for phase,steps in phases:
         if phase=='joint':
             # Generated intermediates initially differ from teacher inputs.
@@ -173,7 +175,9 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
             text_input = F.dropout(text_input, p=text_dropout, training=model.training)
             image_input = None
             image_targets = None
-            if xyz is not None:
+            if framing_every and step % framing_every == 0:
+                image_input = framed_training_images(data, step)
+            elif xyz is not None:
                 image_input, image_targets = deformation_targets(data, step, xyz)
             elif 'pose_target_atlases' in data:
                 image_input, pose_image, indices = sample_poses(
@@ -224,7 +228,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 record=dict(phase=phase,step=step,**{k:float(v.detach()) for k,v in losses.items()})
                 history.append(record)
                 print(phase,step,' '.join(f'{k}={v:.5f}' for k,v in record.items() if isinstance(v,float)),flush=True)
-                if xyz is not None and phase == 'post_joint' and step % report_every == 0 and step < steps:
+                if (xyz is not None or framing_every) and phase == 'post_joint' and step % report_every == 0 and step < steps:
                     _save_partial(model, optimizer, directory, phase, step, history)
                 if checkpoint_policy is not CheckpointPolicy.REPORTS:
                     (directory/'progress.json').write_text(json.dumps(record,indent=2))

@@ -18,6 +18,18 @@ PALETTES = {
             {'red': 'b92d38', 'blue': '265ba7', 'purple': '663987', 'teal': '287f80'}),
     'Road van': ('ea5f2a', 'road van with an ivory roof, blue windows, and four rubber tires with steel rims',
                  {'red': 'b92d38', 'blue': '265ba7', 'purple': '663987', 'teal': '287f80'}),
+    'Snow groomer': ('f5b300', 'snow groomer with a glazed cab, black tracks, and a front snow blade',
+                     {'red': 'b92d38', 'blue': '265ba7'}),
+    'Ski chalet': ('6c7982', 'ski chalet with a timber upper floor, stone base, and front balcony',
+                   {'red-roofed': 'a2483e', 'green-roofed': '416e57'}),
+    'Fuel station': ('2a9a9a', 'fuel station with a flat cream canopy, pumps, and a roadside sign',
+                     {'red-trimmed': 'aa343d'}),
+    'Bike-share bicycle': ('f93b78', 'bike-share bicycle with a silver step-through frame and black tires',
+                           {'blue-guarded': '315eb1'}),
+    'Traffic cone': ('e55c22', 'traffic cone with two white reflective bands and a square charcoal base',
+                     {'yellow': 'e4b32b'}),
+    'Paint bucket': ('3569b3', 'paint bucket with a tapered body, silver wire handle, and black hand grip',
+                     {'red': 'b4363f'}),
     'Bench': ('b79067', 'wooden park bench with dark metal legs',
               {'honey-stained': 'b98b50', 'walnut-stained': '795538'}),
     'Streetlamp': ('80a18c', 'metal streetlamp with a curved arm',
@@ -67,6 +79,10 @@ PALETTES = {
 VAN_TRIM_SOURCE = 'f0ebde'
 ROAD_VAN_BODY_DETAIL = 'ca4d22'
 ROAD_VAN_BODY_DETAIL_PAINT = {'red': '98232d', 'blue': '1e4a89', 'purple': '532e6e', 'teal': '206767'}
+BODY_DETAIL_PAINT = {
+    'Road van': (ROAD_VAN_BODY_DETAIL, ROAD_VAN_BODY_DETAIL_PAINT),
+    'Ski chalet': ('516069', {'red-roofed': '7c352e', 'green-roofed': '315540'}),
+}
 VAN_TRIMS = {
     'silver-trim': ('silver', 'b6bec8'),
     'charcoal-trim': ('charcoal', '424750'),
@@ -80,6 +96,14 @@ def variant_names():
     variants.update({f'car:{color}+{trim}': ('Car', color)
                      for color in PALETTES['Car'][2] for trim in VAN_TRIMS})
     return variants
+
+
+def default_color_variants(specs):
+    """Choose the first configured alternate finish for each eligible new object."""
+    defaults = {}
+    for key, (name, _) in variant_names().items():
+        defaults.setdefault(name, key)
+    return [defaults[spec['name']] for spec in specs if spec['name'] in defaults]
 
 
 def recolor_region(rgba, original_rgba, swatch, replacement, tolerance):
@@ -100,9 +124,9 @@ def recolored_object(spec, name, finish, variant):
     rgba = original_rgba.copy()
     tolerance = 24 if name in ('Bench', 'Streetlamp', 'Traffic signal', 'Crow') else 3
     changed = recolor_region(rgba, original_rgba, swatch, finishes[finish], tolerance)
-    if name == 'Road van':
-        changed += recolor_region(rgba, original_rgba, ROAD_VAN_BODY_DETAIL,
-                                  ROAD_VAN_BODY_DETAIL_PAINT[finish], tolerance)
+    if name in BODY_DETAIL_PAINT:
+        detail_source, detail_paints = BODY_DETAIL_PAINT[name]
+        changed += recolor_region(rgba, original_rgba, detail_source, detail_paints[finish], tolerance)
     _, _, trim = variant.partition('+')
     trim_metadata = {}
     if trim:

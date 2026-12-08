@@ -3,9 +3,16 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy as np
+from PIL import Image
+
+from radiance_cycle.color_variants import default_color_variants
 from radiance_cycle.data import object_specs
+from radiance_cycle.mesh import surface_colors
+from radiance_cycle.short_prompts import short_prompt_groups
 
 
 class ObjectSelectionTests(unittest.TestCase):
@@ -35,3 +42,25 @@ class ObjectSelectionTests(unittest.TestCase):
             object_specs(Path('.'), extra_objects=('Apple',))
         with self.assertRaisesRegex(ValueError, 'unique'):
             object_specs(Path('.'), extra_objects=('apple', 'apple'))
+
+    def test_texture_color_and_alpha_are_sampled_at_the_surface(self):
+        texture = Image.fromarray(np.array([[[255, 0, 0, 255], [0, 255, 0, 128]]], dtype=np.uint8))
+        faces = np.array([[0, 1, 2], [0, 1, 2]])
+        uv = np.array([[[0.1, 0.5], [0.9, 0.5], [0.1, 0.5]]])
+        obj = dict(mesh=SimpleNamespace(faces=faces), rgba=np.ones((3, 4)),
+                   textures=[(0, uv, texture, 'BLEND', None)])
+        colors = surface_colors(obj, np.array([0, 0, 1]),
+                                np.array([[1, 0, 0], [0, 1, 0], [1, 0, 0]]))
+        np.testing.assert_allclose(colors, [[1, 0, 0, 1], [0, 1, 0, 128 / 255], [1, 1, 1, 1]])
+
+    def test_short_van_aliases_keep_separate_targets(self):
+        specs = [{'name': 'Car'}, {'name': 'Road van'},
+                 {'name': 'Red van', 'source_object': 'Car'}, {'name': 'Ski chalet'}]
+        train, held_out = short_prompt_groups(specs, [['An orange van with wheels.']])
+        self.assertEqual(train[3][1], 'a van')
+        self.assertEqual(train[0], ['hover van', 'road van', 'red hover van', 'ski chalet'])
+        self.assertTrue(set().union(*train).isdisjoint(set().union(*held_out.values())))
+
+    def test_new_objects_with_palettes_get_one_alternate_color(self):
+        specs = [{'name': 'Ski chalet'}, {'name': 'Pedestrian'}, {'name': 'Snow groomer'}]
+        self.assertEqual(default_color_variants(specs), ['ski-chalet:red-roofed', 'snow-groomer:red'])
