@@ -5,7 +5,7 @@ from typing import NamedTuple
 import torch
 from torch.nn.functional import grid_sample, interpolate
 
-from .backgrounds import training_images
+from .backgrounds import RECIPE as BACKGROUND_RECIPE, training_images
 from .core import BACKGROUND, FACES, ISO, render_field
 from .image_pose import draw_poses, translate
 
@@ -120,17 +120,26 @@ def on_background(rgba):
     return rgba[..., :3] + (1 - rgba[..., 3:]) * rgba.new_tensor(BACKGROUND)
 
 
+def deformation_step(recipe, step):
+    replay_steps = recipe.get('replay_steps')
+    return step if replay_steps is None else (step - 1) % replay_steps + 1
+
+
 @torch.no_grad()
 def deformation_targets(data, step, xyz):
     fields = data['field']
     transforms = data['deformation_pose_transforms']
     device = fields.device
     recipe = data.get('deformation_recipe', RECIPE)
-    generator = torch.Generator(device=device).manual_seed(recipe['seed'] + step)
+    geometry_step = deformation_step(recipe, step)
+    generator = torch.Generator(device=device).manual_seed(recipe['seed'] + geometry_step)
     deformation = draw_deformations(len(fields), generator, device, recipe=recipe,
                                     object_heights=data.get('deformation_object_heights'))
-    indices, shifts = draw_poses(len(fields), transforms.shape[1] - 1, device, step,
+    indices, shifts = draw_poses(len(fields), transforms.shape[1] - 1, device, geometry_step,
                                 canonical_probability=0, max_shift_fraction=data['pose_shift_fraction'])
+    if geometry_step != step:
+        _, shifts = draw_poses(len(fields), transforms.shape[1] - 1, device, step,
+                               canonical_probability=0, max_shift_fraction=data['pose_shift_fraction'])
     rows = torch.arange(len(fields), device=device)
     rotations = transforms[rows, indices]
     side = data['image'].shape[1]
@@ -142,5 +151,6 @@ def deformation_targets(data, step, xyz):
     views = [on_background(teacher_rgba(warped, camera[1:], side)) for camera in FACES]
     atlas = torch.cat((torch.cat(views[:3], dim=2), torch.cat(views[3:], dim=2)), dim=1)
     shifted = translate(iso, shifts)
-    source = training_images(on_background(shifted), 1 - shifted[..., 3:], step)
+    source = training_images(on_background(shifted), 1 - shifted[..., 3:], step,
+                             recipe=data.get('background_recipe', BACKGROUND_RECIPE))
     return source, (atlas, warped, on_background(iso))

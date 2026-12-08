@@ -16,6 +16,8 @@ from .mesh import load_object
 PALETTES = {
     'Car': ('ea5f2a', 'hovering delivery van with cream trim and blue windows',
             {'red': 'b92d38', 'blue': '265ba7', 'purple': '663987', 'teal': '287f80'}),
+    'Road van': ('ea5f2a', 'road van with an ivory roof, blue windows, and four rubber tires with steel rims',
+                 {'red': 'b92d38', 'blue': '265ba7', 'purple': '663987', 'teal': '287f80'}),
     'Bench': ('b79067', 'wooden park bench with dark metal legs',
               {'honey-stained': 'b98b50', 'walnut-stained': '795538'}),
     'Streetlamp': ('80a18c', 'metal streetlamp with a curved arm',
@@ -63,6 +65,8 @@ PALETTES = {
 }
 
 VAN_TRIM_SOURCE = 'f0ebde'
+ROAD_VAN_BODY_DETAIL = 'ca4d22'
+ROAD_VAN_BODY_DETAIL_PAINT = {'red': '98232d', 'blue': '1e4a89', 'purple': '532e6e', 'teal': '206767'}
 VAN_TRIMS = {
     'silver-trim': ('silver', 'b6bec8'),
     'charcoal-trim': ('charcoal', '424750'),
@@ -96,6 +100,9 @@ def recolored_object(spec, name, finish, variant):
     rgba = original_rgba.copy()
     tolerance = 24 if name in ('Bench', 'Streetlamp', 'Traffic signal', 'Crow') else 3
     changed = recolor_region(rgba, original_rgba, swatch, finishes[finish], tolerance)
+    if name == 'Road van':
+        changed += recolor_region(rgba, original_rgba, ROAD_VAN_BODY_DETAIL,
+                                  ROAD_VAN_BODY_DETAIL_PAINT[finish], tolerance)
     _, _, trim = variant.partition('+')
     trim_metadata = {}
     if trim:
@@ -157,7 +164,9 @@ def main():
         parser.error('The output must be separate from the base dataset.')
     root = Path(__file__).resolve().parents[3]
     data = torch.load(args.base_dataset, map_location='cpu', weights_only=True)
-    variants = list(variant_names()) if args.all else args.variant
+    base_names = {spec['name'] for spec in data['specs']}
+    variants = ([variant for variant, (name, _) in variant_names().items() if name in base_names]
+                if args.all else args.variant)
     result = append_color_variants(root, Config.from_dict(data['config']), data, variants)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=args.output.parent) as temporary:

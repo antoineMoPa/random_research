@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import torch
 from torch.nn.functional import affine_grid, grid_sample
 
-from .backgrounds import source_objects, training_images
+from .backgrounds import RECIPE as BACKGROUND_RECIPE, source_objects, training_images
 from .core import BACKGROUND, FACES, ISO
 
 RECIPE = dict(version=1, max_shift_fraction=0.05, max_angle_degrees=18,
@@ -174,7 +174,7 @@ def draw_poses(count, variations, device, step, canonical_probability, max_shift
 
 
 def sample_poses(images, bank, step, *, canonical_probability=RECIPE['canonical_probability'],
-                 max_shift_fraction=RECIPE['max_shift_fraction']):
+                 max_shift_fraction=RECIPE['max_shift_fraction'], background_recipe=BACKGROUND_RECIPE):
     indices, shifts = draw_poses(len(images), bank.shape[1] - 1, images.device, step,
                                 canonical_probability, max_shift_fraction)
     rows = torch.arange(len(images), device=images.device)
@@ -184,8 +184,9 @@ def sample_poses(images, bank, step, *, canonical_probability=RECIPE['canonical_
     clear = 1 - rgba[..., 3:]
     rgb = rgba[..., :3] + clear * images.new_tensor(BACKGROUND)
     pose_image = unshifted[..., :3] + (1 - unshifted[..., 3:]) * images.new_tensor(BACKGROUND)
-    return training_images(torch.where(canonical, images, rgb), clear, step), pose_image, indices
+    source = training_images(torch.where(canonical, images, rgb), clear, step, recipe=background_recipe)
+    return source, pose_image, indices
 
 
-def posed_training_images(images, bank, step):
-    return sample_poses(images, bank, step)[0]
+def posed_training_images(images, bank, step, *, background_recipe=BACKGROUND_RECIPE):
+    return sample_poses(images, bank, step, background_recipe=background_recipe)[0]

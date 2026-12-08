@@ -7,7 +7,7 @@ import math
 import time
 import torch
 from torch.nn import functional as F
-from .backgrounds import training_images
+from .backgrounds import RECIPE as BACKGROUND_RECIPE, training_images
 from .core import (Config, Cycle, DirectField, STAGES, field_loss, render_field,
                    save_modules, ISO, BACKGROUND)
 from .deformation import coordinate_grid, deformation_targets
@@ -152,6 +152,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
         raise ValueError('Text dropout must be in [0, 1)')
     high_resolution = config.field_side >= 64
     xyz = coordinate_grid(data['field']) if 'deformation_pose_transforms' in data else None
+    background_recipe = data.get('background_recipe', BACKGROUND_RECIPE)
     for phase,steps in phases:
         if phase=='joint':
             # Generated intermediates initially differ from teacher inputs.
@@ -178,7 +179,8 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 image_input, pose_image, indices = sample_poses(
                     data['image'], data['source_pose_bank'], step,
                     canonical_probability=MATCHED_TARGETS['canonical_probability'],
-                    max_shift_fraction=data.get('pose_shift_fraction', POSE_RECIPE['max_shift_fraction']))
+                    max_shift_fraction=data.get('pose_shift_fraction', POSE_RECIPE['max_shift_fraction']),
+                    background_recipe=background_recipe)
                 rows = torch.arange(len(indices), device=indices.device)
                 rotations = data['pose_target_transforms'][rows, indices]
                 pose_fields = torch.empty_like(data['field'])
@@ -186,9 +188,11 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                     pose_fields[block] = rotate_fields(data['field'][block], rotations[block])
                 image_targets = (data['pose_target_atlases'][rows, indices], pose_fields, pose_image)
             elif 'source_pose_bank' in data:
-                image_input = posed_training_images(data['image'], data['source_pose_bank'], step)
+                image_input = posed_training_images(data['image'], data['source_pose_bank'], step,
+                                                    background_recipe=background_recipe)
             elif 'source_transmittance' in data:
-                image_input = training_images(data['image'], data['source_transmittance'], step)
+                image_input = training_images(data['image'], data['source_transmittance'], step,
+                                              recipe=background_recipe)
             losses, outputs = cycle_losses(model, data, teacher=phase=='independent',
                                            text_input=text_input, image_input=image_input,
                                            image_targets=image_targets)

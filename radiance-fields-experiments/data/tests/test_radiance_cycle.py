@@ -6,7 +6,10 @@ from pathlib import Path
 import torch
 from radiance_cycle.core import Config,Cycle,STAGES,FACES,render_field,ray_samples,save_modules,load_module,field_loss
 
+from radiance_cycle.backgrounds import PATTERNED_RECIPE, backdrop, training_images
+from radiance_cycle.deformation import LARGE_WAVE_RECIPE, coordinate_grid, deformation_targets
 from radiance_cycle.experiment import train_cycle, continue_joint, residual_scores
+from radiance_cycle.image_pose import EXPANDED_RECIPE, pose_angles, pose_transforms
 
 class RadianceCycleTests(unittest.TestCase):
     def setUp(self):
@@ -40,6 +43,45 @@ class RadianceCycleTests(unittest.TestCase):
         # Camera at -Z: increasing world X projects to the left.
         image=render_field(field,180,0,16)
         self.assertGreater(float(image[0,:,:8,0].mean()),float(image[0,:,8:,0].mean()))
+
+    def test_deformation_replay_matches_targets_and_varies_source(self):
+        side = 9
+        fields = torch.zeros(2, side, side, side, 4)
+        fields[:, 2:7, 2:7, 3:7] = torch.tensor([0.8, 0.2, 0.4, 0.95])
+        recipe = dict(LARGE_WAVE_RECIPE, replay_steps=216)
+        data = dict(field=fields, image=torch.zeros(2, side, side, 3),
+                    deformation_pose_transforms=pose_transforms(pose_angles(2, EXPANDED_RECIPE)),
+                    deformation_object_heights=torch.ones(2), pose_shift_fraction=0.0575)
+        xyz = coordinate_grid(fields)
+        for step in (1, 216):
+            old_source, old_targets = deformation_targets(
+                dict(data, deformation_recipe=LARGE_WAVE_RECIPE), step, xyz)
+            source, targets = deformation_targets(dict(data, deformation_recipe=recipe), step + 216, xyz)
+            for actual, expected in zip(targets, old_targets):
+                torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+            self.assertFalse(torch.equal(source, old_source))
+
+    def test_patterned_backgrounds_resample_and_preserve_opaque_foreground(self):
+        side = 64
+        draws = torch.zeros(2, 11)
+        draws[:, 3:6] = 1
+        draws[:, 6] = torch.tensor([0.7, 0.9])
+        first = backdrop(draws, side, recipe=PATTERNED_RECIPE, generator=torch.Generator().manual_seed(1))
+        second = backdrop(draws, side, recipe=PATTERNED_RECIPE, generator=torch.Generator().manual_seed(2))
+        self.assertFalse(torch.equal(first[0], second[0]))
+        self.assertGreater(first[0].unique().numel(), 1000)
+        stripe = first[1, 0, :, 0]
+        widths = torch.where(stripe[1:] != stripe[:-1])[0].diff()
+        self.assertGreater(widths.unique().numel(), 1)
+        self.assertTrue(((widths >= 2) & (widths <= 12)).all())
+
+        images = torch.rand(16, side, side, 3)
+        clear = torch.ones(16, side, side, 1)
+        clear[:, 8:-8, 8:-8] = 0
+        source = training_images(images, clear, 10, recipe=PATTERNED_RECIPE)
+        replay = training_images(images, clear, 226, recipe=PATTERNED_RECIPE)
+        self.assertTrue(torch.equal(source[:, 8:-8, 8:-8], images[:, 8:-8, 8:-8]))
+        self.assertFalse(torch.equal(source, replay))
 
     def test_all_stage_gradients_and_independent_exports(self):
         model=Cycle(self.config)

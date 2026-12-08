@@ -31,19 +31,26 @@ def load_object(spec):
         mesh.vertices = mesh.vertices @ axes[up_axis].T
         return normalized_object(spec, mesh, mesh.visual.vertex_colors.astype(np.float32)/255)
     scene = trimesh.load_scene(spec['path'], process=False)
+    selected = set(spec.get('geometry_names', scene.geometry))
+    if not selected or not selected.issubset(scene.geometry):
+        raise ValueError(f"Missing selected geometry in {spec['path']}")
     parts = []
     for node in scene.graph.nodes_geometry:
         transform, name = scene.graph[node]
+        if name not in selected:
+            continue
         geometry = scene.geometry[name]
         visual = geometry.visual  # TextureVisuals.copy() drops custom COLOR_0 data.
         part = geometry.copy()
-        rgba = np.broadcast_to(visual.material.baseColorFactor.astype(np.float32)/255, (len(part.vertices), 4)).copy()
-        # The bench and lamp store their palette in GLB COLOR_0 vertex attributes.
-        if 'color' in visual.vertex_attributes:
-            color = visual.vertex_attributes['color']
-            rgba[:, :3] *= color[:, :3]
-            if color.shape[1] == 4:
-                rgba[:, 3] *= color[:, 3]
+        if visual.kind == 'vertex':
+            rgba = visual.vertex_colors.astype(np.float32) / 255
+        else:
+            factor = visual.material.baseColorFactor.astype(np.float32) / 255
+            rgba = np.broadcast_to(factor, (len(part.vertices), 4)).copy()
+            # A GLB can provide COLOR_0 together with a material factor.
+            if 'color' in visual.vertex_attributes:
+                color = visual.vertex_attributes['color']
+                rgba[:, :color.shape[1]] *= color
         rgba[:, :3] = np.where(rgba[:, :3] <= 0.0031308, 12.92*rgba[:, :3], 1.055*rgba[:, :3]**(1/2.4)-0.055)
         part.visual = trimesh.visual.ColorVisuals(mesh=part, vertex_colors=np.round(np.clip(rgba,0,1)*255).astype(np.uint8))
         part.apply_transform(transform)

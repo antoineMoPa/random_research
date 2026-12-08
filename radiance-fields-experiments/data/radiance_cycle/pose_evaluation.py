@@ -8,7 +8,7 @@ import numpy as np
 import torch
 import trimesh
 
-from .backgrounds import backdrop, source_objects
+from .backgrounds import PATTERNED_RECIPE, backdrop, source_objects
 from .core import BACKGROUND, FACES, ISO, Config, Cycle, render_field
 from .deformation import Deformation, FAMILIES, RECIPE as DEFORMATION_RECIPE, draw_deformations, forward_points
 from .image_pose import RECIPE, camera_transform, render_source, translate
@@ -20,6 +20,7 @@ SEEN = ('Car', 'Bench', 'Apple', 'Espresso machine', 'City bus', 'Fox', 'Sailboa
 UNSEEN = ('cathedral', 'jet', 'lift-chair', 'orange-sign', 'runabout', 'spruce', 'tram')
 CONDITIONS = ('canonical', 'shift', 'angles', 'shift_angles', 'shift_angles_background')
 TRIALS = 3
+PATTERN_CONDITIONS = ('white_noise', 'stripes')
 
 
 def tomato():
@@ -42,7 +43,7 @@ def tomato():
     return normalized_object({'name': 'Synthetic tomato'}, mesh, mesh.visual.vertex_colors / 255)
 
 
-def cohorts(root, data, *, road_van_added=False):
+def cohorts(root, data, *, road_van_cohort=None):
     seen = dict(data, specs=[spec for spec in data['specs'] if spec['name'] in SEEN])
     assert len(seen['specs']) == len(SEEN)
     for spec, obj in zip(seen['specs'], source_objects(root, seen)):
@@ -54,9 +55,9 @@ def cohorts(root, data, *, road_van_added=False):
     for name in UNSEEN:
         yield 'unseen', name, load_object(dict(name=name, path=folder / f'{name}.glb', upright=None))
     yield 'unseen', 'Synthetic tomato', tomato()
-    if road_van_added:
-        added = dict(data, specs=[spec for spec in data['specs'] if spec['name'] == 'Road van'])
-        yield 'added', 'Road van', next(source_objects(root, added))
+    if road_van_cohort:
+        road_van = dict(data, specs=[spec for spec in data['specs'] if spec['name'] == 'Road van'])
+        yield road_van_cohort, 'Road van', next(source_objects(root, road_van))
 
 
 def target_images(obj, side, cameras, transform=None):
@@ -71,7 +72,7 @@ def target_batch(obj, side, cameras, transforms, reference_rows):
     return torch.stack(rgb)[reference_rows], torch.stack(alpha)[reference_rows]
 
 
-def image_cases(obj, side, generator):
+def image_cases(obj, side, generator, pattern_generator=None):
     canonical = render_source(obj, side, (0, 0, 0))
     background = canonical.new_tensor([17, 19, 26]) / 255  # Viewer canvas matte.
     angles = (torch.rand(TRIALS, 3, generator=generator) * 2 - 1) * RECIPE['max_angle_degrees']
@@ -85,6 +86,13 @@ def image_cases(obj, side, generator):
 
     inputs = (prompt_rgb(canonical[None], background), prompt_rgb(shifted, background),
               prompt_rgb(posed, background), prompt_rgb(both, background), prompt_rgb(both, backdrops))
+    if pattern_generator is not None:
+        styles = PATTERNED_RECIPE['styles']
+        draws = torch.rand(len(PATTERN_CONDITIONS), TRIALS, 11, generator=pattern_generator)
+        for pattern, sample in zip(PATTERN_CONDITIONS, draws):
+            sample[:, 6] = (styles.index(pattern) + 0.5) / len(styles)
+        backgrounds = backdrop(draws.flatten(0, 1), side, recipe=PATTERNED_RECIPE, generator=pattern_generator)
+        inputs += tuple(prompt_rgb(both, batch) for batch in backgrounds.split(TRIALS))
     return torch.cat(inputs), angles
 
 
@@ -170,7 +178,8 @@ def preview(path, examples, headings):
     plt.close(figure)
 
 
-def evaluate(root, number, *, device='cpu', canonical_targets=False, deformations=False, wave_sweep=False):
+def evaluate(root, number, *, device='cpu', canonical_targets=False, deformations=False, wave_sweep=False,
+             patterned_backgrounds=False):
     data_root = root / 'radiance-fields-experiments/data'
     out = data_root / str(number)
     current = json.loads((out / 'provenance.json').read_text())
@@ -179,6 +188,8 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
     conditions, trials, seed = CONDITIONS, TRIALS, RECIPE['evaluation_seed']
     reference_frame = 'input_rotation' if matched else 'canonical'
     deformation_recipe = DEFORMATION_RECIPE
+    if patterned_backgrounds:
+        prefix, conditions = 'patterned-background-', (*CONDITIONS, *PATTERN_CONDITIONS)
     deformations = deformations or wave_sweep
     if deformations:
         prefix, reference_frame = 'deformed-', 'deformed_mesh'
@@ -190,7 +201,9 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
         prefix, conditions = 'broad-wave-', ('canonical', 'ripple', 'broad_short', 'broad_long')
     parent = current['parent_experiment']
     previous = json.loads((data_root / str(parent) / 'provenance.json').read_text())
-    road_van_added = 'road_van' in current.get('extra_objects', []) and 'road_van' not in previous.get('extra_objects', [])
+    road_van_cohort = None
+    if 'road_van' in current.get('extra_objects', []):
+        road_van_cohort = 'road_van' if 'road_van' in previous.get('extra_objects', []) else 'added'
     models = {}
     for n in (parent, number):
         directory = data_root / str(n)
@@ -204,6 +217,8 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
     data = torch.load(out / 'runs' / f'width{config.width}' / 'dataset.pt',
                       map_location='cpu', weights_only=True, mmap=True)
     generator = torch.Generator().manual_seed(seed)
+    pattern_seed = PATTERNED_RECIPE['pattern_evaluation_seed']
+    pattern_generator = torch.Generator().manual_seed(pattern_seed) if patterned_backgrounds else None
     cases, examples, view_examples = {'seen': {}, 'unseen': {}}, {}, {}
     blocks = [slice(0, 1), *(slice(start, start + trials)
                              for start in range(1, 1 + (len(conditions) - 1) * trials, trials))]
@@ -211,25 +226,28 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
     if wave_sweep:
         example_families = {'Apple': 'ripple', 'Synthetic tomato': 'broad_short',
                             'spruce': 'broad_long', 'runabout': 'broad_long'}
-    if road_van_added:
+    if road_van_cohort:
         example_families['Road van'] = 'broad_long' if wave_sweep else 'lattice'
-    for cohort, name, obj in cohorts(root, data, road_van_added=road_van_added):
+    if patterned_backgrounds:
+        example_families = {name: PATTERN_CONDITIONS[row % 2] for row, name in enumerate(example_families)}
+    for cohort, name, obj in cohorts(root, data, road_van_cohort=road_van_cohort):
         side = config.image_side
         if deformations:
             inputs, (multi, novel, iso) = deformed_cases(obj, side, generator, trials,
                                                        recipe=deformation_recipe, wave_sweep=wave_sweep)
         else:
-            inputs, angles = image_cases(obj, side, generator)
+            inputs, angles = image_cases(obj, side, generator, pattern_generator)
             transforms = [None]
             reference_rows = torch.zeros(len(inputs), dtype=torch.long)
             if matched:
                 transforms.extend(camera_transform(degrees) for degrees in angles.tolist())
-                reference_rows[1 + TRIALS:] = torch.arange(1, TRIALS + 1).repeat(3)
+                reference_rows[1 + TRIALS:] = torch.arange(1, TRIALS + 1).repeat(len(conditions) - 2)
             multi, novel, iso = [target_batch(obj, side, cameras, transforms, reference_rows)
                                  for cameras in ([camera[1:] for camera in FACES], NOVEL, [ISO])]
         iso = tuple(value[:, 0] for value in iso)
         family = example_families.get(name, conditions[-1])
-        example_index = blocks[conditions.index(family)].start if deformations else len(inputs) - trials
+        example_index = (blocks[conditions.index(family)].start if deformations or patterned_backgrounds
+                         else len(inputs) - trials)
         by_model, preview_renders, preview_views = {}, {}, {}
         for label, model in models.items():
             values, opacities = {}, []
@@ -275,10 +293,12 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
                     metric: mean(row[metric] for row in metrics) for metric in metrics[0]
                 }
     metadata = {'wave_recipe': deformation_recipe} if wave_sweep else {}
+    if patterned_backgrounds:
+        metadata.update(pattern_evaluation_seed=pattern_seed, background_recipe=PATTERNED_RECIPE)
     write_json(out / f'{prefix}image-to-3d-scores.json', dict(parent=parent, experiment=number,
         reference_frame=reference_frame, evaluation_seed=seed, trials_per_perturbed_condition=trials,
         cameras=NOVEL, summary=summary, objects=cases, **metadata))
-    labels = {name: f"{name}\n{family.replace('_', ' ')}" if deformations else name
+    labels = {name: f"{name}\n{family.replace('_', ' ')}" if deformations or patterned_backgrounds else name
               for name, family in example_families.items()}
     preview(out / f'{prefix}image-to-3d-preview.webp', [(labels[name], examples[name]) for name in labels],
             ('Image prompt', 'Mesh · view 1', f'Exp. {parent}', f'Exp. {number}',
@@ -295,10 +315,12 @@ def main():
     mode.add_argument('--canonical-targets', action='store_true', help='Measure against canonical references even for rotation-matched models')
     mode.add_argument('--deformations', action='store_true', help='Evaluate matched mesh deformations with unseen draws')
     mode.add_argument('--wave-sweep', action='store_true', help='Evaluate the three sine-wave bands of an object-relative recipe')
+    mode.add_argument('--patterned-backgrounds', action='store_true', help='Also evaluate white-noise and striped source backgrounds')
     args = parser.parse_args()
     torch.set_num_threads(4)
     evaluate(Path(__file__).resolve().parents[3], args.experiment, device=args.device,
-             canonical_targets=args.canonical_targets, deformations=args.deformations, wave_sweep=args.wave_sweep)
+             canonical_targets=args.canonical_targets, deformations=args.deformations, wave_sweep=args.wave_sweep,
+             patterned_backgrounds=args.patterned_backgrounds)
 
 
 if __name__ == '__main__':
