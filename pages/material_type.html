@@ -99,7 +99,8 @@ function measureLayoutLetters(layout) {
   for (const line of layout.lines) {
     const ink = layout.measureInk(line.text || " ");
     const w = layout.measure(line.text.trimEnd());
-    r = uniteRects(r, { x0: line.x - Math.max(0, ink.left), y0: line.baseline - layout.capPx * 1.08, x1: Math.max(line.x + w, line.x + ink.right), y1: line.baseline + layout.capPx * 0.28 });
+    const ascent = line.text.trim() ? ink.ascent : layout.capPx, descent = line.text.trim() ? Math.max(0, ink.descent) : 0;
+    r = uniteRects(r, { x0: line.x - Math.max(0, ink.left), y0: line.baseline - ascent, x1: Math.max(line.x + w, line.x + ink.right), y1: line.baseline + descent });
   }
   return r;
 }
@@ -164,7 +165,7 @@ function layoutText(req) {
     probe.font = font;
     probe.letterSpacing = `${req.letterSpacingPx}px`;
     const m = probe.measureText(s);
-    return { left: m.actualBoundingBoxLeft, right: m.actualBoundingBoxRight };
+    return { left: m.actualBoundingBoxLeft, right: m.actualBoundingBoxRight, ascent: m.actualBoundingBoxAscent, descent: m.actualBoundingBoxDescent };
   };
   return { font, letterSpacingPx: req.letterSpacingPx, capPx: req.capPx, lineHeight, lines, measure, measureInk };
 }
@@ -320,19 +321,24 @@ function attachSurfaceEditor(surface2, hooks) {
   return { input, showCaretAndSelection, replaceEditedText };
 }
 const LAYER_PROFILES = {
-  brick: { label: "Brick", thicknessMm: 2.6, rollMm: 0.7, puff: 0.05, edgeSoftMm: 0.12, fuzzMm: 0.12, wobbleMm: 0.02, wobbleWavelengthMm: 30, sheen: 0.04 },
+  brick: { label: "Brick", thicknessMm: 2.6, rollMm: 0.25, puff: 0, edgeSoftMm: 0.08, fuzzMm: 0.12, wobbleMm: 0.02, wobbleWavelengthMm: 30, sheen: 0.04 },
   wood: { label: "Wood", thicknessMm: 2.4, rollMm: 1.1, puff: 0.06, edgeSoftMm: 0.08, fuzzMm: 0.02, wobbleMm: 0.01, wobbleWavelengthMm: 30, sheen: 0.3 },
-  metal: { label: "Metal", thicknessMm: 1.8, rollMm: 0.8, puff: 0.04, edgeSoftMm: 0.05, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 }
+  metal: { label: "Metal", thicknessMm: 1.8, rollMm: 0.8, puff: 0.04, edgeSoftMm: 0.05, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
+  glass: { label: "Glass", thicknessMm: 3.2, rollMm: 1.5, puff: 0.12, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
+  mirror: { label: "Mirror", thicknessMm: 1.4, rollMm: 1, puff: 0, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 }
 };
-const MATERIAL_KINDS = ["brick", "wood", "metal"];
-const LAYER_SHADER_INDEX = { brick: 5, wood: 6, metal: 7 };
+const MATERIAL_KINDS = ["brick", "wood", "metal", "glass", "mirror"];
+const LAYER_SHADER_INDEX = { brick: 5, wood: 6, metal: 7, glass: 9, mirror: 10 };
 const MATERIAL_COLORS = {
   brick: [{ label: "Red clay", color: "#82301f" }, { label: "Buff", color: "#b98b5c" }, { label: "Brown", color: "#5b3326" }, { label: "Grey", color: "#6e6a66" }],
   wood: [{ label: "Maple", color: "#d6ac70" }, { label: "Oak", color: "#bf8a53" }, { label: "Cherry", color: "#a35f3a" }, { label: "Walnut", color: "#5e3d2a" }],
   // Metal colours are F0 reflectance (from the metal exploration's presets).
-  metal: [{ label: "Gold", color: "#ffc356" }, { label: "Silver", color: "#f8f5e9" }, { label: "Copper", color: "#f3a389" }, { label: "Steel", color: "#8f9194" }, { label: "Bronze", color: "#b27538" }]
+  metal: [{ label: "Gold", color: "#ffc356" }, { label: "Silver", color: "#f8f5e9" }, { label: "Copper", color: "#f3a389" }, { label: "Steel", color: "#8f9194" }, { label: "Bronze", color: "#b27538" }],
+  // Glass colours are the tint seen through it; mirror colours are the silvering's F0.
+  glass: [{ label: "Clear", color: "#dfeeee" }, { label: "Bottle", color: "#2f8a5a" }, { label: "Cobalt", color: "#2a5bd7" }, { label: "Amber", color: "#d08a2a" }, { label: "Smoke", color: "#5a5e66" }],
+  mirror: [{ label: "Silver", color: "#f2f2ef" }, { label: "Gold", color: "#ffd890" }, { label: "Rose", color: "#f4bfae" }, { label: "Smoke", color: "#7a7e86" }]
 };
-const TILE_COLORS = { brick: "#82301f", wood: "#bf8a53", metal: "#f8f5e9" };
+const TILE_COLORS = { brick: "#82301f", wood: "#bf8a53", metal: "#f8f5e9", glass: "#2a5bd7", mirror: "#f2f2ef" };
 function listContourKinds(material) {
   return material === "brick" ? ["none"] : ["none", "plate"];
 }
@@ -454,34 +460,87 @@ float backdropPattern(vec2 m) {
 }
 
 // ---------- brick (running bond, sizes in mm) ----------
+// Each brick is its own fired piece: a slightly different size, a flat, slightly tilted face with crisp, chipped
+// arrises, its own clay batch and fire flash. Joints are recessed, tooled concave, sandy mortar.
+// Concrete mortar at m: cement paste with sand and small stones of mixed tones, and air voids. x: albedo factor,
+// y: height (mm, around 0), z: void (0..1).
+vec3 concreteAt(vec2 m) {
+  // Aggregate: a jittered grid of stones, each with its own size and tone.
+  vec2 g = m / 0.45, c = floor(g);
+  float stone = 0.0, tone = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    ivec2 k = ivec2(c) + ivec2(i, j);
+    vec2 centre = vec2(i, j) + 0.2 + 0.6 * vec2(hash2(k, 80), hash2(k, 81));
+    float r = 0.18 + 0.3 * hash2(k, 82);
+    float inside = 1.0 - smoothstep(r * 0.7, r, length(g - c - centre));
+    if (inside > stone) { stone = inside; tone = hash2(k, 83); }
+  }
+  stone *= step(0.35, tone);  // not every cell holds a stone
+  float sand = valueNoise(m * 7.0, 84);
+  vec2 vg = m / 0.7, vc = floor(vg);
+  float hole = step(0.86, hash2(ivec2(vc), 85)) * (1.0 - smoothstep(0.06, 0.2, length(fract(vg) - 0.3 - 0.4 * vec2(hash2(ivec2(vc), 86), hash2(ivec2(vc), 87)))));
+  float albedo = (0.88 + 0.22 * sand) * mix(1.0, 0.7 + 0.6 * tone, stone) * (1.0 - 0.55 * hole);
+  float height = 0.06 * stone + 0.03 * sand - 0.18 * hole;
+  return vec3(albedo, height, hole);
+}
 struct Brick { float clay; float height; float pit; vec2 cell; float edge; };
+const float BRICK_W = 17.0, BRICK_H = 6.5, BRICK_JOINT = 1.1;
 Brick brickAt(vec2 m) {
-  const float W = 14.0, H = 6.0, J = 1.0;
-  float row = floor(m.y / H);
-  vec2 tile = vec2(m.x / W + 0.5 * mod(row, 2.0), m.y / H);
-  vec2 cell = floor(tile);
-  vec2 e = min(fract(tile), 1.0 - fract(tile)) * vec2(W, H);
-  float d = min(e.x, e.y);
-  float irregular = valueNoise(m * 0.8, 61) * 0.12;
-  float chip = step(0.8, hash2(ivec2(floor(m / 0.9)), 62)) * (1.0 - smoothstep(J * 0.5, J * 2.0, d)) * 0.35;
-  float edge = d - J * 0.5 + irregular - chip;
-  float clay = smoothstep(-0.05, 0.08, edge);
-  vec2 pg = m / 0.35, pc = floor(pg);
-  vec2 centre = vec2(hash2(ivec2(pc), 63), hash2(ivec2(pc), 64));
-  float pit = step(0.8, hash2(ivec2(pc), 65)) * (1.0 - smoothstep(0.12, 0.38, length(fract(pg) - centre)));
-  float mortarH = 0.5 + 0.06 * valueNoise(m * 1.3, 66);
-  float clayH = 0.84 + 0.16 * smoothstep(0.0, 0.5, edge) - 0.1 * pit;
+  float row = floor(m.y / BRICK_H);
+  vec2 tile = vec2(m.x / BRICK_W + 0.5 * mod(row, 2.0) + 0.07 * (hash2(ivec2(0, int(row)), 60) - 0.5), m.y / BRICK_H);
+  vec2 cell = floor(tile), f = fract(tile);
+  ivec2 ic = ivec2(cell);
+  // Distance to the brick's own edges (mm), each side nudged so joints are not ruler-straight.
+  float l = f.x * BRICK_W - 0.25 * hash2(ic, 51), r = (1.0 - f.x) * BRICK_W - 0.25 * hash2(ic, 52);
+  float t = f.y * BRICK_H - 0.15 * hash2(ic, 53), btm = (1.0 - f.y) * BRICK_H - 0.15 * hash2(ic, 54);
+  float d = min(min(l, r), min(t, btm));
+  // Worn outline: low-frequency wobble plus the odd chipped arris.
+  float wobble = 0.18 * smoothNoise(m * 0.45, 61);
+  float chip = smoothstep(0.62, 0.9, valueNoise(m * 0.55 + cell * 7.1, 62)) * (1.0 - smoothstep(0.4, 2.2, d)) * 0.9;
+  float edge = d - BRICK_JOINT * 0.5 + wobble - chip;
+  float clay = smoothstep(-0.04, 0.04, edge);
+  // Sparse, larger firing pits.
+  vec2 pg = m / 0.9, pc = floor(pg);
+  vec2 centre = 0.25 + 0.5 * vec2(hash2(ivec2(pc), 63), hash2(ivec2(pc), 64));
+  float pit = step(0.96, hash2(ivec2(pc), 65)) * (1.0 - smoothstep(0.05, 0.28, length(fract(pg) - centre))) * (0.5 + 0.5 * hash2(ivec2(pc), 59));
+  // Mortar: recessed and tooled concave, with sand grains.
+  float across = clamp(-edge / (BRICK_JOINT * 0.5), 0.0, 1.0);
+  float mortarH = 0.42 - 0.08 * sqrt(max(0.0, 1.0 - across * across)) + concreteAt(m).y;
+  // Face: rounded arris, a per-brick tilt and dome, faint surface undulation, pits.
+  vec2 tilt = vec2(hash2(ic, 55), hash2(ic, 56)) - 0.5;
+  vec2 local = (f - 0.5) * vec2(BRICK_W, BRICK_H);
+  float face = 0.92 + 0.006 * dot(tilt, local) + 0.015 * smoothNoise(m * 0.6, 58) + 0.01 * valueNoise(m * 2.4, 50);
+  // A flat face that drops straight to the joint: only a hairline arris, no pillowing.
+  float clayH = face * mix(0.93, 1.0, smoothstep(0.0, 0.18, edge)) - 0.12 * pit - 0.1 * chip;
   return Brick(clay, mix(mortarH, clayH, clay), pit, cell, edge);
 }
 vec3 brickAlbedo(vec2 m, vec3 clayColor) {
   Brick b = brickAt(m);
-  float batch = hash2(ivec2(b.cell), 67);
-  float cloud = smoothNoise(m * 0.15 + b.cell * 0.31, 68);
-  float sand = valueNoise(m * 3.0, 69);
-  vec3 clay = clayColor * (1.0 + 0.48 * (0.33 * (batch - 0.5) + 0.27 * 0.5 * cloud)) * (1.0 + 0.1 * sand - 0.3 * b.pit);
-  float chalk = smoothstep(0.2, 0.9, 0.5 + 0.5 * valueNoise(m * 0.7, 70)) * (1.0 - smoothstep(0.0, 2.0, b.edge));
-  clay = mix(clay, vec3(0.78, 0.75, 0.69), 0.18 * chalk);
-  vec3 mortar = vec3(0.70, 0.67, 0.63) * (0.91 + 0.08 * valueNoise(m * 1.6, 71));
+  ivec2 ic = ivec2(b.cell);
+  // Clay batch: value and a slight hue shift per brick; a few much darker (over-fired) or paler ones.
+  float batch = hash2(ic, 67) - 0.5;
+  float odd = hash2(ic, 72);
+  vec3 clay = clayColor * (1.0 + 0.32 * batch) * vec3(1.0 + 0.06 * batch, 1.0, 1.0 - 0.08 * batch);
+  if (odd > 0.9) clay *= 0.62;
+  else if (odd < 0.06) clay *= vec3(1.15, 1.1, 1.04);
+  // Fire flash: one end of some bricks darker.
+  float fx = fract(m.x / BRICK_W + 0.5 * mod(floor(m.y / BRICK_H), 2.0));
+  float flashSide = hash2(ic, 73) > 0.5 ? fx : 1.0 - fx;
+  clay *= 1.0 - 0.28 * step(0.55, hash2(ic, 74)) * smoothstep(0.45, 1.0, flashSide);
+  // Mottling within the face, fine sand, pits.
+  clay *= 1.0 + 0.14 * smoothNoise(m * 0.35 + b.cell * 3.3, 68) + 0.05 * valueNoise(m * 2.2, 69);
+  clay *= 1.0 - 0.3 * b.pit;
+  // Fired clay is duller than its swatch: pull a little toward grey.
+  clay = mix(clay, vec3(dot(clay, vec3(0.2126, 0.7152, 0.0722))), 0.18);
+  // Lime bloom near the arrises, faint.
+  float chalk = smoothstep(0.35, 0.9, 0.5 + 0.5 * valueNoise(m * 0.5, 70)) * (1.0 - smoothstep(0.0, 1.5, b.edge));
+  clay = mix(clay, vec3(0.72, 0.69, 0.63), 0.14 * chalk);
+  // Mortar: concrete, warm grey cement with sand, stones and voids, patchy across the wall.
+  vec3 conc = concreteAt(m);
+  vec3 mortar = vec3(0.57, 0.55, 0.51) * conc.x * (0.9 + 0.14 * smoothNoise(m * 0.2, 75));
+  // Smears: thin mortar left on the brick just past the joint, in patches.
+  float smear = smoothstep(0.55, 0.8, valueNoise(m * 0.7, 76)) * (1.0 - smoothstep(0.1, 0.9, b.edge));
+  clay = mix(clay, mortar * 1.05, 0.55 * smear);
   return mix(mortar, clay, b.clay);
 }
 
@@ -557,13 +616,30 @@ vec3 reflectStudio(vec3 r, float rough) {
   // stripes, and the key light itself for steep bevels.
   vec2 L = uToLight, side = vec2(-L.y, L.x);
   float along = dot(r.xy, L), across = dot(r.xy, side);
-  float w = 0.05 + rough * 0.3;
+  float w = 0.09 + rough * 0.3;
   vec3 c = mix(vec3(0.05, 0.05, 0.06), vec3(0.55, 0.56, 0.6), smoothstep(-0.4, 0.45, along + 0.15 * across));
-  c += vec3(1.1) * exp(-pow((across - 0.16) / w, 2.0)) * smoothstep(-0.5, 0.2, along);
-  c += vec3(0.5, 0.55, 0.65) * exp(-pow((across + 0.24) / (w * 1.4), 2.0));
+  c += vec3(0.65) * exp(-pow((across - 0.16) / w, 2.0)) * smoothstep(-0.5, 0.2, along);
+  c += vec3(0.28, 0.3, 0.36) * exp(-pow((across + 0.24) / (w * 1.4), 2.0));
   c += vec3(2.0, 1.95, 1.85) * exp(-pow((along - 0.55) / (w * 1.6), 2.0));
   c += vec3(0.3) * exp(-pow((along + 0.6) / (w * 2.0), 2.0));
   return c;
+}
+// A sharper room for polished surfaces: the studio plus a tall window with mullions, slanted, seen across each box
+// (q: position in the box, about -0.5..0.5 across it, already bent by the surface normal).
+vec3 reflectRoom(vec3 r, vec2 q, float rough) {
+  vec3 c = reflectStudio(r, rough);
+  float a = 0.45;
+  vec2 w = mat2(cos(a), sin(a), -sin(a), cos(a)) * (q - vec2(-0.12, 0.0));
+  vec2 half_ = vec2(0.16, 0.9);
+  float blur = 0.04 + rough * 0.2;
+  vec2 inside = smoothstep(half_ + blur, half_ - blur, abs(w));
+  float pane = inside.x * inside.y;
+  float bars = max(smoothstep(0.014 + blur, 0.006, abs(w.x)), smoothstep(0.014 + blur, 0.006, abs(fract(w.y * 2.2 + 0.5) - 0.5) / 2.2));
+  vec3 sky = mix(vec3(1.0, 1.05, 1.15), vec3(0.75, 0.8, 0.92), smoothstep(-0.16, 0.16, w.x));
+  // A second, thinner pane beside it.
+  vec2 w2 = w - vec2(0.3, 0.0);
+  float pane2 = smoothstep(0.06 + blur, 0.06 - blur, abs(w2.x)) * inside.y;
+  return mix(c, sky * (1.0 - 0.35 * bars), 0.45 * max(pane, 0.7 * pane2));
 }
 float metalGrooves(vec2 m) {
   // Linear brushing along x plus sparse scratches.
@@ -672,8 +748,8 @@ void main() {
 
   // Albedo: backdrop, then each layer over it.
   vec3 col = uBackdropColor * backdropPattern(m);
-  float sheen = 0.0, metal = 0.0, cover = 0.0;
-  vec3 f0 = vec3(0.0);
+  float sheen = 0.0, metal = 0.0, mirror = 0.0, glass = 0.0, cover = 0.0;
+  vec3 f0 = vec3(0.0), tint = vec3(1.0);
   if (near) {
     for (int i = 0; i < ${MAX_LAYERS}; i++) {
       if (i >= uLayerCount) break;
@@ -683,11 +759,15 @@ void main() {
       vec3 a;
       if (kind == 5) a = brickAlbedo(m, uLayerColor[i]);
       else if (kind == 6) a = woodAlbedo(m, uLayerColor[i]);
-      else a = uLayerColor[i] * 0.2;  // metal: its colour comes from reflections below
+      else if (kind == 9) a = uLayerColor[i];
+      else a = uLayerColor[i] * 0.2;  // metal and mirror: their colour comes from reflections below
       col = mix(col, a, c);
       sheen = mix(sheen, uLayerSheen[i], c);
       metal = mix(metal, kind == 7 ? 1.0 : 0.0, c);
-      if (kind == 7) f0 = mix(f0, uLayerColor[i], c);
+      mirror = mix(mirror, kind == 10 ? 1.0 : 0.0, c);
+      glass = mix(glass, kind == 9 ? 1.0 : 0.0, c);
+      if (kind == 7 || kind == 10) f0 = mix(f0, uLayerColor[i], c);
+      if (kind == 9) tint = mix(tint, uLayerColor[i], c);
       cover = max(cover, c);
     }
   }
@@ -725,18 +805,45 @@ void main() {
   float falloff = 1.0 + 0.05 * dot(rel, uToLight) * 2.0;
   vec3 c = col * light * shade * falloff + spec * shade;
 
-  // Metal: a conductor reflecting the studio, tinted by its F0 (Schlick fresnel).
-  if (metal > 0.0) {
-    // A camera above the middle of the screen, 1.4 screen heights away: the view direction varies across the surface.
-    vec3 view = normalize(vec3((p - 0.5 * uResolution) / (1.4 * uResolution.y), -1.0));
-    vec3 r = reflect(view, n);
-    vec3 fres = f0 + (1.0 - f0) * pow(1.0 - clamp(n.z, 0.0, 1.0), 5.0);
-    vec3 shiny = fres * reflectStudio(r, 0.22) * (0.35 + 0.65 * shade) * falloff;
-    c = mix(c, shiny, metal);
+  // A camera above the middle of the screen, 1.4 screen heights away: the view direction varies across the surface.
+  vec3 view = normalize(vec3((p - 0.5 * uResolution) / (1.4 * uResolution.y), -1.0));
+  vec3 r = reflect(view, n);
+  float facing = clamp(n.z, 0.0, 1.0);
+  // Where this pixel sits in its box (about -0.5..0.5 across a line of text), bent by the surface normal: the window a
+  // polished box reflects stays on that box wherever it is placed.
+  vec2 roomQ = (p - uWoodOrigin) / (0.5 * uResolution.y) + 1.6 * n.xy;
+  // Metal: a conductor reflecting the studio, tinted by its F0 (Schlick fresnel). Mirror: the same, polished.
+  if (metal + mirror > 0.0) {
+    vec3 fres = f0 + (1.0 - f0) * pow(1.0 - facing, 5.0);
+    vec3 brushed = fres * reflectStudio(r, 0.22) * (0.35 + 0.65 * shade) * falloff;
+    vec3 polished = fres * reflectRoom(r, roomQ, 0.0) * (0.5 + 0.5 * shade);
+    c = mix(c, brushed, metal);
+    c = mix(c, polished, mirror);
+  }
+  // Glass: what is under the box shows through (alpha), tinted; the bevels bend light away and read dark and saturated,
+  // the face reflects the room (Schlick, F0 = 0.04) and catches a sharp highlight.
+  float alpha = uLayerCount > 0 ? clamp(cover * 3.0, 0.0, 1.0) : 1.0;
+  if (glass > 0.0) {
+    float bevel = smoothstep(0.01, 0.25, 1.0 - facing);
+    float fres = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
+    vec3 refl = reflectRoom(r, roomQ, 0.01);
+    float glint = pow(max(0.0, dot(n, H)), 300.0) * 2.5;
+    float lum = dot(tint, vec3(0.2126, 0.7152, 0.0722));
+    // Light enters on the lit side and leaves concentrated through the far bevel: a glowing inner rim (a caustic).
+    float rim = 4.0 * bevel * (1.0 - bevel);
+    vec2 slope = n.xy / max(length(n.xy), 1e-4);
+    float caustic = rim * max(0.0, dot(slope, -uToLight));
+    vec3 body = tint * mix(0.95, 0.2, bevel) * (0.6 + 0.4 * shade) + tint * 2.2 * caustic;
+    // How much of what is under the box passes: most of it through the face (less through dark tints), little through bevels.
+    float see = mix(0.8, 0.3, bevel) * mix(0.5, 1.0, lum);
+    vec3 glassColor = body * (1.0 - see) + refl * clamp(fres * 3.0 + 0.04, 0.0, 1.0) + glint;
+    float glassAlpha = clamp(1.0 - see + dot(glassColor, vec3(0.333)) * 0.5, 0.0, 1.0);
+    c = mix(c, glassColor / max(glassAlpha, 0.05), glass);
+    alpha *= mix(1.0, glassAlpha, glass);
   }
   float grain = (hash2(ivec2(p), 77) - 0.5) * 0.025;
   c = pow(clamp(c + grain, 0.0, 1.0), vec3(1.0 / 1.05));
-  outColor = vec4(c, uLayerCount > 0 ? clamp(cover * 3.0, 0.0, 1.0) : 1.0);
+  outColor = vec4(c, alpha);
 }
 `;
 function compileShader(gl, type, source) {
@@ -858,7 +965,7 @@ const SIZE = 144;
 const INSET = 12;
 const RADIUS = 22;
 function choosePxPerMm(kind) {
-  return kind === "brick" ? 2.6 : 3.2;
+  return kind === "brick" ? 2.6 : kind === "glass" || kind === "mirror" ? 2.2 : 3.2;
 }
 function computeRoundedSquareField() {
   const data = new Float32Array(SIZE * SIZE), half = SIZE / 2 - INSET - RADIUS;
@@ -1724,7 +1831,7 @@ input.dot.custom::-webkit-color-swatch { border: 0; border-radius: 50%; opacity:
 .size { flex: 1; accent-color: #fff; }
 .size-value { width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: #c9cad0; }
 
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .tile { border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .tile .swatch { width: 100%; aspect-ratio: 1; border-radius: 9px; background: #2a2d38 center / cover; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .tile.on .swatch { box-shadow: 0 0 0 2px #fff; }
