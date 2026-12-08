@@ -1,0 +1,1766 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Material Type</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Anton&family=Barlow+Condensed:wght@600&family=Bebas+Neue&family=Bungee&family=Fredoka:wght@700&family=Graduate&family=Lobster&family=Oswald:wght@700&family=Pacifico&family=Rye&family=Staatliches&display=block" />
+  <script type="module">var __defProp = Object.defineProperty;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+(function polyfill() {
+  const relList = document.createElement("link").relList;
+  if (relList && relList.supports && relList.supports("modulepreload")) {
+    return;
+  }
+  for (const link of document.querySelectorAll('link[rel="modulepreload"]')) {
+    processPreload(link);
+  }
+  new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      if (mutation.type !== "childList") {
+        continue;
+      }
+      for (const node of mutation.addedNodes) {
+        if (node.tagName === "LINK" && node.rel === "modulepreload")
+          processPreload(node);
+      }
+    }
+  }).observe(document, { childList: true, subtree: true });
+  function getFetchOpts(link) {
+    const fetchOpts = {};
+    if (link.integrity) fetchOpts.integrity = link.integrity;
+    if (link.referrerPolicy) fetchOpts.referrerPolicy = link.referrerPolicy;
+    if (link.crossOrigin === "use-credentials")
+      fetchOpts.credentials = "include";
+    else if (link.crossOrigin === "anonymous") fetchOpts.credentials = "omit";
+    else fetchOpts.credentials = "same-origin";
+    return fetchOpts;
+  }
+  function processPreload(link) {
+    if (link.ep)
+      return;
+    link.ep = true;
+    const fetchOpts = getFetchOpts(link);
+    fetch(link.href, fetchOpts);
+  }
+})();
+function growRect(r, by) {
+  return { x0: r.x0 - by, y0: r.y0 - by, x1: r.x1 + by, y1: r.y1 + by };
+}
+function uniteRects(a, b) {
+  return a ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : b;
+}
+function clipRect(r, width, height) {
+  const c = { x0: Math.max(0, r.x0), y0: Math.max(0, r.y0), x1: Math.min(width, r.x1), y1: Math.min(height, r.y1) };
+  return c.x1 > c.x0 && c.y1 > c.y0 ? c : null;
+}
+function countCommonPrefix(a, b) {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return i;
+}
+function measureLineInkFrom(layout, line, from) {
+  const cap = layout.capPx, start = line.x + layout.measure(line.text.slice(0, from));
+  const ink = layout.measureInk(line.text.slice(from) || " ");
+  return {
+    x0: Math.min(start, start - ink.left) - 2,
+    y0: line.baseline - cap * 1.5,
+    x1: Math.max(start + layout.measure(line.text.slice(from)), start + ink.right) + 2,
+    y1: line.baseline + cap * 0.75
+  };
+}
+const GLYPHS_BEFORE_EDIT = 2;
+function findChangedArea(before, after) {
+  if (!before || before.font !== after.font || before.capPx !== after.capPx) return { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
+  let dirty = null;
+  for (let i = 0; i < Math.max(before.lines.length, after.lines.length); i++) {
+    const a = before.lines[i], b = after.lines[i];
+    if (a && b && a.text === b.text && a.x === b.x && a.baseline === b.baseline) continue;
+    const sameSpot = a && b && a.x === b.x && a.baseline === b.baseline;
+    const prefix = sameSpot ? countCommonPrefix(a.text, b.text) : 0;
+    const from = (s) => Math.max(0, Math.min(prefix, s.length) - GLYPHS_BEFORE_EDIT);
+    if (a) dirty = uniteRects(dirty, measureLineInkFrom(before, a, from(a.text)));
+    if (b) dirty = uniteRects(dirty, measureLineInkFrom(after, b, from(b.text)));
+  }
+  return dirty;
+}
+function measureLayoutInk(layout) {
+  let ink = null;
+  for (const line of layout.lines) if (line.text.trim()) ink = uniteRects(ink, measureLineInkFrom(layout, line, 0));
+  if (ink) return ink;
+  const first = layout.lines[0];
+  return { x0: first.x - layout.capPx * 0.4, y0: first.baseline - layout.capPx * 1.5, x1: first.x + layout.capPx * 0.4, y1: first.baseline + layout.capPx * 0.75 };
+}
+function measureLayoutLetters(layout) {
+  let r = null;
+  for (const line of layout.lines) {
+    const ink = layout.measureInk(line.text || " ");
+    const w = layout.measure(line.text.trimEnd());
+    r = uniteRects(r, { x0: line.x - Math.max(0, ink.left), y0: line.baseline - layout.capPx * 1.08, x1: Math.max(line.x + w, line.x + ink.right), y1: line.baseline + layout.capPx * 0.28 });
+  }
+  return r;
+}
+const probe = document.createElement("canvas").getContext("2d");
+function measureFontSizeForCap(family, weight, capPx) {
+  probe.font = `${weight} 100px "${family}"`;
+  probe.letterSpacing = "0px";
+  return capPx / Math.max(0.3, probe.measureText("H").actualBoundingBoxAscent / 100);
+}
+function wrapParagraph(text, offset, maxWidth, measure) {
+  const out = [];
+  let lineStart = 0, i = 0;
+  while (i < text.length) {
+    let wordEnd = i;
+    while (wordEnd < text.length && text[wordEnd] !== " ") wordEnd++;
+    while (wordEnd < text.length && text[wordEnd] === " ") wordEnd++;
+    const candidate = text.slice(lineStart, wordEnd).trimEnd();
+    if (measure(candidate) > maxWidth && i > lineStart) {
+      out.push([offset + lineStart, offset + i]);
+      lineStart = i;
+      continue;
+    }
+    if (measure(candidate) > maxWidth) {
+      let cut = i + 1;
+      while (cut < wordEnd && measure(text.slice(lineStart, cut + 1)) <= maxWidth) cut++;
+      out.push([offset + lineStart, offset + cut]);
+      lineStart = i = cut;
+      continue;
+    }
+    i = wordEnd;
+  }
+  out.push([offset + lineStart, offset + text.length]);
+  return out;
+}
+function layoutText(req) {
+  const size = measureFontSizeForCap(req.family, req.weight, req.capPx);
+  const font = `${req.weight} ${size}px "${req.family}"`;
+  probe.font = font;
+  probe.letterSpacing = `${req.letterSpacingPx}px`;
+  const cache = /* @__PURE__ */ new Map();
+  const measure = (s) => {
+    let w = cache.get(s);
+    if (w === void 0) {
+      w = s ? probe.measureText(s).width - req.letterSpacingPx : 0;
+      cache.set(s, w);
+    }
+    return w;
+  };
+  const ranges = [];
+  let offset = 0;
+  for (const paragraph of req.text.split("\n")) {
+    ranges.push(...wrapParagraph(paragraph, offset, req.maxWidth, measure));
+    offset += paragraph.length + 1;
+  }
+  const lineHeight = req.capPx * 1.75;
+  const top = req.centerY - ranges.length * lineHeight / 2;
+  const lines = ranges.map(([start, end], i) => {
+    const text = req.text.slice(start, end);
+    return { start, end, text, x: Math.round(req.centerX - measure(text.trimEnd()) / 2), baseline: Math.round(top + i * lineHeight + (lineHeight + req.capPx) / 2) };
+  });
+  const measureInk = (s) => {
+    probe.font = font;
+    probe.letterSpacing = `${req.letterSpacingPx}px`;
+    const m = probe.measureText(s);
+    return { left: m.actualBoundingBoxLeft, right: m.actualBoundingBoxRight };
+  };
+  return { font, letterSpacingPx: req.letterSpacingPx, capPx: req.capPx, lineHeight, lines, measure, measureInk };
+}
+function findLineOfIndex(layout, index) {
+  let found = 0;
+  layout.lines.forEach((l, i) => {
+    if (l.start <= index) found = i;
+  });
+  return found;
+}
+function measureCaretPosition(layout, index) {
+  const line = findLineOfIndex(layout, index), l = layout.lines[line];
+  const i = Math.min(index, l.end) - l.start;
+  return { x: l.x + layout.measure(l.text.slice(0, i)), baseline: l.baseline, line };
+}
+function findIndexOnLineAt(layout, line, x) {
+  const l = layout.lines[Math.max(0, Math.min(layout.lines.length - 1, line))];
+  const visibleEnd = l.start + l.text.trimEnd().length;
+  const lastIndex = line < layout.lines.length - 1 && layout.lines[line + 1].start === l.end ? Math.max(l.start, visibleEnd) : l.end;
+  let best = l.start, bestDist = Infinity;
+  for (let i = l.start; i <= lastIndex; i++) {
+    const d = Math.abs(l.x + layout.measure(l.text.slice(0, i - l.start)) - x);
+    if (d < bestDist) {
+      bestDist = d;
+      best = i;
+    }
+  }
+  return best;
+}
+function hitTestLayout(layout, x, y) {
+  const first = layout.lines[0];
+  const topOfFirst = first.baseline - (layout.lineHeight + layout.capPx) / 2;
+  const line = Math.floor((y - topOfFirst) / layout.lineHeight);
+  return findIndexOnLineAt(layout, line, x);
+}
+function attachSurfaceEditor(surface2, hooks) {
+  const { onTextChange, onSelectionChange, getLayout } = hooks;
+  const input = document.createElement("textarea");
+  input.className = "hidden-input";
+  input.spellcheck = false;
+  input.autocapitalize = "off";
+  input.setAttribute("autocomplete", "off");
+  input.setAttribute("aria-label", "Text");
+  surface2.append(input);
+  const selectionLayer = document.createElement("div");
+  selectionLayer.className = "selection";
+  const caret = document.createElement("div");
+  caret.className = "caret";
+  surface2.append(selectionLayer, caret);
+  input.addEventListener("input", onTextChange);
+  document.addEventListener("selectionchange", onSelectionChange);
+  input.addEventListener("keyup", onSelectionChange);
+  let goalX = null;
+  input.addEventListener("keydown", (e) => {
+    const layout = getLayout();
+    if (!layout || e.key !== "ArrowUp" && e.key !== "ArrowDown" || e.metaKey || e.ctrlKey || e.altKey) {
+      goalX = null;
+      return;
+    }
+    e.preventDefault();
+    const focus = input.selectionDirection === "backward" ? input.selectionStart : input.selectionEnd;
+    const pos = measureCaretPosition(layout, focus);
+    goalX ?? (goalX = pos.x);
+    const line = pos.line + (e.key === "ArrowUp" ? -1 : 1);
+    const target = line < 0 ? 0 : line >= layout.lines.length ? input.value.length : findIndexOnLineAt(layout, line, goalX);
+    if (e.shiftKey) {
+      const anchor = input.selectionDirection === "backward" ? input.selectionEnd : input.selectionStart;
+      input.setSelectionRange(Math.min(anchor, target), Math.max(anchor, target), target < anchor ? "backward" : "forward");
+    } else input.setSelectionRange(target, target);
+    onSelectionChange();
+  });
+  let dragAnchor = null;
+  let drag = null;
+  const indexAt = (e) => {
+    const l = getLayout();
+    return l ? hitTestLayout(l, e.clientX, e.clientY) : input.value.length;
+  };
+  surface2.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (!hooks.claimPointerDown(e) || !getLayout()) return;
+    input.focus();
+    const i = indexAt(e);
+    dragAnchor = e.shiftKey ? input.selectionStart : i;
+    drag = { x: e.clientX, y: e.clientY, selecting: e.altKey || e.shiftKey, moving: false };
+    input.setSelectionRange(Math.min(dragAnchor, i), Math.max(dragAnchor, i), i < dragAnchor ? "backward" : "forward");
+    surface2.setPointerCapture(e.pointerId);
+    onSelectionChange();
+  });
+  surface2.addEventListener("pointermove", (e) => {
+    if (dragAnchor === null || !drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.selecting) {
+      drag.moving || (drag.moving = Math.hypot(dx, dy) > 4);
+      if (drag.moving) hooks.onBoxDrag(dx, dy, false);
+      return;
+    }
+    const i = indexAt(e);
+    input.setSelectionRange(Math.min(dragAnchor, i), Math.max(dragAnchor, i), i < dragAnchor ? "backward" : "forward");
+    onSelectionChange();
+  });
+  surface2.addEventListener("pointerup", (e) => {
+    if (drag == null ? void 0 : drag.moving) hooks.onBoxDrag(e.clientX - drag.x, e.clientY - drag.y, true);
+    dragAnchor = null;
+    drag = null;
+  });
+  surface2.addEventListener("dblclick", () => {
+    if (!getLayout()) return;
+    const text = input.value, isWord = (c) => !!c && /[\p{L}\p{N}_'’-]/u.test(c);
+    let a = input.selectionStart, b = a;
+    while (a > 0 && isWord(text[a - 1])) a--;
+    while (b < text.length && isWord(text[b])) b++;
+    input.setSelectionRange(a, b);
+    onSelectionChange();
+  });
+  window.addEventListener("focus", () => {
+    if (getLayout()) input.focus();
+  });
+  function replaceEditedText(text) {
+    input.value = text;
+    input.focus();
+    input.setSelectionRange(text.length, text.length);
+  }
+  function showCaretAndSelection(layout, caretColor) {
+    if (!layout) {
+      caret.style.display = "none";
+      selectionLayer.replaceChildren();
+      return;
+    }
+    const { selectionStart: a, selectionEnd: b } = input;
+    const focused = document.activeElement === input;
+    const caretAt = measureCaretPosition(layout, input.selectionDirection === "backward" ? a : b);
+    const top = caretAt.baseline - layout.capPx * 1.12;
+    Object.assign(caret.style, { left: `${caretAt.x - 1}px`, top: `${top}px`, height: `${layout.capPx * 1.3}px`, background: caretColor, display: a === b && focused ? "block" : "none" });
+    caret.classList.remove("blink");
+    void caret.offsetWidth;
+    caret.classList.add("blink");
+    input.style.left = `${caretAt.x}px`;
+    input.style.top = `${top}px`;
+    const rects = [];
+    if (a !== b) {
+      const first = measureCaretPosition(layout, a), last = measureCaretPosition(layout, b);
+      for (let line = first.line; line <= last.line; line++) {
+        const l = layout.lines[line];
+        const x0 = line === first.line ? first.x : l.x;
+        const x1 = line === last.line ? last.x : l.x + layout.measure(l.text);
+        const r = document.createElement("div");
+        Object.assign(r.style, { left: `${x0}px`, top: `${l.baseline - layout.capPx * 1.12}px`, width: `${Math.max(4, x1 - x0)}px`, height: `${layout.capPx * 1.3}px` });
+        rects.push(r);
+      }
+    }
+    selectionLayer.replaceChildren(...rects);
+  }
+  return { input, showCaretAndSelection, replaceEditedText };
+}
+const LAYER_PROFILES = {
+  brick: { label: "Brick", thicknessMm: 2.6, rollMm: 0.7, puff: 0.05, edgeSoftMm: 0.12, fuzzMm: 0.12, wobbleMm: 0.02, wobbleWavelengthMm: 30, sheen: 0.04 },
+  wood: { label: "Wood", thicknessMm: 2.4, rollMm: 1.1, puff: 0.06, edgeSoftMm: 0.08, fuzzMm: 0.02, wobbleMm: 0.01, wobbleWavelengthMm: 30, sheen: 0.3 },
+  metal: { label: "Metal", thicknessMm: 1.8, rollMm: 0.8, puff: 0.04, edgeSoftMm: 0.05, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 }
+};
+const MATERIAL_KINDS = ["brick", "wood", "metal"];
+const LAYER_SHADER_INDEX = { brick: 5, wood: 6, metal: 7 };
+const MATERIAL_COLORS = {
+  brick: [{ label: "Red clay", color: "#82301f" }, { label: "Buff", color: "#b98b5c" }, { label: "Brown", color: "#5b3326" }, { label: "Grey", color: "#6e6a66" }],
+  wood: [{ label: "Maple", color: "#d6ac70" }, { label: "Oak", color: "#bf8a53" }, { label: "Cherry", color: "#a35f3a" }, { label: "Walnut", color: "#5e3d2a" }],
+  // Metal colours are F0 reflectance (from the metal exploration's presets).
+  metal: [{ label: "Gold", color: "#ffc356" }, { label: "Silver", color: "#f8f5e9" }, { label: "Copper", color: "#f3a389" }, { label: "Steel", color: "#8f9194" }, { label: "Bronze", color: "#b27538" }]
+};
+const TILE_COLORS = { brick: "#82301f", wood: "#bf8a53", metal: "#f8f5e9" };
+function listContourKinds(material) {
+  return material === "brick" ? ["none"] : ["none", "plate"];
+}
+function listContourColors(material) {
+  return MATERIAL_COLORS[material];
+}
+const PLATE_OFFSET_RANGE_MM = [2, 24];
+const CONTOUR_LABELS = { none: "None", plate: "Plate" };
+function parseHexColor(hex) {
+  const h = hex.replace("#", "");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+}
+const WOOD_CUTS = ["straight", "cathedral", "knotty"];
+const FONTS = [
+  { id: "graduate", label: "Graduate", family: "Graduate", weight: 400 },
+  { id: "oswald", label: "Oswald", family: "Oswald", weight: 700 },
+  { id: "staatliches", label: "Staatliches", family: "Staatliches", weight: 400 },
+  { id: "barlow", label: "Barlow Condensed", family: "Barlow Condensed", weight: 600 },
+  { id: "bebas", label: "Bebas Neue", family: "Bebas Neue", weight: 400 },
+  { id: "alfa", label: "Alfa Slab One", family: "Alfa Slab One", weight: 400 },
+  { id: "bungee", label: "Bungee", family: "Bungee", weight: 400 },
+  { id: "rye", label: "Rye", family: "Rye", weight: 400 },
+  { id: "pacifico", label: "Pacifico", family: "Pacifico", weight: 400 },
+  { id: "lobster", label: "Lobster", family: "Lobster", weight: 400 },
+  { id: "fredoka", label: "Fredoka", family: "Fredoka", weight: 700 },
+  { id: "anton", label: "Anton", family: "Anton", weight: 400 }
+];
+function findFontById(id) {
+  return FONTS.find((f) => f.id === id) ?? FONTS[0];
+}
+function stackBoxLayers(box) {
+  const main = { kind: box.material, color: box.color, offsetMm: 0 };
+  if (box.contour.kind === "plate") return { layers: [{ kind: box.material, color: box.contour.color, offsetMm: box.contour.widthMm, rectangle: box.contour.plateShape === "rectangle" }, main], mainLayer: 1 };
+  return { layers: [main], mainLayer: 0 };
+}
+function measureOutsetMm(box) {
+  return box.contour.kind === "plate" ? box.contour.widthMm : 0;
+}
+let nextId = 1;
+function createTextBox(fx, fy, like) {
+  const base = like ?? {
+    id: 0,
+    text: "",
+    fontId: "graduate",
+    sizeMm: 60,
+    fx,
+    fy,
+    material: "metal",
+    color: "#ffc356",
+    contour: { kind: "plate", color: "#5e3d2a", widthMm: 8, plateShape: "rectangle" }
+  };
+  return { ...structuredClone(base), id: nextId++, text: "", fx, fy, sizeMm: base.sizeMm };
+}
+const STORAGE_KEY = "material-type-rigid:scene";
+function loadScene() {
+  var _a;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const scene2 = JSON.parse(raw);
+      if ((_a = scene2.boxes) == null ? void 0 : _a.length) {
+        nextId = Math.max(...scene2.boxes.map((b) => b.id)) + 1;
+        for (const b of scene2.boxes) if (!MATERIAL_KINDS.includes(b.material)) b.material = "wood";
+        scene2.boxes.forEach((b) => fitContourToMaterial(b, true));
+        return scene2;
+      }
+    }
+  } catch {
+  }
+  const first = createTextBox(0.5, 0.5);
+  first.text = "Material";
+  first.contour.color = "#8f9194";
+  return { backdropColor: "#23252b", lightAngleDeg: 235, boxes: [first] };
+}
+function saveScene(scene2) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(scene2));
+}
+const sameColor = (a, b) => a.toLowerCase() === b.toLowerCase();
+function changeBoxMaterial(box, kind) {
+  const palette = MATERIAL_COLORS[kind];
+  if (!palette.some((s) => sameColor(s.color, box.color))) box.color = palette[0].color;
+  box.material = kind;
+  fitContourToMaterial(box);
+}
+function fitContourToMaterial(box, keepColor = false) {
+  const c = box.contour;
+  if (!listContourKinds(box.material).includes(c.kind)) c.kind = "none";
+  const colors = listContourColors(box.material);
+  if (!keepColor && !colors.some((s) => sameColor(s.color, c.color))) c.color = (colors.find((s) => !sameColor(s.color, box.color)) ?? colors[0]).color;
+  c.widthMm = Math.max(PLATE_OFFSET_RANGE_MM[0], Math.min(PLATE_OFFSET_RANGE_MM[1], c.widthMm));
+  c.plateShape ?? (c.plateShape = "cutout");
+}
+const MATERIALS_GLSL = (
+  /* glsl */
+  `
+const float PI = 3.14159265;
+
+// ---------- noise ----------
+float hash2(ivec2 c, int seed) {
+  uint h = (uint(c.x) * 374761393u) ^ (uint(c.y) * 668265263u) ^ (uint(seed) * 1442695041u);
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  h ^= h >> 16u;
+  return float(h) / 4294967296.0;
+}
+float valueNoise(vec2 x, int seed) {
+  vec2 i = floor(x), f = x - i;
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  ivec2 c = ivec2(i);
+  float a = hash2(c, seed), b = hash2(c + ivec2(1, 0), seed), d = hash2(c + ivec2(0, 1), seed), e = hash2(c + ivec2(1, 1), seed);
+  return (a + (b - a) * u.x + (d - a) * u.y + (a - b - d + e) * u.x * u.y) * 2.0 - 1.0;
+}
+float smoothNoise(vec2 x, int seed) {
+  return 0.7 * valueNoise(x, seed) + 0.3 * valueNoise(x * 2.03 + vec2(5.1, 1.7), seed + 17);
+}
+
+// ---------- backdrop: a matte painted surface the letters stand on ----------
+float backdropPattern(vec2 m) {
+  return 1.0 + 0.03 * smoothNoise(m / 9.0, 5) + 0.012 * valueNoise(m / 0.35, 11);
+}
+
+// ---------- brick (running bond, sizes in mm) ----------
+struct Brick { float clay; float height; float pit; vec2 cell; float edge; };
+Brick brickAt(vec2 m) {
+  const float W = 14.0, H = 6.0, J = 1.0;
+  float row = floor(m.y / H);
+  vec2 tile = vec2(m.x / W + 0.5 * mod(row, 2.0), m.y / H);
+  vec2 cell = floor(tile);
+  vec2 e = min(fract(tile), 1.0 - fract(tile)) * vec2(W, H);
+  float d = min(e.x, e.y);
+  float irregular = valueNoise(m * 0.8, 61) * 0.12;
+  float chip = step(0.8, hash2(ivec2(floor(m / 0.9)), 62)) * (1.0 - smoothstep(J * 0.5, J * 2.0, d)) * 0.35;
+  float edge = d - J * 0.5 + irregular - chip;
+  float clay = smoothstep(-0.05, 0.08, edge);
+  vec2 pg = m / 0.35, pc = floor(pg);
+  vec2 centre = vec2(hash2(ivec2(pc), 63), hash2(ivec2(pc), 64));
+  float pit = step(0.8, hash2(ivec2(pc), 65)) * (1.0 - smoothstep(0.12, 0.38, length(fract(pg) - centre)));
+  float mortarH = 0.5 + 0.06 * valueNoise(m * 1.3, 66);
+  float clayH = 0.84 + 0.16 * smoothstep(0.0, 0.5, edge) - 0.1 * pit;
+  return Brick(clay, mix(mortarH, clayH, clay), pit, cell, edge);
+}
+vec3 brickAlbedo(vec2 m, vec3 clayColor) {
+  Brick b = brickAt(m);
+  float batch = hash2(ivec2(b.cell), 67);
+  float cloud = smoothNoise(m * 0.15 + b.cell * 0.31, 68);
+  float sand = valueNoise(m * 3.0, 69);
+  vec3 clay = clayColor * (1.0 + 0.48 * (0.33 * (batch - 0.5) + 0.27 * 0.5 * cloud)) * (1.0 + 0.1 * sand - 0.3 * b.pit);
+  float chalk = smoothstep(0.2, 0.9, 0.5 + 0.5 * valueNoise(m * 0.7, 70)) * (1.0 - smoothstep(0.0, 2.0, b.edge));
+  clay = mix(clay, vec3(0.78, 0.75, 0.69), 0.18 * chalk);
+  vec3 mortar = vec3(0.70, 0.67, 0.63) * (0.91 + 0.08 * valueNoise(m * 1.6, 71));
+  return mix(mortar, clay, b.clay);
+}
+
+// ---------- wood (a board, grain along x; port of the wood explorer) ----------
+// uWoodCut: 0 straight (quarter-sawn lines), 1 cathedral (flat-sawn arches), 2 knotty (cathedral with knots).
+struct Wood { float late; float pore; float fibre; float knot; float tone; };
+Wood woodAt(vec2 m) {
+  // Board coordinates: centred on the box, shifted per box so two boxes are cut from different parts of the board.
+  m = m - uWoodOrigin / uK + vec2(uWoodSeed * 211.0, uWoodSeed * 7.0);
+  const float RING_MM = 3.4;
+  float wander = 5.0 * smoothNoise(vec2(m.x / 160.0, 1.3), 81);
+  float phase;
+  if (uWoodCut == 0) {
+    phase = (m.y + wander + 4.0 * smoothNoise(m * vec2(0.004, 0.03), 82)) / (RING_MM * 0.8);
+  } else {
+    // The board cuts a tapering trunk above its pith: rings meet the face as long arches.
+    float pith = 9.0 * smoothNoise(vec2(m.x / 260.0, 3.7), 83);
+    float dy = m.y - pith + wander, depth = 10.0;
+    float r = sqrt(dy * dy + depth * depth) + 0.09 * m.x + 2.0 * smoothNoise(m * vec2(0.006, 0.035), 84);
+    phase = r / RING_MM;
+  }
+  float knot = 0.0;
+  if (uWoodCut == 2) {
+    vec2 cellSize = vec2(85.0, 55.0), cell = floor(m / cellSize);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      ivec2 c = ivec2(cell) + ivec2(i, j);
+      if (hash2(c, 87) < 0.35) continue;
+      vec2 centre = (vec2(c) + 0.2 + 0.6 * vec2(hash2(c, 88), hash2(c, 89))) * cellSize;
+      float R = 3.0 + 5.0 * hash2(c, 90);
+      vec2 d = (m - centre) * vec2(0.75, 1.0);
+      float r = length(d);
+      // Rings swerve around the knot, then circle it.
+      float pull = exp(-r * r / (R * R * 9.0));
+      phase += pull * 2.2 * sin(atan(d.y, d.x)) + pull * 1.2;
+      phase = mix(phase, r / (RING_MM * 0.9) + 17.0 * hash2(c, 91), smoothstep(R * 1.6, R * 0.9, r));
+      knot = max(knot, 1.0 - smoothstep(R * 0.45, R * 0.85, r));
+    }
+  }
+  float year = floor(phase);
+  float shift = 0.12 * sin(year * 2.37);
+  Wood w;
+  w.late = smoothstep(0.34 + shift, 0.83 + shift, cos(phase * 2.0 * PI));
+  // Groups of years grow lighter or darker; single years vary a little.
+  float group = phase / 12.0;
+  w.tone = 0.6 * (mix(hash2(ivec2(int(floor(group)), 0), 92), hash2(ivec2(int(floor(group)) + 1, 0), 92), smoothstep(0.0, 1.0, fract(group))) - 0.5)
+         + 0.045 * sin(year * 2.17) + 0.018 * sin(year * 5.13);
+  w.fibre = 0.55 * valueNoise(m * vec2(0.04, 0.44), 83) + 0.35 * valueNoise(m * vec2(0.18, 2.0), 84) + 0.2 * valueNoise(m * vec2(0.9, 9.0), 85)
+          + 0.4 * smoothNoise(m * vec2(0.01, 0.06), 93);
+  vec2 pg = m * vec2(0.9, 3.2), pl = fract(pg) - 0.5;
+  w.pore = step(0.76, hash2(ivec2(floor(pg)), 86)) * (1.0 - smoothstep(0.12, 0.3, length(pl * vec2(0.5, 1.6)))) * (1.0 - 0.55 * w.late);
+  w.knot = knot;
+  return w;
+}
+vec3 woodAlbedo(vec2 m, vec3 base) {
+  Wood w = woodAt(m);
+  vec3 c = mix(base * 1.12, base * 0.6, w.late * 0.55);
+  c *= 1.0 + 0.5 * w.tone;
+  c *= 1.0 + 0.22 * w.fibre;
+  c *= 1.0 - 0.38 * w.pore;
+  // Knot: a dark, resinous core.
+  c = mix(c, base * vec3(0.32, 0.22, 0.16), 0.85 * w.knot);
+  // A light finish warms it a touch (amber).
+  return c * vec3(1.02, 0.99, 0.94);
+}
+float woodRelief(vec2 m) {
+  Wood w = woodAt(m);
+  return 0.03 * w.fibre + 0.025 * w.late - 0.04 * w.pore - 0.05 * w.knot;
+}
+
+// ---------- metal: a procedural studio instead of the HDR world ----------
+vec3 reflectStudio(vec3 r, float rough) {
+  // r.xy is small on flat metal (a camera above the surface): a dark-to-light sweep along the light, two softbox
+  // stripes, and the key light itself for steep bevels.
+  vec2 L = uToLight, side = vec2(-L.y, L.x);
+  float along = dot(r.xy, L), across = dot(r.xy, side);
+  float w = 0.05 + rough * 0.3;
+  vec3 c = mix(vec3(0.05, 0.05, 0.06), vec3(0.55, 0.56, 0.6), smoothstep(-0.4, 0.45, along + 0.15 * across));
+  c += vec3(1.1) * exp(-pow((across - 0.16) / w, 2.0)) * smoothstep(-0.5, 0.2, along);
+  c += vec3(0.5, 0.55, 0.65) * exp(-pow((across + 0.24) / (w * 1.4), 2.0));
+  c += vec3(2.0, 1.95, 1.85) * exp(-pow((along - 0.55) / (w * 1.6), 2.0));
+  c += vec3(0.3) * exp(-pow((along + 0.6) / (w * 2.0), 2.0));
+  return c;
+}
+float metalGrooves(vec2 m) {
+  // Linear brushing along x plus sparse scratches.
+  float brush = 0.6 * valueNoise(m * vec2(0.25, 22.0), 91) + 0.4 * valueNoise(m * vec2(0.6, 55.0), 92);
+  vec2 sg = m / 6.0, sc = floor(sg);
+  float a = (hash2(ivec2(sc), 93) - 0.5) * 1.2;
+  vec2 dir = vec2(cos(a), sin(a)), d = (fract(sg) - 0.5) * 6.0;
+  float scratch = step(0.55, hash2(ivec2(sc), 94)) * (1.0 - smoothstep(0.02, 0.07, abs(dot(d, vec2(-dir.y, dir.x))))) * step(abs(dot(d, dir)), 2.2);
+  return brush - 2.0 * scratch;
+}
+
+`
+);
+const VERTEX_SHADER = `#version 300 es
+in vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+const MAX_LAYERS = 4;
+const FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform sampler2D uSdf;
+uniform vec2 uSdfOrigin;
+uniform vec2 uSdfSize;
+uniform vec2 uResolution;
+uniform float uK;              // device px per mm
+uniform int uLayerCount;
+uniform int uLayerKind[${MAX_LAYERS}];
+uniform vec3 uLayerColor[${MAX_LAYERS}];
+uniform float uLayerOffset[${MAX_LAYERS}];
+uniform vec4 uLayerShape[${MAX_LAYERS}];   // thicknessMm, rollMm, puff, edgeSoftMm
+uniform vec4 uLayerShape2[${MAX_LAYERS}];  // fuzzMm, wobbleMm, wobbleWavelengthMm, unused
+uniform float uLayerSheen[${MAX_LAYERS}];
+uniform float uMaxOutsetMm;
+uniform vec3 uBackdropColor;
+uniform vec2 uToLight;
+uniform int uMainLayer;        // index of the box's main material layer
+uniform int uRectLayer;        // layer shaped by a rounded rectangle (a back plate), or -1
+uniform vec4 uRect;            // its centre and half size, device px
+uniform float uRectRadius;
+uniform int uWoodCut;          // 0 straight, 1 cathedral, 2 knotty
+uniform vec2 uWoodOrigin;      // box centre, device px
+uniform float uWoodSeed;
+out vec4 outColor;
+
+${MATERIALS_GLSL}
+
+float sdfAt(vec2 p) {
+  vec2 uv = (p - uSdfOrigin) / uSdfSize;
+  if (uLayerCount == 0 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -1e4;
+  return texture(uSdf, uv).r;
+}
+// Signed distance (positive inside) to the plate rectangle.
+float rectSigned(vec2 p) {
+  vec2 q = abs(p - uRect.xy) - (uRect.zw - uRectRadius);
+  return -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRectRadius);
+}
+float layerSigned(int i, float sdf, vec2 m, bool detailed) {
+  float s = i == uRectLayer ? rectSigned(m * uK) : sdf + uLayerOffset[i] * uK;
+  if (detailed && abs(s) < 4.0 * uK) {
+    float fuzz = uLayerShape2[i].x;
+    float wander = min(0.22, fuzz * 2.0 + 0.03);
+    s += wander * uK * smoothNoise(m / 16.0, 101 * i + 7) + fuzz * uK * valueNoise(m / 0.3, 101 * i + 8);
+  }
+  return s;
+}
+float layerCoverage(int i, float s) {
+  float soft = max(0.6, uLayerShape[i].w * uK);
+  float c = clamp(s / soft + 0.5, 0.0, 1.0);
+  return c;
+}
+float heightAt(vec2 p, bool detailed) {
+  float sdf = sdfAt(p);
+  vec2 m = p / uK;
+  float h = 0.6 * uK * smoothNoise(m / 70.0, 3);
+  for (int i = 0; i < ${MAX_LAYERS}; i++) {
+    if (i >= uLayerCount) break;
+    float s = layerSigned(i, sdf, m, detailed);
+    float c = layerCoverage(i, s);
+    if (c <= 0.0) continue;
+    vec4 sh = uLayerShape[i];
+    int kind = uLayerKind[i];
+    float roll = smoothstep(-0.5, sh.y * uK, s);
+    float dome = smoothstep(0.0, sh.y * uK * 3.0, s);
+    float plateau = sh.x * uK * (0.35 + 0.65 * roll) * (1.0 - sh.z + sh.z * dome);
+    if (detailed) {
+      if (kind == 5) plateau *= brickAt(m).height;
+      if (kind == 6) plateau += uK * woodRelief(m);
+      if (kind == 7) plateau += uK * (0.012 * metalGrooves(m) + 0.35 * smoothNoise(m / 60.0, 95));
+    }
+    float wob = detailed ? uLayerShape2[i].y * uK * smoothNoise(m / uLayerShape2[i].z, i + 40) : 0.0;
+    h += c * (plateau + wob);
+  }
+  return h;
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
+  vec2 m = p / uK;
+  float sdf = sdfAt(p);
+  float reach = sdf + uMaxOutsetMm * uK;
+  if (uRectLayer >= 0) reach = max(reach, rectSigned(p));
+  bool near = reach > -6.0 * uK;
+  if (uLayerCount > 0 && !near) { outColor = vec4(0.0); return; }
+
+  // Albedo: backdrop, then each layer over it.
+  vec3 col = uBackdropColor * backdropPattern(m);
+  float sheen = 0.0, metal = 0.0, cover = 0.0;
+  vec3 f0 = vec3(0.0);
+  if (near) {
+    for (int i = 0; i < ${MAX_LAYERS}; i++) {
+      if (i >= uLayerCount) break;
+      float c = layerCoverage(i, layerSigned(i, sdf, m, true));
+      if (c <= 0.0) continue;
+      int kind = uLayerKind[i];
+      vec3 a;
+      if (kind == 5) a = brickAlbedo(m, uLayerColor[i]);
+      else if (kind == 6) a = woodAlbedo(m, uLayerColor[i]);
+      else a = uLayerColor[i] * 0.2;  // metal: its colour comes from reflections below
+      col = mix(col, a, c);
+      sheen = mix(sheen, uLayerSheen[i], c);
+      metal = mix(metal, kind == 7 ? 1.0 : 0.0, c);
+      if (kind == 7) f0 = mix(f0, uLayerColor[i], c);
+      cover = max(cover, c);
+    }
+  }
+
+  // Relief from the height's slope.
+  float h = heightAt(p, near);
+  float dx = heightAt(p + vec2(1.0, 0.0), near) - h;
+  float dy = heightAt(p + vec2(0.0, 1.0), near) - h;
+  vec3 n = normalize(vec3(-dx, -dy, 1.0));
+  float el = radians(38.0);
+  vec3 L = vec3(uToLight * cos(el), sin(el));
+  float lambert = max(0.0, dot(n, L)) / L.z;
+  float light = 1.0 + 0.75 * (lambert - 1.0);
+  vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+  float spec = sheen * pow(max(0.0, dot(n, H)), 40.0) * 0.9;
+
+  // Cast shadow and ambient occlusion, from a cheap height (no fibre noise).
+  float shade = 1.0;
+  if (near) {
+    float hc = heightAt(p, false);
+    vec2 at = p + uToLight * 1.6 * uK;
+    vec2 side = vec2(-uToLight.y, uToLight.x) * 0.8 * uK;
+    float occ = heightAt(at, false) + heightAt(at + side, false) + heightAt(at - side, false);
+    float castShadow = clamp((occ / 3.0 - hc - 0.08 * uK) / (0.9 * uK), 0.0, 1.0);
+    float R = 2.2 * uK;
+    float ao = heightAt(p + vec2(R, R) * 0.7071, false) + heightAt(p + vec2(-R, R) * 0.7071, false)
+             + heightAt(p + vec2(R, -R) * 0.7071, false) + heightAt(p - vec2(R, R) * 0.7071, false);
+    float occl = clamp((ao / 4.0 - hc) / (1.2 * uK), 0.0, 1.0);
+    shade = (1.0 - 0.42 * castShadow) * (1.0 - 0.3 * occl);
+  }
+  // Around the letters a box pass only darkens what is under it (the backdrop or another box).
+  if (uLayerCount > 0 && cover <= 0.002) { outColor = vec4(0.0, 0.0, 0.0, 1.0 - shade); return; }
+
+  vec2 rel = p / uResolution - 0.5;
+  float falloff = 1.0 + 0.05 * dot(rel, uToLight) * 2.0;
+  vec3 c = col * light * shade * falloff + spec * shade;
+
+  // Metal: a conductor reflecting the studio, tinted by its F0 (Schlick fresnel).
+  if (metal > 0.0) {
+    // A camera above the middle of the screen, 1.4 screen heights away: the view direction varies across the surface.
+    vec3 view = normalize(vec3((p - 0.5 * uResolution) / (1.4 * uResolution.y), -1.0));
+    vec3 r = reflect(view, n);
+    vec3 fres = f0 + (1.0 - f0) * pow(1.0 - clamp(n.z, 0.0, 1.0), 5.0);
+    vec3 shiny = fres * reflectStudio(r, 0.22) * (0.35 + 0.65 * shade) * falloff;
+    c = mix(c, shiny, metal);
+  }
+  float grain = (hash2(ivec2(p), 77) - 0.5) * 0.025;
+  c = pow(clamp(c + grain, 0.0, 1.0), vec3(1.0 / 1.05));
+  outColor = vec4(c, uLayerCount > 0 ? clamp(cover * 3.0, 0.0, 1.0) : 1.0);
+}
+`;
+function compileShader(gl, type, source) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, source);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? "shader compile failed");
+  return s;
+}
+class SurfaceRenderer {
+  constructor(canvas) {
+    __publicField(this, "gl");
+    __publicField(this, "program");
+    __publicField(this, "loc", /* @__PURE__ */ new Map());
+    this.canvas = canvas;
+    const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true });
+    if (!gl) throw new Error("WebGL2 is not available");
+    this.gl = gl;
+    const program = gl.createProgram();
+    gl.attachShader(program, compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER));
+    gl.attachShader(program, compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link failed");
+    this.program = program;
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(program, "aPos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+  }
+  findUniform(name) {
+    if (!this.loc.has(name)) this.loc.set(name, this.gl.getUniformLocation(this.program, name));
+    return this.loc.get(name);
+  }
+  /** A distance-field texture of `width` × `height` texels, everything far outside the letters. */
+  createSdfTexture(width, height) {
+    const gl = this.gl, texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, width, height, 0, gl.RED, gl.FLOAT, new Float32Array(width * height).fill(-1e4));
+    return texture;
+  }
+  deleteSdfTexture(texture) {
+    this.gl.deleteTexture(texture);
+  }
+  /** Replaces a texel window of a distance field (values in device px). */
+  updateSdfTexture(texture, data, x, y, width, height) {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RED, gl.FLOAT, data);
+  }
+  /** Redraws `area` (device px): the backdrop, then every box pass over it. The rest of the canvas keeps its pixels. */
+  drawSurfaceArea(look, passes, area, withBackdrop = true) {
+    const gl = this.gl, u = (n) => this.findUniform(n);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(Math.floor(area.x0), Math.floor(this.canvas.height - area.y1), Math.ceil(area.x1 - area.x0) + 1, Math.ceil(area.y1 - area.y0) + 1);
+    gl.useProgram(this.program);
+    gl.uniform2f(u("uResolution"), this.canvas.width, this.canvas.height);
+    gl.uniform1f(u("uK"), look.pxPerMm);
+    gl.uniform3fv(u("uBackdropColor"), parseHexColor(look.backdropColor));
+    gl.uniform2f(u("uToLight"), look.toLight.x, look.toLight.y);
+    gl.uniform1i(u("uSdf"), 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.disable(gl.BLEND);
+    gl.uniform1i(u("uLayerCount"), 0);
+    if (withBackdrop) gl.drawArrays(gl.TRIANGLES, 0, 3);
+    else {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    for (const pass of passes) this.drawBoxPass(pass);
+    gl.disable(gl.BLEND);
+  }
+  drawBoxPass(pass) {
+    var _a, _b, _c;
+    const gl = this.gl, u = (n) => this.findUniform(n);
+    const layers = pass.layers.slice(-MAX_LAYERS);
+    const pad = (xs, fill) => [...xs, ...Array(MAX_LAYERS - xs.length).fill(fill)];
+    const profile = (l) => LAYER_PROFILES[l.kind];
+    gl.bindTexture(gl.TEXTURE_2D, pass.texture);
+    gl.uniform2f(u("uSdfOrigin"), pass.placement.originX, pass.placement.originY);
+    gl.uniform2f(u("uSdfSize"), pass.placement.spanX, pass.placement.spanY);
+    gl.uniform1i(u("uLayerCount"), layers.length);
+    gl.uniform1iv(u("uLayerKind"), pad(layers.map((l) => LAYER_SHADER_INDEX[l.kind]), 0));
+    gl.uniform3fv(u("uLayerColor"), pad(layers.map((l) => parseHexColor(l.color)), [0, 0, 0]).flat());
+    gl.uniform1fv(u("uLayerOffset"), pad(layers.map((l) => l.offsetMm), 0));
+    gl.uniform4fv(u("uLayerShape"), pad(layers.map((l) => {
+      const p = profile(l);
+      return [p.thicknessMm, p.rollMm, p.puff, p.edgeSoftMm];
+    }), [0, 1, 0, 0.1]).flat());
+    gl.uniform4fv(u("uLayerShape2"), pad(layers.map((l) => {
+      const p = profile(l);
+      return [p.fuzzMm, p.wobbleMm, p.wobbleWavelengthMm, 0];
+    }), [0, 0, 1, 0]).flat());
+    gl.uniform1fv(u("uLayerSheen"), pad(layers.map((l) => profile(l).sheen), 0));
+    gl.uniform1f(u("uMaxOutsetMm"), Math.max(0, ...layers.map((l) => l.offsetMm)));
+    gl.uniform1i(u("uMainLayer"), pass.mainLayer);
+    const r = pass.plateRect;
+    gl.uniform1i(u("uRectLayer"), r ? layers.findIndex((l) => l.rectangle) : -1);
+    gl.uniform4f(u("uRect"), r ? (r.x0 + r.x1) / 2 : 0, r ? (r.y0 + r.y1) / 2 : 0, r ? (r.x1 - r.x0) / 2 : 0, r ? (r.y1 - r.y0) / 2 : 0);
+    gl.uniform1f(u("uRectRadius"), (r == null ? void 0 : r.radius) ?? 0);
+    gl.uniform1i(u("uWoodCut"), pass.woodCut ?? 1);
+    gl.uniform2f(u("uWoodOrigin"), ((_a = pass.wood) == null ? void 0 : _a.x) ?? 0, ((_b = pass.wood) == null ? void 0 : _b.y) ?? 0);
+    gl.uniform1f(u("uWoodSeed"), ((_c = pass.wood) == null ? void 0 : _c.seed) ?? 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  /** Blocks until the GPU has finished (for timing only). */
+  waitForGpu() {
+    this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
+}
+const SIZE = 144;
+const INSET = 12;
+const RADIUS = 22;
+function choosePxPerMm(kind) {
+  return kind === "brick" ? 2.6 : 3.2;
+}
+function computeRoundedSquareField() {
+  const data = new Float32Array(SIZE * SIZE), half = SIZE / 2 - INSET - RADIUS;
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const qx = Math.abs(x + 0.5 - SIZE / 2) - half, qy = Math.abs(y + 0.5 - SIZE / 2) - half;
+      const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)), inside = Math.min(Math.max(qx, qy), 0);
+      data[y * SIZE + x] = -(outside + inside - RADIUS);
+    }
+  }
+  return data;
+}
+class SwatchRenderer {
+  constructor() {
+    __publicField(this, "canvas", Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE }));
+    __publicField(this, "renderer", new SurfaceRenderer(this.canvas));
+    __publicField(this, "texture");
+    __publicField(this, "cache", /* @__PURE__ */ new Map());
+    this.texture = this.renderer.createSdfTexture(SIZE, SIZE);
+    this.renderer.updateSdfTexture(this.texture, computeRoundedSquareField(), 0, 0, SIZE, SIZE);
+  }
+  /** A data URL of `kind` in `color` on the backdrop. */
+  renderSwatch(kind, color, backdropColor) {
+    const key = [kind, color, backdropColor].join("|");
+    let url = this.cache.get(key);
+    if (url) return url;
+    const a = 235 * Math.PI / 180;
+    this.renderer.drawSurfaceArea(
+      { backdropColor, pxPerMm: choosePxPerMm(kind), toLight: { x: Math.cos(a), y: Math.sin(a) } },
+      [{ texture: this.texture, placement: { originX: 0, originY: 0, spanX: SIZE, spanY: SIZE }, layers: [{ kind, color, offsetMm: 0 }], mainLayer: 0, wood: { x: SIZE / 2, y: SIZE / 2, seed: 3 } }],
+      { x0: 0, y0: 0, x1: SIZE, y1: SIZE }
+    );
+    url = this.canvas.toDataURL("image/png");
+    this.cache.set(key, url);
+    return url;
+  }
+}
+function drawLayoutCoverage(layout, region, scale) {
+  const { width, height } = region;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  g.setTransform(scale, 0, 0, scale, -region.x, -region.y);
+  g.font = layout.font;
+  g.letterSpacing = `${layout.letterSpacingPx}px`;
+  g.fillStyle = "#fff";
+  for (const l of layout.lines) {
+    const top = (l.baseline - layout.capPx * 1.6) * scale, bottom = (l.baseline + layout.capPx) * scale;
+    if (l.text.trim() && bottom >= region.y && top <= region.y + height) g.fillText(l.text, l.x, l.baseline);
+  }
+  const rgba = g.getImageData(0, 0, width, height).data;
+  const data = new Float32Array(width * height);
+  for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4 + 3] / 255;
+  return { width, height, data };
+}
+const INF = 1e20;
+function transformLineSquaredDistance(f, n, d, v, z) {
+  let k = 0;
+  v[0] = 0;
+  z[0] = -INF;
+  z[1] = INF;
+  for (let q = 1; q < n; q++) {
+    let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) {
+      k--;
+      s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    }
+    k++;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = INF;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+  }
+}
+function measureDistanceToSeeds(width, height, isSeed) {
+  const n = Math.max(width, height);
+  const f = new Float64Array(n), d = new Float64Array(n), z = new Float64Array(n + 1);
+  const v = new Int32Array(n);
+  const grid = new Float64Array(width * height);
+  for (let i = 0; i < grid.length; i++) grid[i] = isSeed(i) ? 0 : INF;
+  for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height; y++) f[y] = grid[y * width + x];
+    transformLineSquaredDistance(f, height, d, v, z);
+    for (let y = 0; y < height; y++) grid[y * width + x] = d[y];
+  }
+  const out = new Float32Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) f[x] = grid[y * width + x];
+    transformLineSquaredDistance(f, width, d, v, z);
+    for (let x = 0; x < width; x++) out[y * width + x] = Math.sqrt(d[x]);
+  }
+  return out;
+}
+function computeSignedDistance(coverage) {
+  const { width, height, data } = coverage;
+  const toInside = measureDistanceToSeeds(width, height, (i) => data[i] >= 0.5);
+  const toOutside = measureDistanceToSeeds(width, height, (i) => data[i] < 0.5);
+  const out = new Float32Array(width * height);
+  for (let i = 0; i < out.length; i++) {
+    const a = data[i];
+    const s = a >= 0.5 ? toOutside[i] - 0.5 : 0.5 - toInside[i];
+    out[i] = Math.abs(s) < 1 ? a - 0.5 : s;
+  }
+  return { width, height, data: out };
+}
+function blurField(field, r, passes = 3) {
+  const { width, height } = field;
+  let src = Float32Array.from(field.data);
+  let tmp = new Float32Array(src.length);
+  const radius = Math.max(1, Math.round(r));
+  const norm = 1 / (2 * radius + 1);
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < height; y++) {
+      const row = y * width;
+      let acc = 0;
+      for (let x = -radius; x <= radius; x++) acc += src[row + Math.min(width - 1, Math.max(0, x))];
+      for (let x = 0; x < width; x++) {
+        tmp[row + x] = acc * norm;
+        acc += src[row + Math.min(width - 1, x + radius + 1)] - src[row + Math.max(0, x - radius)];
+      }
+    }
+    for (let x = 0; x < width; x++) {
+      let acc = 0;
+      for (let y = -radius; y <= radius; y++) acc += tmp[Math.min(height - 1, Math.max(0, y)) * width + x];
+      for (let y = 0; y < height; y++) {
+        src[y * width + x] = acc * norm;
+        acc += tmp[Math.min(height - 1, y + radius + 1) * width + x] - tmp[Math.max(0, y - radius) * width + x];
+      }
+    }
+  }
+  tmp = src;
+  return { width, height, data: tmp };
+}
+const SDF_RESOLUTION = 0.4;
+const SHADER_REACH_MM = 4;
+const CORNER_RADIUS_MM = 0.9;
+const LETTER_SPACING_MM = 2;
+const REFERENCE_CAP_MM = 60;
+const PERF = new URLSearchParams(location.search).has("perf");
+function convertRectToTexels(r, scale) {
+  const x = Math.floor(r.x0 * scale), y = Math.floor(r.y0 * scale);
+  return { x, y, width: Math.ceil(r.x1 * scale) - x, height: Math.ceil(r.y1 * scale) - y };
+}
+function intersectRects(a, b) {
+  return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+}
+class TypeSurface {
+  constructor(scene2, glCanvas, host) {
+    __publicField(this, "renderer");
+    __publicField(this, "views", /* @__PURE__ */ new Map());
+    __publicField(this, "dpr", 1);
+    __publicField(this, "texW", 1);
+    __publicField(this, "texH", 1);
+    __publicField(this, "cssPxPerMm", 1);
+    this.scene = scene2;
+    this.glCanvas = glCanvas;
+    this.host = host;
+    this.renderer = new SurfaceRenderer(glCanvas);
+  }
+  get toLight() {
+    const a = this.scene.lightAngleDeg * Math.PI / 180;
+    return { x: Math.cos(a), y: Math.sin(a) };
+  }
+  describeLook() {
+    return { backdropColor: this.scene.backdropColor, pxPerMm: this.cssPxPerMm * this.dpr, toLight: this.toLight };
+  }
+  findLayout(boxId) {
+    var _a;
+    return ((_a = this.views.get(boxId)) == null ? void 0 : _a.layout) ?? null;
+  }
+  /** The box's letters (CSS px), for hit testing and its selection frame. */
+  measureBoxInk(boxId) {
+    const view = this.views.get(boxId);
+    return view ? measureLayoutLetters(view.layout) : null;
+  }
+  /** Topmost box whose letters are under a point (CSS px). */
+  findBoxAt(x, y) {
+    for (let i = this.scene.boxes.length - 1; i >= 0; i--) {
+      const box = this.scene.boxes[i], ink = this.measureBoxInk(box.id);
+      if (ink && x >= ink.x0 - 12 && x <= ink.x1 + 12 && y >= ink.y0 - 12 && y <= ink.y1 + 12) return box;
+    }
+    return null;
+  }
+  /** Resizes the canvases and textures to the window and renders every box again. */
+  rebuildEverything() {
+    this.dpr = Math.min(2, devicePixelRatio || 1);
+    const w = Math.round(innerWidth * this.dpr), h = Math.round(innerHeight * this.dpr);
+    this.glCanvas.width = w;
+    this.glCanvas.height = h;
+    this.texW = Math.ceil(w * SDF_RESOLUTION);
+    this.texH = Math.ceil(h * SDF_RESOLUTION);
+    this.cssPxPerMm = Math.round(Math.min(220, Math.max(70, Math.min(innerWidth * 0.12, innerHeight * 0.2)))) / REFERENCE_CAP_MM;
+    for (const view of this.views.values()) this.renderer.deleteSdfTexture(view.texture);
+    this.views.clear();
+    for (const box of this.scene.boxes) this.computeWholeField(this.createView(box));
+    this.repaintArea({ x0: 0, y0: 0, x1: innerWidth, y1: innerHeight });
+  }
+  createView(box) {
+    const view = {
+      box,
+      layout: this.layoutBox(box),
+      drawnLayout: null,
+      painted: null,
+      texture: this.renderer.createSdfTexture(this.texW, this.texH)
+    };
+    this.views.set(box.id, view);
+    return view;
+  }
+  layoutBox(box) {
+    const font = findFontById(box.fontId), k = this.cssPxPerMm;
+    const cx = box.fx * innerWidth, cy = box.fy * innerHeight;
+    const margin = (measureOutsetMm(box) + 10) * k;
+    return layoutText({
+      text: box.text,
+      family: font.family,
+      weight: font.weight,
+      capPx: box.sizeMm * k,
+      letterSpacingPx: LETTER_SPACING_MM * k,
+      maxWidth: Math.max(innerWidth * 0.3, 2 * Math.min(cx, innerWidth - cx) - 2 * margin),
+      centerX: cx,
+      centerY: cy
+    });
+  }
+  /** Device-px rectangle of a rectangular back plate: the letters plus the plate offset, rounded. */
+  measurePlateRect(view) {
+    const c = view.box.contour;
+    if (c.kind !== "plate" || c.plateShape !== "rectangle") return null;
+    const k = this.cssPxPerMm, d = this.dpr;
+    const r = growRect(measureLayoutLetters(view.layout), c.widthMm * k);
+    return { x0: r.x0 * d, y0: r.y0 * d, x1: r.x1 * d, y1: r.y1 * d, radius: Math.min(c.widthMm, 6) * k * d };
+  }
+  /** Letters plus everything the shader draws around them (CSS px). */
+  measurePaintArea(view) {
+    const reach = (measureOutsetMm(view.box) + 7) * this.cssPxPerMm;
+    return uniteRects(growRect(measureLayoutInk(view.layout), reach), growRect(measureLayoutLetters(view.layout), reach));
+  }
+  /** The text of a box changed: re-render only the glyphs that changed. */
+  renderTextEdit(box) {
+    if (box.contour.kind === "plate" && box.contour.plateShape === "rectangle") return this.renderWholeBox(box);
+    const view = this.views.get(box.id);
+    if (!view) return this.renderWholeBox(box);
+    view.layout = this.layoutBox(box);
+    const changed = findChangedArea(view.drawnLayout, view.layout);
+    if (!changed) return;
+    if (!Number.isFinite(changed.x0)) return this.renderWholeBox(box);
+    this.measureRender(() => this.renderChangedGlyphs(view, changed));
+    view.drawnLayout = view.layout;
+    view.painted = this.measurePaintArea(view);
+  }
+  /** Anything but the text changed (material, size, font, position): recompute the box's field and repaint its area. */
+  renderWholeBox(box) {
+    const view = this.views.get(box.id) ?? this.createView(box);
+    view.box = box;
+    const before = view.painted;
+    view.layout = this.layoutBox(box);
+    this.measureRender(() => {
+      this.computeWholeField(view);
+      this.repaintArea(uniteRects(before, view.painted));
+    });
+  }
+  removeBox(boxId) {
+    const view = this.views.get(boxId);
+    if (!view) return;
+    this.renderer.deleteSdfTexture(view.texture);
+    this.views.delete(boxId);
+    if (view.painted) this.repaintArea(view.painted);
+  }
+  measureRender(render) {
+    const started = performance.now();
+    render();
+    if (PERF) this.renderer.waitForGpu();
+    this.host.dataset.rendered = String(Number(this.host.dataset.rendered ?? 0) + 1);
+    this.host.dataset.millis = (performance.now() - started).toFixed(0);
+  }
+  computeWholeField(view) {
+    this.renderer.deleteSdfTexture(view.texture);
+    view.texture = this.renderer.createSdfTexture(this.texW, this.texH);
+    view.painted = this.measurePaintArea(view);
+    this.computeFieldWindow(view, view.painted);
+    view.drawnLayout = view.layout;
+  }
+  /** Computes the field for the pixels of `render` (CSS px), over the wider window it needs to be exact, and uploads the texels the shader reads. */
+  computeFieldWindow(view, render) {
+    const k = this.cssPxPerMm, scale = this.dpr * SDF_RESOLUTION;
+    const clipped = clipRect(growRect(render, SHADER_REACH_MM * k), innerWidth, innerHeight);
+    if (!clipped) return;
+    const upload = convertRectToTexels(clipped, scale);
+    upload.width = Math.min(upload.width, this.texW - upload.x);
+    upload.height = Math.min(upload.height, this.texH - upload.y);
+    const reach = (measureOutsetMm(view.box) + 6.5 + 3 * CORNER_RADIUS_MM) * k;
+    const compute = convertRectToTexels(growRect({ x0: upload.x / scale, y0: upload.y / scale, x1: (upload.x + upload.width) / scale, y1: (upload.y + upload.height) / scale }, reach), scale);
+    const raw = computeSignedDistance(drawLayoutCoverage(view.layout, compute, scale));
+    const sdf = blurField(raw, CORNER_RADIUS_MM * k * scale, 3);
+    const device = new Float32Array(upload.width * upload.height);
+    for (let y = 0; y < upload.height; y++) {
+      const from = (y + upload.y - compute.y) * sdf.width + (upload.x - compute.x);
+      for (let x = 0; x < upload.width; x++) device[y * upload.width + x] = sdf.data[from + x] / SDF_RESOLUTION;
+    }
+    this.renderer.updateSdfTexture(view.texture, device, upload.x, upload.y, upload.width, upload.height);
+  }
+  /** Typing: new field for the changed glyphs, shading around them. */
+  renderChangedGlyphs(view, changed) {
+    const k = this.cssPxPerMm;
+    const render = clipRect(growRect(changed, (measureOutsetMm(view.box) + 7) * k), innerWidth, innerHeight);
+    if (!render) return;
+    this.computeFieldWindow(view, render);
+    this.drawMaterials(render);
+  }
+  /** Repaints an area from the boxes' current fields. */
+  repaintArea(area) {
+    const clipped = clipRect(area, innerWidth, innerHeight);
+    if (!clipped) return;
+    this.drawMaterials(clipped);
+  }
+  drawMaterials(area) {
+    const d = this.dpr;
+    const passes = [];
+    for (const box of this.scene.boxes) {
+      const view = this.views.get(box.id);
+      if (!(view == null ? void 0 : view.painted) || !intersectRects(view.painted, area)) continue;
+      passes.push(this.describePass(view));
+    }
+    this.renderer.drawSurfaceArea(this.describeLook(), passes, { x0: area.x0 * d, y0: area.y0 * d, x1: area.x1 * d, y1: area.y1 * d });
+  }
+  describePass(view) {
+    const { layers, mainLayer } = stackBoxLayers(view.box);
+    return {
+      texture: view.texture,
+      layers,
+      mainLayer,
+      plateRect: this.measurePlateRect(view),
+      woodCut: WOOD_CUTS.indexOf(view.box.woodCut ?? "cathedral"),
+      wood: { x: view.box.fx * this.glCanvas.width, y: view.box.fy * this.glCanvas.height, seed: view.box.id % 17 },
+      placement: { originX: 0, originY: 0, spanX: this.texW / SDF_RESOLUTION, spanY: this.texH / SDF_RESOLUTION }
+    };
+  }
+  /**
+   * A PNG of the boxes, cropped to them: on the backdrop, or alone on a transparent background (letters, plates and
+   * their soft shadows). Repaints the screen afterwards.
+   */
+  exportPng(transparent) {
+    let crop = null;
+    for (const view of this.views.values()) if (view.painted && view.box.text.trim()) crop = uniteRects(crop, view.painted);
+    const full = { x0: 0, y0: 0, x1: innerWidth, y1: innerHeight };
+    const area = clipRect(crop ?? full, innerWidth, innerHeight) ?? full;
+    const d = this.dpr;
+    if (transparent) {
+      const passes = this.scene.boxes.flatMap((box) => {
+        const v = this.views.get(box.id);
+        return v ? [this.describePass(v)] : [];
+      });
+      this.renderer.drawSurfaceArea(this.describeLook(), passes, { x0: 0, y0: 0, x1: this.glCanvas.width, y1: this.glCanvas.height }, false);
+    }
+    const out = Object.assign(document.createElement("canvas"), { width: Math.round((area.x1 - area.x0) * d), height: Math.round((area.y1 - area.y0) * d) });
+    const g = out.getContext("2d");
+    g.drawImage(this.glCanvas, -area.x0 * d, -area.y0 * d);
+    if (transparent) this.drawMaterials(full);
+    return new Promise((resolve) => out.toBlob(resolve, "image/png"));
+  }
+}
+function mountSelectionFrame(host, hooks) {
+  const frame2 = document.createElement("div");
+  frame2.className = "frame";
+  for (const side of ["top", "right", "bottom", "left"]) {
+    const edge = document.createElement("div");
+    edge.className = `frame-edge ${side}`;
+    frame2.append(edge);
+  }
+  for (const corner of ["nw", "ne", "se", "sw"]) {
+    const handle = document.createElement("div");
+    handle.className = `frame-handle ${corner}`;
+    frame2.append(handle);
+  }
+  host.append(frame2);
+  let rect = null;
+  function placeFrame(r, dx = 0, dy = 0, scale = 1) {
+    const cx = (r.x0 + r.x1) / 2 + dx, cy = (r.y0 + r.y1) / 2 + dy;
+    const w = (r.x1 - r.x0) * scale, h = (r.y1 - r.y0) * scale;
+    Object.assign(frame2.style, { display: "block", left: `${cx - w / 2}px`, top: `${cy - h / 2}px`, width: `${w}px`, height: `${h}px` });
+  }
+  frame2.addEventListener("pointerdown", (e) => {
+    const target = e.target;
+    if (!rect || !(target.classList.contains("frame-edge") || target.classList.contains("frame-handle"))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const start = rect, sx = e.clientX, sy = e.clientY;
+    const cx = (start.x0 + start.x1) / 2, cy = (start.y0 + start.y1) / 2;
+    const scaling = target.classList.contains("frame-handle");
+    const startDist = Math.max(8, Math.hypot(sx - cx, sy - cy));
+    let dx = 0, dy = 0, factor = 1;
+    target.setPointerCapture(e.pointerId);
+    frame2.classList.add("dragging");
+    document.body.classList.add(scaling ? "scaling" : "dragging");
+    const move = (m) => {
+      if (scaling) factor = Math.max(0.15, Math.hypot(m.clientX - cx, m.clientY - cy) / startDist);
+      else {
+        dx = m.clientX - sx;
+        dy = m.clientY - sy;
+      }
+      placeFrame(start, dx, dy, factor);
+    };
+    const up = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", up);
+      target.removeEventListener("pointercancel", up);
+      frame2.classList.remove("dragging");
+      document.body.classList.remove("dragging", "scaling");
+      if (scaling && Math.abs(factor - 1) > 0.01) hooks.onScaleEnd(factor);
+      else if (!scaling && Math.hypot(dx, dy) > 1) hooks.onMoveEnd(dx, dy);
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", up);
+    target.addEventListener("pointercancel", up);
+  });
+  function showFrameAround(r) {
+    rect = r;
+    if (!r) frame2.style.display = "none";
+    else if (!frame2.classList.contains("dragging")) placeFrame(r);
+  }
+  return { showFrameAround, previewFrameMove: (dx, dy) => {
+    if (rect) placeFrame(rect, dx, dy);
+  } };
+}
+function buildElement(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+function keepFocusOnText(el) {
+  el.addEventListener("pointerdown", (e) => e.preventDefault());
+}
+function buildSegment(onPick) {
+  const el = buildElement("div", "segment");
+  let shown = "";
+  function showOptions(options, current) {
+    const key = options.map((o) => o.label).join("|");
+    if (key !== shown) {
+      shown = key;
+      el.replaceChildren(...options.map((o) => {
+        const b = buildElement("button", "", o.label);
+        b.dataset.value = String(o.value);
+        keepFocusOnText(b);
+        b.addEventListener("click", () => onPick(o.value));
+        return b;
+      }));
+    }
+    for (const b of el.children) b.classList.toggle("on", b.dataset.value === String(current));
+  }
+  return { el, showOptions };
+}
+function buildColorDots(onPick) {
+  const el = buildElement("div", "dots");
+  const custom = buildElement("input", "dot custom");
+  custom.type = "color";
+  custom.title = "Custom colour";
+  custom.addEventListener("input", () => onPick(custom.value));
+  function showColors(swatches2, current) {
+    const dots = swatches2.map((s) => {
+      const d = buildElement("button", "dot");
+      d.style.background = s.color;
+      d.title = s.label;
+      d.classList.toggle("on", s.color.toLowerCase() === current.toLowerCase());
+      keepFocusOnText(d);
+      d.addEventListener("click", () => onPick(s.color));
+      return d;
+    });
+    custom.value = current;
+    custom.classList.toggle("on", !swatches2.some((s) => s.color.toLowerCase() === current.toLowerCase()));
+    el.replaceChildren(...dots, custom);
+  }
+  return { el, showColors };
+}
+function mountRail(host, hooks) {
+  const rail2 = buildElement("nav", "rail");
+  const addButton = buildElement("button", "rail-button add", "T+");
+  addButton.title = "New text box";
+  const textButton = buildElement("button", "rail-button", "Aa");
+  textButton.title = "Font and size";
+  const materialButton = buildElement("button", "rail-button");
+  materialButton.title = "Material";
+  const materialDot = buildElement("span", "material-dot");
+  materialButton.append(materialDot);
+  const contourButton = buildElement("button", "rail-button");
+  contourButton.title = "Back plate";
+  const contourRing = buildElement("span", "contour-ring");
+  contourButton.append(contourRing);
+  const exportButton = buildElement("button", "rail-button export");
+  exportButton.title = "Export PNG";
+  exportButton.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>';
+  rail2.append(addButton, buildElement("div", "rail-sep"), textButton, materialButton, contourButton, buildElement("div", "rail-sep"), exportButton);
+  [addButton, textButton, materialButton, contourButton, exportButton].forEach(keepFocusOnText);
+  const popover = buildElement("div", "popover");
+  host.append(rail2, popover);
+  let open = null;
+  let box = null;
+  const textPanel = buildElement("div", "panel");
+  const fontGrid = buildElement("div", "font-grid");
+  const fontButtons = FONTS.map((f) => {
+    const b = buildElement("button", "font", f.label);
+    b.style.fontFamily = `"${f.family}"`;
+    b.style.fontWeight = String(f.weight);
+    keepFocusOnText(b);
+    b.addEventListener("click", () => hooks.onBoxChange((x) => {
+      x.fontId = f.id;
+    }));
+    fontGrid.append(b);
+    return b;
+  });
+  const sizeRow = buildElement("div", "size-row");
+  const size = buildElement("input", "size");
+  Object.assign(size, { type: "range", min: "15", max: "160", step: "1" });
+  const sizeValue = buildElement("span", "size-value");
+  size.addEventListener("input", () => {
+    sizeValue.textContent = `${size.value} mm`;
+    hooks.onBoxChange((x) => {
+      x.sizeMm = Number(size.value);
+    });
+  });
+  sizeRow.append(size, sizeValue);
+  textPanel.append(buildElement("div", "label", "Font"), fontGrid, buildElement("div", "label", "Letter height"), sizeRow);
+  const materialPanel = buildElement("div", "panel");
+  const tiles = buildElement("div", "tiles");
+  const tileButtons = MATERIAL_KINDS.map((kind) => {
+    const b = buildElement("button", "tile");
+    const swatch = buildElement("span", "swatch");
+    b.append(swatch, buildElement("span", "tile-label", LAYER_PROFILES[kind].label));
+    keepFocusOnText(b);
+    b.addEventListener("click", () => hooks.onBoxChange((x) => changeBoxMaterial(x, kind)));
+    tiles.append(b);
+    return b;
+  });
+  const materialColors = buildColorDots((color) => hooks.onBoxChange((x) => {
+    x.color = color;
+  }));
+  const woodCut = buildSegment((cut) => hooks.onBoxChange((x) => {
+    x.woodCut = cut;
+  }));
+  const woodCutLabel = buildElement("div", "label", "Cut");
+  materialPanel.append(buildElement("div", "label", "Material"), tiles, buildElement("div", "label", "Colour"), materialColors.el, woodCutLabel, woodCut.el);
+  const contourPanel = buildElement("div", "panel");
+  const contourKind = buildSegment((kind) => hooks.onBoxChange((x) => {
+    x.contour.kind = kind;
+    fitContourToMaterial(x);
+  }));
+  const contourColors = buildColorDots((color) => hooks.onBoxChange((x) => {
+    x.contour.color = color;
+  }));
+  const plateShape = buildSegment((shape) => hooks.onBoxChange((x) => {
+    x.contour.plateShape = shape;
+  }));
+  const offsetRow = buildElement("div", "size-row");
+  const offset = buildElement("input", "size");
+  Object.assign(offset, { type: "range", min: String(PLATE_OFFSET_RANGE_MM[0]), max: String(PLATE_OFFSET_RANGE_MM[1]), step: "0.5" });
+  const offsetValue = buildElement("span", "size-value");
+  offset.addEventListener("input", () => {
+    offsetValue.textContent = `${offset.value} mm`;
+    hooks.onBoxChange((x) => {
+      x.contour.widthMm = Number(offset.value);
+    });
+  });
+  offsetRow.append(offset, offsetValue);
+  const shapeLabel = buildElement("div", "label", "Shape"), offsetLabel = buildElement("div", "label", "Offset");
+  contourPanel.append(buildElement("div", "label", "Back plate"), contourKind.el, shapeLabel, plateShape.el, buildElement("div", "label", "Colour"), contourColors.el, offsetLabel, offsetRow);
+  const exportPanel = buildElement("div", "panel");
+  const transparentRow = buildElement("label", "check-row");
+  const transparent = buildElement("input", "");
+  transparent.type = "checkbox";
+  transparent.checked = true;
+  transparentRow.append(transparent, document.createTextNode("Transparent background"));
+  const exportGo = buildElement("button", "primary", "Export PNG");
+  keepFocusOnText(exportGo);
+  exportGo.addEventListener("click", () => {
+    hooks.onExport(transparent.checked);
+    openPopover(null);
+  });
+  exportPanel.append(buildElement("div", "label", "Export"), transparentRow, exportGo);
+  const panels = {
+    text: { panel: textPanel, button: textButton },
+    material: { panel: materialPanel, button: materialButton },
+    contour: { panel: contourPanel, button: contourButton },
+    export: { panel: exportPanel, button: exportButton }
+  };
+  function openPopover(id) {
+    open = id;
+    for (const [key, p] of Object.entries(panels)) p.button.classList.toggle("on", key === id);
+    if (!id) {
+      popover.classList.remove("open");
+      return;
+    }
+    if (id === "material") paintTiles();
+    popover.replaceChildren(panels[id].panel);
+    popover.classList.add("open");
+    const b = panels[id].button.getBoundingClientRect();
+    const height = popover.offsetHeight;
+    popover.style.top = `${Math.max(12, Math.min(innerHeight - height - 12, b.top + b.height / 2 - height / 2))}px`;
+  }
+  function paintTiles() {
+    tileButtons.forEach((b, i) => {
+      const kind = MATERIAL_KINDS[i], swatch = b.firstElementChild;
+      if (!swatch.style.backgroundImage) swatch.style.backgroundImage = `url(${hooks.renderSwatch(kind, TILE_COLORS[kind])})`;
+    });
+  }
+  for (const [id, p] of Object.entries(panels)) {
+    p.button.addEventListener("click", () => {
+      if (box || id === "export") openPopover(open === id ? null : id);
+    });
+  }
+  addButton.addEventListener("click", () => {
+    openPopover(null);
+    hooks.onAddBox();
+  });
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") openPopover(null);
+  });
+  function showBoxSettings(next) {
+    box = next;
+    rail2.classList.toggle("idle", !box);
+    if (!box) {
+      openPopover(null);
+      return;
+    }
+    materialDot.style.backgroundImage = `url(${hooks.renderSwatch(box.material, box.color)})`;
+    const kinds = listContourKinds(box.material);
+    contourButton.hidden = kinds.length < 2;
+    if (contourButton.hidden && open === "contour") openPopover(null);
+    contourRing.style.borderColor = box.contour.kind === "none" ? "rgba(255,255,255,0.35)" : box.contour.color;
+    contourRing.classList.toggle("none", box.contour.kind === "none");
+    fontButtons.forEach((b, i) => b.classList.toggle("on", FONTS[i].id === box.fontId));
+    if (document.activeElement !== size) size.value = String(box.sizeMm);
+    sizeValue.textContent = `${box.sizeMm} mm`;
+    tileButtons.forEach((b, i) => b.classList.toggle("on", MATERIAL_KINDS[i] === box.material));
+    materialColors.showColors(MATERIAL_COLORS[box.material], box.color);
+    woodCut.showOptions(WOOD_CUTS.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) })), box.woodCut ?? "cathedral");
+    woodCutLabel.hidden = woodCut.el.hidden = box.material !== "wood";
+    contourKind.showOptions(kinds.map((k) => ({ value: k, label: CONTOUR_LABELS[k] })), box.contour.kind);
+    contourColors.showColors(listContourColors(box.material), box.contour.color);
+    const plate = box.contour.kind === "plate";
+    plateShape.showOptions([{ value: "cutout", label: "Cutout" }, { value: "rectangle", label: "Rectangle" }], box.contour.plateShape ?? "cutout");
+    if (document.activeElement !== offset) offset.value = String(box.contour.widthMm);
+    offsetValue.textContent = `${box.contour.widthMm} mm`;
+    for (const el of [shapeLabel, plateShape.el, offsetLabel, offsetRow]) el.hidden = !plate;
+    contourColors.el.classList.toggle("disabled", !plate);
+  }
+  return { showBoxSettings, closePopover: () => openPopover(null) };
+}
+const scene = loadScene();
+const surfaceEl = document.querySelector("#surface");
+const uiEl = document.querySelector("#ui");
+const surface = new TypeSurface(scene, document.querySelector("#surface-canvas"), surfaceEl);
+let active = scene.boxes[scene.boxes.length - 1] ?? null;
+let moving = false;
+let ready = false;
+const swatches = new SwatchRenderer();
+const textEdits = /* @__PURE__ */ new Set();
+const wholeRenders = /* @__PURE__ */ new Set();
+let frameRequest = 0;
+let saveTimer = 0;
+const editor = attachSurfaceEditor(surfaceEl, {
+  onTextChange: () => {
+    if (!active) return;
+    active.text = editor.input.value;
+    textEdits.add(active);
+    scheduleRender();
+  },
+  onSelectionChange: showSelection,
+  getLayout: () => active ? surface.findLayout(active.id) : null,
+  claimPointerDown: (e) => {
+    rail.closePopover();
+    const hit = surface.findBoxAt(e.clientX, e.clientY);
+    if (!hit) {
+      selectBox(null);
+      return false;
+    }
+    if (hit !== active) selectBox(hit);
+    return true;
+  },
+  onBoxDrag: (dx, dy, done) => {
+    document.body.classList.toggle("dragging", !done);
+    if (!done) {
+      moving = true;
+      editor.showCaretAndSelection(null, "");
+      frame.previewFrameMove(dx, dy);
+      return;
+    }
+    moving = false;
+    changeActiveBox((b) => {
+      b.fx += dx / innerWidth;
+      b.fy += dy / innerHeight;
+    });
+  }
+});
+const frame = mountSelectionFrame(uiEl, {
+  onMoveEnd: (dx, dy) => changeActiveBox((b) => {
+    b.fx += dx / innerWidth;
+    b.fy += dy / innerHeight;
+  }),
+  onScaleEnd: (factor) => changeActiveBox((b) => {
+    b.sizeMm = Math.max(10, Math.min(220, Math.round(b.sizeMm * factor)));
+  })
+});
+const rail = mountRail(uiEl, {
+  onAddBox: () => {
+    const spot = findFreeSpot();
+    placeNewBox(spot.x, spot.y, spot.sizeMm);
+  },
+  onBoxChange: changeActiveBox,
+  renderSwatch: (kind, color) => swatches.renderSwatch(kind, color, scene.backdropColor),
+  onExport: (transparent) => {
+    surface.exportPng(transparent).then((blob) => {
+      if (!blob) return;
+      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "material-type.png" });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1e3);
+    });
+  }
+});
+function changeActiveBox(change) {
+  const box = active;
+  if (!box) return;
+  change(box);
+  rail.showBoxSettings(box);
+  loadBoxFont(box).then(() => {
+    wholeRenders.add(box);
+    scheduleRender();
+  });
+}
+function loadBoxFont(box) {
+  const font = findFontById(box.fontId);
+  return document.fonts.load(`${font.weight} 100px "${font.family}"`);
+}
+function scheduleRender() {
+  cancelAnimationFrame(frameRequest);
+  frameRequest = requestAnimationFrame(renderPendingChanges);
+}
+function renderPendingChanges() {
+  if (!ready) return;
+  for (const box of wholeRenders) if (scene.boxes.includes(box)) surface.renderWholeBox(box);
+  for (const box of textEdits) if (!wholeRenders.has(box) && scene.boxes.includes(box)) surface.renderTextEdit(box);
+  wholeRenders.clear();
+  textEdits.clear();
+  showSelection();
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => saveScene(scene), 300);
+}
+function showSelection() {
+  if (moving) return;
+  const layout = active ? surface.findLayout(active.id) : null;
+  const caretColor = active ? active.contour.kind === "none" ? active.color : active.contour.color : "#fff";
+  editor.showCaretAndSelection(layout, caretColor);
+  const ink = active ? surface.measureBoxInk(active.id) : null;
+  frame.showFrameAround(ink ? growRect(ink, 8) : null);
+}
+function selectBox(box) {
+  const previous = active;
+  active = box;
+  if (previous && previous !== box && !previous.text.trim()) {
+    scene.boxes.splice(scene.boxes.indexOf(previous), 1);
+    surface.removeBox(previous.id);
+    saveScene(scene);
+  }
+  if (box) editor.replaceEditedText(box.text);
+  else editor.input.blur();
+  rail.showBoxSettings(box);
+  showSelection();
+}
+function placeNewBox(x, y, sizeMm) {
+  const box = createTextBox(x / innerWidth, y / innerHeight, active ?? void 0);
+  box.sizeMm = sizeMm;
+  scene.boxes.push(box);
+  selectBox(box);
+  surface.renderWholeBox(box);
+  showSelection();
+}
+function findFreeSpot() {
+  const baseMm = (active == null ? void 0 : active.sizeMm) ?? 60;
+  const below = active ? surface.measureBoxInk(active.id) : null;
+  const inks = scene.boxes.flatMap((b) => {
+    const ink = surface.measureBoxInk(b.id);
+    return ink && b.text.trim() ? [ink] : [];
+  });
+  for (const scale of [1, 0.75, 0.55, 0.4]) {
+    const sizeMm = Math.round(baseMm * scale), cap = sizeMm * surface.cssPxPerMm;
+    const halfW = Math.min(innerWidth * 0.3, cap * 2.5), halfH = cap * 0.75, gap = cap * 0.35;
+    const taken = inks.map((ink) => growRect(ink, gap));
+    const fits = (x, y) => {
+      const r = { x0: x - halfW, y0: y - halfH, x1: x + halfW, y1: y + halfH };
+      return r.y0 >= 12 && r.y1 <= innerHeight - 12 && !taken.some((t) => r.x0 < t.x1 && t.x0 < r.x1 && r.y0 < t.y1 && t.y0 < r.y1);
+    };
+    const candidates = [];
+    if (below) candidates.push({ x: (below.x0 + below.x1) / 2, y: below.y1 + gap + halfH });
+    for (let fy = 0.1; fy <= 0.92; fy += 0.04) for (const fx of [0.5, 0.28, 0.72]) candidates.push({ x: fx * innerWidth, y: fy * innerHeight });
+    const spot = candidates.find((c) => fits(c.x, c.y));
+    if (spot) return { ...spot, sizeMm };
+  }
+  return { x: innerWidth / 2, y: innerHeight / 2, sizeMm: baseMm };
+}
+addEventListener("resize", () => {
+  if (ready) {
+    surface.rebuildEverything();
+    showSelection();
+  }
+});
+Promise.all(scene.boxes.map(loadBoxFont)).then(() => {
+  ready = true;
+  surface.rebuildEverything();
+  if (active) editor.replaceEditedText(active.text);
+  rail.showBoxSettings(active);
+  showSelection();
+});
+</script>
+  <style>html, body { margin: 0; height: 100%; overflow: hidden; background: #1e2230; }
+#surface { position: fixed; inset: 0; cursor: text; touch-action: none; user-select: none; -webkit-user-select: none; }
+#surface canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hidden-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; white-space: pre; pointer-events: none; caret-color: transparent; }
+.caret { position: absolute; width: 3px; border-radius: 2px; pointer-events: none; box-shadow: 0 1px 2px #0006; }
+.caret.blink { animation: blink 1.06s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.selection div { position: absolute; background: rgba(120, 170, 255, 0.28); border-radius: 3px; pointer-events: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; font: 12px/1.3 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif; color: #e9e9ec; }
+#ui > * { pointer-events: auto; }
+
+/* Rail */
+.rail { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 7px; width: 38px; border-radius: 26px; background: rgba(22, 24, 32, 0.62); border: 1px solid rgba(255, 255, 255, 0.09); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); }
+.rail-button { width: 38px; height: 38px; border-radius: 19px; border: 0; background: transparent; color: #f1f1f3; font: 600 13px/1 inherit; font-family: inherit; display: grid; place-items: center; cursor: pointer; transition: background 0.12s; }
+.rail-button:hover { background: rgba(255, 255, 255, 0.08); }
+.rail-button.on { background: rgba(255, 255, 255, 0.16); }
+.rail-sep { width: 20px; height: 1px; background: rgba(255, 255, 255, 0.14); margin: 2px 0; }
+.rail.idle .rail-button:not(.add):not(.export) { opacity: 0.35; pointer-events: none; }
+.material-dot { width: 20px; height: 20px; border-radius: 50%; background-size: 260%; background-position: center; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8); }
+.contour-ring { width: 13px; height: 13px; border-radius: 50%; border: 3px solid; }
+.contour-ring.none { border-style: dashed; border-width: 1.5px; width: 15px; height: 15px; }
+
+/* Popover */
+.popover { position: absolute; right: 70px; width: 248px; padding: 14px; border-radius: 16px; background: rgba(22, 24, 32, 0.72); border: 1px solid rgba(255, 255, 255, 0.09); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); opacity: 0; transform: translateX(6px); pointer-events: none; transition: opacity 0.12s, transform 0.12s; }
+.popover.open { opacity: 1; transform: none; pointer-events: auto; }
+.panel .label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #9a9ca7; margin: 12px 0 7px; }
+.panel .label:first-child { margin-top: 0; }
+.panel button { font-family: inherit; color: inherit; cursor: pointer; }
+
+.segment { display: flex; background: rgba(255, 255, 255, 0.07); border-radius: 9px; padding: 3px; gap: 2px; }
+.segment button { flex: 1; border: 0; background: transparent; padding: 6px 0; border-radius: 7px; font-size: 12px; font-weight: 500; color: #c9cad0; }
+.segment button.on { background: rgba(255, 255, 255, 0.17); color: #fff; }
+.segment.disabled, .dots.disabled { opacity: 0.35; pointer-events: none; }
+.rail-button[hidden] { display: none; }
+
+.dots { display: flex; flex-wrap: wrap; gap: 8px; }
+.dot { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.dot.on { box-shadow: 0 0 0 2px rgba(22, 24, 32, 0.9), 0 0 0 3.5px #fff; }
+input.dot.custom { appearance: none; -webkit-appearance: none; background: conic-gradient(#f44, #fd4, #4d6, #4cf, #64f, #f4c, #f44); cursor: pointer; }
+input.dot.custom::-webkit-color-swatch-wrapper { padding: 0; }
+input.dot.custom::-webkit-color-swatch { border: 0; border-radius: 50%; opacity: 0; }
+
+.font-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.font-grid .font { border: 0; background: rgba(255, 255, 255, 0.05); border-radius: 8px; padding: 7px 8px; font-size: 15px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.font-grid .font.on { background: rgba(255, 255, 255, 0.2); }
+.size-row { display: flex; align-items: center; gap: 10px; }
+.size { flex: 1; accent-color: #fff; }
+.size-value { width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: #c9cad0; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tile { border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.tile .swatch { width: 100%; aspect-ratio: 1; border-radius: 9px; background: #2a2d38 center / cover; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.tile.on .swatch { box-shadow: 0 0 0 2px #fff; }
+.tile-label { font-size: 10px; color: #b9bac1; }
+
+/* Selection frame */
+.frame { position: absolute; display: none; border: 1px dashed rgba(255, 255, 255, 0.55); border-radius: 4px; pointer-events: none !important; box-sizing: border-box; }
+.frame-edge { position: absolute; pointer-events: auto; cursor: move; }
+.frame-edge.top, .frame-edge.bottom { left: 0; right: 0; height: 12px; }
+.frame-edge.top { top: -7px; }
+.frame-edge.bottom { bottom: -7px; }
+.frame-edge.left, .frame-edge.right { top: 0; bottom: 0; width: 12px; }
+.frame-edge.left { left: -7px; }
+.frame-edge.right { right: -7px; }
+.frame-handle { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); pointer-events: auto; }
+.frame-handle.nw { left: -5px; top: -5px; cursor: nwse-resize; }
+.frame-handle.ne { right: -5px; top: -5px; cursor: nesw-resize; }
+.frame-handle.se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.frame-handle.sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+
+.panel [hidden] { display: none !important; }
+.size-row.disabled { opacity: 0.35; pointer-events: none; }
+.check-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: #d6d7dc; cursor: pointer; }
+.check-row input { accent-color: #fff; margin: 0; }
+.panel .primary { width: 100%; border: 0; border-radius: 9px; padding: 8px 0; background: #f1f1f3; color: #16181f; font-weight: 600; font-size: 12px; }
+.panel .primary:hover { background: #fff; }
+
+/* While a box is dragged or scaled, the cursor says so everywhere. */
+body.dragging, body.dragging * { cursor: grabbing !important; }
+body.scaling, body.scaling * { cursor: nwse-resize !important; }
+</style>
+</head>
+<body>
+<div id="surface">
+  <canvas id="surface-canvas"></canvas>
+</div>
+<div id="ui"></div>
+</body>
+</html>
