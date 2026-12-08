@@ -321,7 +321,7 @@ function attachSurfaceEditor(surface2, hooks) {
   return { input, showCaretAndSelection, replaceEditedText };
 }
 const LAYER_PROFILES = {
-  brick: { label: "Brick", thicknessMm: 2.6, rollMm: 0.25, puff: 0, edgeSoftMm: 0.08, fuzzMm: 0.12, wobbleMm: 0.02, wobbleWavelengthMm: 30, sheen: 0.04 },
+  brick: { label: "Brick", thicknessMm: 2.6, rollMm: 0.25, puff: 0, edgeSoftMm: 0.08, fuzzMm: 0.07, wobbleMm: 0.02, wobbleWavelengthMm: 30, sheen: 0.04 },
   wood: { label: "Wood", thicknessMm: 2.4, rollMm: 1.1, puff: 0.06, edgeSoftMm: 0.08, fuzzMm: 0.02, wobbleMm: 0.01, wobbleWavelengthMm: 30, sheen: 0.3 },
   metal: { label: "Metal", thicknessMm: 1.8, rollMm: 0.8, puff: 0.04, edgeSoftMm: 0.05, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
   glass: { label: "Glass", thicknessMm: 3.2, rollMm: 1.5, puff: 0.12, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
@@ -371,11 +371,16 @@ function findFontById(id) {
 }
 function stackBoxLayers(box) {
   const main = { kind: box.material, color: box.color, offsetMm: 0 };
+  if (box.reversed) return { layers: [{ ...main, offsetMm: measureSlabMarginMm(box), rectangle: true }], mainLayer: 0 };
   if (box.contour.kind === "plate") return { layers: [{ kind: box.material, color: box.contour.color, offsetMm: box.contour.widthMm, rectangle: box.contour.plateShape === "rectangle" }, main], mainLayer: 1 };
   return { layers: [main], mainLayer: 0 };
 }
 function measureOutsetMm(box) {
+  if (box.reversed) return measureSlabMarginMm(box);
   return box.contour.kind === "plate" ? box.contour.widthMm : 0;
+}
+function measureSlabMarginMm(box) {
+  return Math.max(6, Math.round(box.sizeMm * 0.3));
 }
 let nextId = 1;
 function createTextBox(fx, fy, like) {
@@ -462,85 +467,77 @@ float backdropPattern(vec2 m) {
 // ---------- brick (running bond, sizes in mm) ----------
 // Each brick is its own fired piece: a slightly different size, a flat, slightly tilted face with crisp, chipped
 // arrises, its own clay batch and fire flash. Joints are recessed, tooled concave, sandy mortar.
-// Concrete mortar at m: cement paste with sand and small stones of mixed tones, and air voids. x: albedo factor,
-// y: height (mm, around 0), z: void (0..1).
-vec3 concreteAt(vec2 m) {
-  // Aggregate: a jittered grid of stones, each with its own size and tone.
-  vec2 g = m / 0.45, c = floor(g);
-  float stone = 0.0, tone = 0.0;
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    ivec2 k = ivec2(c) + ivec2(i, j);
-    vec2 centre = vec2(i, j) + 0.2 + 0.6 * vec2(hash2(k, 80), hash2(k, 81));
-    float r = 0.18 + 0.3 * hash2(k, 82);
-    float inside = 1.0 - smoothstep(r * 0.7, r, length(g - c - centre));
-    if (inside > stone) { stone = inside; tone = hash2(k, 83); }
-  }
-  stone *= step(0.35, tone);  // not every cell holds a stone
-  float sand = valueNoise(m * 7.0, 84);
-  vec2 vg = m / 0.7, vc = floor(vg);
-  float hole = step(0.86, hash2(ivec2(vc), 85)) * (1.0 - smoothstep(0.06, 0.2, length(fract(vg) - 0.3 - 0.4 * vec2(hash2(ivec2(vc), 86), hash2(ivec2(vc), 87)))));
-  float albedo = (0.88 + 0.22 * sand) * mix(1.0, 0.7 + 0.6 * tone, stone) * (1.0 - 0.55 * hole);
-  float height = 0.06 * stone + 0.03 * sand - 0.18 * hole;
-  return vec3(albedo, height, hole);
+// Mortar: smooth, light cement with only soft, low-frequency patches. x: albedo factor, y: height (mm, around 0).
+vec2 mortarAt(vec2 m) {
+  float patchy = smoothNoise(m * 0.25, 84);
+  float soft = valueNoise(m * 1.2, 85);
+  return vec2(0.94 + 0.06 * patchy + 0.03 * soft, 0.015 * soft);
 }
 struct Brick { float clay; float height; float pit; vec2 cell; float edge; };
-const float BRICK_W = 17.0, BRICK_H = 6.5, BRICK_JOINT = 1.1;
+const float BRICK_W = 20.0, BRICK_H = 6.4, BRICK_JOINT = 0.85;
 Brick brickAt(vec2 m) {
   float row = floor(m.y / BRICK_H);
-  vec2 tile = vec2(m.x / BRICK_W + 0.5 * mod(row, 2.0) + 0.07 * (hash2(ivec2(0, int(row)), 60) - 0.5), m.y / BRICK_H);
+  vec2 tile = vec2(m.x / BRICK_W + 0.5 * mod(row, 2.0) + 0.1 * (hash2(ivec2(0, int(row)), 60) - 0.5), m.y / BRICK_H);
   vec2 cell = floor(tile), f = fract(tile);
   ivec2 ic = ivec2(cell);
   // Distance to the brick's own edges (mm), each side nudged so joints are not ruler-straight.
-  float l = f.x * BRICK_W - 0.25 * hash2(ic, 51), r = (1.0 - f.x) * BRICK_W - 0.25 * hash2(ic, 52);
+  float l = f.x * BRICK_W - 0.3 * hash2(ic, 51), r = (1.0 - f.x) * BRICK_W - 0.3 * hash2(ic, 52);
   float t = f.y * BRICK_H - 0.15 * hash2(ic, 53), btm = (1.0 - f.y) * BRICK_H - 0.15 * hash2(ic, 54);
   float d = min(min(l, r), min(t, btm));
-  // Worn outline: low-frequency wobble plus the odd chipped arris.
-  float wobble = 0.18 * smoothNoise(m * 0.45, 61);
-  float chip = smoothstep(0.62, 0.9, valueNoise(m * 0.55 + cell * 7.1, 62)) * (1.0 - smoothstep(0.4, 2.2, d)) * 0.9;
+  // A softly irregular outline and the odd chipped corner.
+  // Irregular arrises at a medium scale (worn, uneven), not a fine speckle.
+  float wobble = 0.16 * smoothNoise(m * 0.55, 61) + 0.06 * valueNoise(m * 1.4, 49);
+  float chip = smoothstep(0.62, 0.9, smoothNoise(m * 0.45 + cell * 7.1, 62)) * (1.0 - smoothstep(0.3, 1.8, d)) * 1.0;
   float edge = d - BRICK_JOINT * 0.5 + wobble - chip;
-  float clay = smoothstep(-0.04, 0.04, edge);
-  // Sparse, larger firing pits.
-  vec2 pg = m / 0.9, pc = floor(pg);
+  float clay = smoothstep(-0.12, 0.12, edge);
+  // Rare, soft firing pits.
+  vec2 pg = m / 1.6, pc = floor(pg);
   vec2 centre = 0.25 + 0.5 * vec2(hash2(ivec2(pc), 63), hash2(ivec2(pc), 64));
-  float pit = step(0.96, hash2(ivec2(pc), 65)) * (1.0 - smoothstep(0.05, 0.28, length(fract(pg) - centre))) * (0.5 + 0.5 * hash2(ivec2(pc), 59));
-  // Mortar: recessed and tooled concave, with sand grains.
+  float pit = step(0.975, hash2(ivec2(pc), 65)) * (1.0 - smoothstep(0.05, 0.25, length(fract(pg) - centre)));
+  // Mortar: recessed and tooled slightly concave.
   float across = clamp(-edge / (BRICK_JOINT * 0.5), 0.0, 1.0);
-  float mortarH = 0.42 - 0.08 * sqrt(max(0.0, 1.0 - across * across)) + concreteAt(m).y;
-  // Face: rounded arris, a per-brick tilt and dome, faint surface undulation, pits.
+  float mortarH = 0.8 - 0.02 * sqrt(max(0.0, 1.0 - across * across)) + mortarAt(m).y;
+  // A flat face, slightly tilted per brick, with soft undulation; it drops straight to the joint (hairline arris).
   vec2 tilt = vec2(hash2(ic, 55), hash2(ic, 56)) - 0.5;
   vec2 local = (f - 0.5) * vec2(BRICK_W, BRICK_H);
-  float face = 0.92 + 0.006 * dot(tilt, local) + 0.015 * smoothNoise(m * 0.6, 58) + 0.01 * valueNoise(m * 2.4, 50);
-  // A flat face that drops straight to the joint: only a hairline arris, no pillowing.
-  float clayH = face * mix(0.93, 1.0, smoothstep(0.0, 0.18, edge)) - 0.12 * pit - 0.1 * chip;
+  // Soft undulation plus mid (pocked) and fine (sanded) roughness.
+  float face = 0.92 + 0.005 * dot(tilt, local) + 0.012 * smoothNoise(m * 0.35, 58) + 0.012 * smoothNoise(m * 1.3, 48) + 0.007 * valueNoise(m * 3.5, 47);
+  float clayH = face * mix(0.95, 1.0, smoothstep(0.0, 0.3, edge)) - 0.05 * pit - 0.08 * chip;
   return Brick(clay, mix(mortarH, clayH, clay), pit, cell, edge);
 }
 vec3 brickAlbedo(vec2 m, vec3 clayColor) {
   Brick b = brickAt(m);
   ivec2 ic = ivec2(b.cell);
-  // Clay batch: value and a slight hue shift per brick; a few much darker (over-fired) or paler ones.
-  float batch = hash2(ic, 67) - 0.5;
-  float odd = hash2(ic, 72);
-  vec3 clay = clayColor * (1.0 + 0.32 * batch) * vec3(1.0 + 0.06 * batch, 1.0, 1.0 - 0.08 * batch);
-  if (odd > 0.9) clay *= 0.62;
-  else if (odd < 0.06) clay *= vec3(1.15, 1.1, 1.04);
+  // Each brick from a different firing: around the chosen clay, toward orange, dark red-brown, purple-grey or pale.
+  float pick = hash2(ic, 67), amount = 0.5 + 0.5 * hash2(ic, 72);
+  vec3 lum = vec3(dot(clayColor, vec3(0.2126, 0.7152, 0.0722)));
+  vec3 variant = pick < 0.3 ? clayColor * vec3(1.3, 1.12, 0.85)     // orange
+               : pick < 0.55 ? clayColor * vec3(0.78, 0.66, 0.62)  // dark red-brown
+               : pick < 0.72 ? mix(clayColor, lum * vec3(0.95, 0.85, 0.88), 0.6)  // purple-grey
+               : pick < 0.82 ? clayColor * vec3(1.25, 1.2, 1.1)    // pale
+               : clayColor;
+  vec3 clay = mix(clayColor, variant, amount) * (0.92 + 0.16 * hash2(ic, 77));
   // Fire flash: one end of some bricks darker.
   float fx = fract(m.x / BRICK_W + 0.5 * mod(floor(m.y / BRICK_H), 2.0));
   float flashSide = hash2(ic, 73) > 0.5 ? fx : 1.0 - fx;
-  clay *= 1.0 - 0.28 * step(0.55, hash2(ic, 74)) * smoothstep(0.45, 1.0, flashSide);
-  // Mottling within the face, fine sand, pits.
-  clay *= 1.0 + 0.14 * smoothNoise(m * 0.35 + b.cell * 3.3, 68) + 0.05 * valueNoise(m * 2.2, 69);
-  clay *= 1.0 - 0.3 * b.pit;
-  // Fired clay is duller than its swatch: pull a little toward grey.
-  clay = mix(clay, vec3(dot(clay, vec3(0.2126, 0.7152, 0.0722))), 0.18);
-  // Lime bloom near the arrises, faint.
-  float chalk = smoothstep(0.35, 0.9, 0.5 + 0.5 * valueNoise(m * 0.5, 70)) * (1.0 - smoothstep(0.0, 1.5, b.edge));
-  clay = mix(clay, vec3(0.72, 0.69, 0.63), 0.14 * chalk);
-  // Mortar: concrete, warm grey cement with sand, stones and voids, patchy across the wall.
-  vec3 conc = concreteAt(m);
-  vec3 mortar = vec3(0.57, 0.55, 0.51) * conc.x * (0.9 + 0.14 * smoothNoise(m * 0.2, 75));
-  // Smears: thin mortar left on the brick just past the joint, in patches.
-  float smear = smoothstep(0.55, 0.8, valueNoise(m * 0.7, 76)) * (1.0 - smoothstep(0.1, 0.9, b.edge));
-  clay = mix(clay, mortar * 1.05, 0.55 * smear);
+  clay *= 1.0 - 0.22 * step(0.6, hash2(ic, 74)) * smoothstep(0.5, 1.0, flashSide);
+  // Soft blotchy mottling within the face, barely any fine grain.
+  clay *= 1.0 + 0.16 * smoothNoise(m * 0.22 + b.cell * 3.3, 68) + 0.07 * smoothNoise(m * 0.7 + b.cell * 1.7, 69) + 0.025 * valueNoise(m * 1.5, 71);
+  clay *= 1.0 - 0.2 * b.pit;
+  // Mid and fine detail: sandy grain, small dark iron spots, light grog specks.
+  clay *= 1.0 + 0.07 * (valueNoise(m * 2.6, 46) - 0.5) + 0.05 * (valueNoise(m * 6.0, 45) - 0.5);
+  vec2 sg = m / 0.6, sc = floor(sg);
+  vec2 sp = fract(sg) - 0.2 - 0.6 * vec2(hash2(ivec2(sc), 44), hash2(ivec2(sc), 43));
+  float spot = 1.0 - smoothstep(0.04, 0.12, length(sp));
+  float spotKind = hash2(ivec2(sc), 42);
+  clay *= 1.0 - 0.35 * spot * step(0.9, spotKind);
+  clay = mix(clay, clay * 1.25 + 0.05, 0.6 * spot * step(spotKind, 0.06));
+  clay = mix(clay, vec3(dot(clay, vec3(0.2126, 0.7152, 0.0722))), 0.12);
+  // Mortar: light grey-beige cement, darkening slightly into the joint's hollow.
+  vec3 mortar = vec3(0.68, 0.67, 0.64) * mortarAt(m).x * (1.0 + 0.08 * (valueNoise(m * 4.5, 41) - 0.5));
+  // Faint mortar haze on some brick edges.
+  float smear = smoothstep(0.6, 0.85, smoothNoise(m * 0.4, 76)) * (1.0 - smoothstep(0.05, 0.6, b.edge));
+  clay = mix(clay, mortar, 0.35 * smear);
   return mix(mortar, clay, b.clay);
 }
 
@@ -679,6 +676,7 @@ uniform vec3 uBackdropColor;
 uniform vec2 uToLight;
 uniform int uMainLayer;        // index of the box's main material layer
 uniform int uRectLayer;        // layer shaped by a rounded rectangle (a back plate), or -1
+uniform int uReversed;         // 1: that rectangle is a slab with the letters cut out of it
 uniform vec4 uRect;            // its centre and half size, device px
 uniform float uRectRadius;
 uniform int uWoodCut;          // 0 straight, 1 cathedral, 2 knotty
@@ -700,6 +698,7 @@ float rectSigned(vec2 p) {
 }
 float layerSigned(int i, float sdf, vec2 m, bool detailed) {
   float s = i == uRectLayer ? rectSigned(m * uK) : sdf + uLayerOffset[i] * uK;
+  if (i == uRectLayer && uReversed == 1) s = min(s, -sdf);  // the letters are holes in the slab
   if (detailed && abs(s) < 4.0 * uK) {
     float fuzz = uLayerShape2[i].x;
     float wander = min(0.22, fuzz * 2.0 + 0.03);
@@ -799,7 +798,9 @@ void main() {
     shade = (1.0 - 0.42 * castShadow) * (1.0 - 0.3 * occl);
   }
   // Around the letters a box pass only darkens what is under it (the backdrop or another box).
-  if (uLayerCount > 0 && cover <= 0.002) { outColor = vec4(0.0, 0.0, 0.0, 1.0 - shade); return; }
+  // Brick letters sit low and matte on the backdrop: a lighter drop shadow than the other materials.
+  float shadowStrength = uLayerKind[uMainLayer] == 5 ? 0.5 : 1.0;
+  if (uLayerCount > 0 && cover <= 0.002) { outColor = vec4(0.0, 0.0, 0.0, (1.0 - shade) * shadowStrength); return; }
 
   vec2 rel = p / uResolution - 0.5;
   float falloff = 1.0 + 0.05 * dot(rel, uToLight) * 2.0;
@@ -951,6 +952,7 @@ class SurfaceRenderer {
     gl.uniform1i(u("uRectLayer"), r ? layers.findIndex((l) => l.rectangle) : -1);
     gl.uniform4f(u("uRect"), r ? (r.x0 + r.x1) / 2 : 0, r ? (r.y0 + r.y1) / 2 : 0, r ? (r.x1 - r.x0) / 2 : 0, r ? (r.y1 - r.y0) / 2 : 0);
     gl.uniform1f(u("uRectRadius"), (r == null ? void 0 : r.radius) ?? 0);
+    gl.uniform1i(u("uReversed"), pass.reversed ? 1 : 0);
     gl.uniform1i(u("uWoodCut"), pass.woodCut ?? 1);
     gl.uniform2f(u("uWoodOrigin"), ((_a = pass.wood) == null ? void 0 : _a.x) ?? 0, ((_b = pass.wood) == null ? void 0 : _b.y) ?? 0);
     gl.uniform1f(u("uWoodSeed"), ((_c = pass.wood) == null ? void 0 : _c.seed) ?? 0);
@@ -1141,10 +1143,12 @@ class TypeSurface {
     var _a;
     return ((_a = this.views.get(boxId)) == null ? void 0 : _a.layout) ?? null;
   }
-  /** The box's letters (CSS px), for hit testing and its selection frame. */
+  /** The box's letters (CSS px), or a reversed box's slab, for hit testing and its selection frame. */
   measureBoxInk(boxId) {
     const view = this.views.get(boxId);
-    return view ? measureLayoutLetters(view.layout) : null;
+    if (!view) return null;
+    const letters = measureLayoutLetters(view.layout);
+    return view.box.reversed ? growRect(letters, measureSlabMarginMm(view.box) * this.cssPxPerMm) : letters;
   }
   /** Topmost box whose letters are under a point (CSS px). */
   findBoxAt(x, y) {
@@ -1194,13 +1198,14 @@ class TypeSurface {
       centerY: cy
     });
   }
-  /** Device-px rectangle of a rectangular back plate: the letters plus the plate offset, rounded. */
+  /** Device-px rounded rectangle of a rectangular back plate, or of a reversed box's slab: the letters plus a margin. */
   measurePlateRect(view) {
     const c = view.box.contour;
-    if (c.kind !== "plate" || c.plateShape !== "rectangle") return null;
+    const margin = view.box.reversed ? measureSlabMarginMm(view.box) : c.kind === "plate" && c.plateShape === "rectangle" ? c.widthMm : null;
+    if (margin === null) return null;
     const k = this.cssPxPerMm, d = this.dpr;
-    const r = growRect(measureLayoutLetters(view.layout), c.widthMm * k);
-    return { x0: r.x0 * d, y0: r.y0 * d, x1: r.x1 * d, y1: r.y1 * d, radius: Math.min(c.widthMm, 6) * k * d };
+    const r = growRect(measureLayoutLetters(view.layout), margin * k);
+    return { x0: r.x0 * d, y0: r.y0 * d, x1: r.x1 * d, y1: r.y1 * d, radius: Math.min(margin, 6) * k * d };
   }
   /** Letters plus everything the shader draws around them (CSS px). */
   measurePaintArea(view) {
@@ -1209,7 +1214,7 @@ class TypeSurface {
   }
   /** The text of a box changed: re-render only the glyphs that changed. */
   renderTextEdit(box) {
-    if (box.contour.kind === "plate" && box.contour.plateShape === "rectangle") return this.renderWholeBox(box);
+    if (box.reversed || box.contour.kind === "plate" && box.contour.plateShape === "rectangle") return this.renderWholeBox(box);
     const view = this.views.get(box.id);
     if (!view) return this.renderWholeBox(box);
     view.layout = this.layoutBox(box);
@@ -1302,6 +1307,7 @@ class TypeSurface {
       layers,
       mainLayer,
       plateRect: this.measurePlateRect(view),
+      reversed: !!view.box.reversed,
       woodCut: WOOD_CUTS.indexOf(view.box.woodCut ?? "cathedral"),
       wood: { x: view.box.fx * this.glCanvas.width, y: view.box.fy * this.glCanvas.height, seed: view.box.id % 17 },
       placement: { originX: 0, originY: 0, spanX: this.texW / SDF_RESOLUTION, spanY: this.texH / SDF_RESOLUTION }
@@ -1510,7 +1516,10 @@ function mountRail(host, hooks) {
     x.woodCut = cut;
   }));
   const woodCutLabel = buildElement("div", "label", "Cut");
-  materialPanel.append(buildElement("div", "label", "Material"), tiles, buildElement("div", "label", "Colour"), materialColors.el, woodCutLabel, woodCut.el);
+  const letterMode = buildSegment((mode) => hooks.onBoxChange((x) => {
+    x.reversed = mode === "reversed";
+  }));
+  materialPanel.append(buildElement("div", "label", "Material"), tiles, buildElement("div", "label", "Letters"), letterMode.el, buildElement("div", "label", "Colour"), materialColors.el, woodCutLabel, woodCut.el);
   const contourPanel = buildElement("div", "panel");
   const contourKind = buildSegment((kind) => hooks.onBoxChange((x) => {
     x.contour.kind = kind;
@@ -1595,7 +1604,8 @@ function mountRail(host, hooks) {
     }
     materialDot.style.backgroundImage = `url(${hooks.renderSwatch(box.material, box.color)})`;
     const kinds = listContourKinds(box.material);
-    contourButton.hidden = kinds.length < 2;
+    contourButton.hidden = kinds.length < 2 || !!box.reversed;
+    letterMode.showOptions([{ value: "raised", label: "Raised" }, { value: "reversed", label: "Cut out" }], box.reversed ? "reversed" : "raised");
     if (contourButton.hidden && open === "contour") openPopover(null);
     contourRing.style.borderColor = box.contour.kind === "none" ? "rgba(255,255,255,0.35)" : box.contour.color;
     contourRing.classList.toggle("none", box.contour.kind === "none");
