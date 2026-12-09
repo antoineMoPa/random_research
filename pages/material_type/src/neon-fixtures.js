@@ -37,7 +37,9 @@ export function findNearbyOtherStroke(index, c, i, reach) {
         for (let dx = -span; dx <= span; dx++) {
             for (const q of index.buckets.get(hashStrokeCell(index, x + dx * index.cell, y + dy * index.cell)) ?? []) {
                 const other = index.chains[q.c];
-                if (q.c === c && Math.abs(other.arc[q.i] - chain.arc[i]) < 3 * reach)
+                const gap = Math.abs(other.arc[q.i] - chain.arc[i]);
+                // Along a loop the stretch either side of the cut is the same stroke.
+                if (q.c === c && (gap < 3 * reach || (chain.closed && chain.length - gap < 3 * reach)))
                     continue;
                 if (Math.hypot(other.xs[q.i] - x, other.ys[q.i] - y) < reach)
                     return true;
@@ -47,10 +49,12 @@ export function findNearbyOtherStroke(index, c, i, reach) {
 }
 /**
  * Clears the free flag of ends that touch another stroke (within one tube diameter): there the skeleton broke where
- * the glyph's ink joins, and a real tube runs on.
+ * the glyph's ink joins, and a real tube runs on. Planned cuts (run-planning.ts) keep their electrodes.
  */
-export function joinTouchingFreeEnds(index, tube) {
+export function joinTouchingFreeEnds(index, tube, isPlannedCut) {
     index.chains.forEach((chain, c) => {
+        if (isPlannedCut(c))
+            return;
         if (chain.startFree && findNearbyOtherStroke(index, c, 0, tube))
             chain.startFree = false;
         if (chain.endFree && findNearbyOtherStroke(index, c, chain.xs.length - 1, tube))
@@ -75,7 +79,7 @@ function measureElectrodeStampGap(tube) {
 export function measureElectrodeAlong(chain, tube) {
     const n = chain.xs.length, out = new Float64Array(n).fill(Infinity);
     const { span } = measureElectrodeReach(tube);
-    if (chain.closed || (!chain.startFree && !chain.endFree) || chain.length < span)
+    if ((!chain.startFree && !chain.endFree) || chain.length < span)
         return out;
     const room = chain.startFree && chain.endFree ? 0.4 * chain.length : 0.8 * chain.length;
     const q = Math.max(1, span / Math.max(room, 1e-6));

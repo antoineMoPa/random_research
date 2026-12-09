@@ -1,6 +1,6 @@
 // Fixed light defaults (no sliders), from the neon mockup, scaled with letter height: LED neon flex, glass neon (a
 // tube along the stroke centre line) and the backlight halo behind solid letters. The shader side is gl/shader-light.ts.
-import { isSignMaterial, MATERIAL_PANEL_RULES } from "./materials.js";
+import { isSignMaterial, MATERIAL_PANEL_RULES, parseHexColor } from "./materials.js";
 export const LIGHT_MODE_CODE = { none: 0, ledflex: 1, neon: 2, backlight: 3 };
 /** The mockup's letters were about 60 mm tall. */
 const MOCKUP_CAP_MM = 60;
@@ -66,3 +66,11 @@ export const LED_FLEX_RULES = {
     bridgeCentreCap: 0.3,
     bridgeHalfHeightCap: 0.12,
 };
+/**
+ * Glass neon colour families (neon-realism-research.html, rules 9 and 11): neon gas in clear glass glows red or
+ * orange and strikes at once; every other colour is a mercury tube behind phosphor, milky when off, slow to warm up.
+ */
+export function isClearNeonColour(hex) {
+    const [r, g, b] = parseHexColor(hex);
+    return r > 0.8 && g < 0.55 && b < 0.35;
+}

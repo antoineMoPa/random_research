@@ -3,7 +3,7 @@
 // letters; G the distance to the letters' centre line (glass neon), or the distance outside LED flex's acrylic plate;
 // B glass neon's electrode field (distance along the tube from a free end) and A the distance to its support clips.
 // G, B and A are far where unused.
-import { LIGHT_MODE_CODE, VIEW_DISTANCE_MM } from "../light.js";
+import { isClearNeonColour, LIGHT_MODE_CODE, VIEW_DISTANCE_MM } from "../light.js";
 import { LAYER_PROFILES, LAYER_SHADER_INDEX, parseHexColor } from "../materials.js";
 import { FRAGMENT_SHADER, MAX_LAYERS, VERTEX_SHADER } from "./shader.js";
 import { SignRenderer } from "./sign-renderer.js";
@@ -153,6 +153,10 @@ export class SurfaceRenderer {
         gl.uniform1f(u("uStandoffMm"), light?.standoffMm ?? 0);
         gl.uniform1f(u("uViewDistMm"), VIEW_DISTANCE_MM);
         gl.uniform1i(u("uPlateInAxis"), pass.plateInAxisChannel ? 1 : 0);
+        const on = pass.switchOn;
+        gl.uniform1f(u("uLightLevel"), on?.level ?? 1);
+        gl.uniform3f(u("uWarmUp"), on?.warmFromX ?? 0, on?.warmToX ?? 1, on?.warm ?? 1);
+        gl.uniform1i(u("uClearTube"), light?.mode === "neon" && isClearNeonColour(layers[pass.mainLayer]?.color ?? "#000000") ? 1 : 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     /** A sign pass, straight alpha, with the sign programs; the surface program is bound again after it. */

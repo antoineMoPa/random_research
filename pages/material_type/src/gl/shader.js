@@ -45,6 +45,9 @@ uniform float uDepthMm;        // LED flex side wall depth
 uniform float uStandoffMm;     // backlight: letters' distance from the wall
 uniform float uViewDistMm;     // camera distance, for side walls and returns
 uniform int uPlateInAxis;      // 1: LED flex's bridged acrylic plate is in the G channel (distance outside it)
+uniform float uLightLevel;     // switch-on: 0 unlit, 1 full (light-animation.ts)
+uniform vec3 uWarmUp;          // mercury warm-up: x where it starts, x where it ends (device px), progress 0..1
+uniform int uClearTube;        // 1: clear glass neon (red, orange), see-through when off; 0: milky phosphor
 uniform int uLightAdditive;    // 1: a lit pass writes premultiplied colour and its light adds to what is under it
 out vec4 outColor;
 

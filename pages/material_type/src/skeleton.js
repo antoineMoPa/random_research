@@ -1,6 +1,7 @@
 import { GLASS_NEON_RULES } from "./light.js";
 import { blurDistanceField, drawLayoutCoverage, measureDistanceFromSquaredSeeds } from "./mask.js";
 import { computeClipField, computeElectrodeField, describePlacedChain, indexStrokePoints, joinTouchingFreeEnds, measureElectrodeAlong, placeSupportClips } from "./neon-fixtures.js";
+import { planTubeRuns, weldButtEnds } from "./run-planning.js";
 import { clampChainCurvature, smoothChainStaircase, traceTubeGraph } from "./tube-path.js";
 /** An end branch is a spur (a corner bisector, serif, nub) when its discs reach less than this fraction of the junction's half width past the junction's disc. */
 const SPUR_DISC_EXCESS = 0.45;
@@ -305,12 +306,14 @@ export function computeTubeFields(layout, compute, scale, deviceScale, sdf, requ
     const graph = traceTubeGraph(mask, gw, gh);
     const gridPerCss = scale * f;
     const bendRadiusGrid = GLASS_NEON_RULES.bendRadiusD * request.tubeCssPx * gridPerCss;
-    const chains = graph.chains.map((chain) => {
-        smoothChainStaircase(chain);
-        clampChainCurvature(chain, bendRadiusGrid);
-        const isFree = (node) => node >= 0 && graph.nodes[node].degree === 1;
-        return describePlacedChain(chain.xs.map(toTexelX), chain.ys.map(toTexelY), chain.closed, isFree(chain.startNode), isFree(chain.endNode));
-    });
+    // Run planning: one continuously bent tube per stroke path, electrodes only at the runs' true ends (run-planning.ts).
+    const { runs } = planTubeRuns(graph, (x, y) => readHalfWidth(Math.floor(y) * gw + Math.floor(x)));
+    for (const run of runs) {
+        smoothChainStaircase(run);
+        clampChainCurvature(run, bendRadiusGrid);
+    }
+    weldButtEnds(runs, request.tubeCssPx * gridPerCss);
+    const chains = runs.map((run) => describePlacedChain(run.xs.map(toTexelX), run.ys.map(toTexelY), run.closed, run.startFree, run.endFree));
     const points = collectAxisPoints(chains);
     if (!points.xs.length)
         return empty;
@@ -318,7 +321,7 @@ export function computeTubeFields(layout, compute, scale, deviceScale, sdf, requ
     const axis = blurDistanceField({ width: w, height: h, data: measureDistanceToPoints(w, h, points.xs, points.ys) });
     const tube = request.tubeCssPx * scale;
     const strokes = indexStrokePoints(chains, tube);
-    joinTouchingFreeEnds(strokes, tube);
+    joinTouchingFreeEnds(strokes, tube, (c) => runs[c].cut);
     const alongs = chains.map((c) => measureElectrodeAlong(c, tube));
     const anchor = { x: request.anchorCss.x * scale - compute.x - 0.5, y: request.anchorCss.y * scale - compute.y - 0.5 };
     const clips = placeSupportClips(strokes, alongs, tube, request.capCssPx * scale, anchor);

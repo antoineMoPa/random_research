@@ -5,6 +5,7 @@ import { clipRect, findChangedArea, growRect, measureLayoutInk, measureLayoutLet
 import { SurfaceRenderer } from "./gl/renderer.js";
 import { layoutText } from "./layout.js";
 import { GLASS_NEON_RULES, measureLightLook, needsSkeletonField } from "./light.js";
+import { FULLY_LIT, LightAnimator } from "./light-animation.js";
 import { blurField, computeSignedDistance, drawLayoutCoverage } from "./mask.js";
 import { computeLedFlexFields } from "./led-flex.js";
 import { computeTubeFields } from "./skeleton.js";
@@ -42,11 +43,17 @@ export class TypeSurface {
     texW = 1;
     texH = 1;
     cssPxPerMm = 1;
+    /** Switch-on sequences of lit boxes, and the frame loop that redraws them while any runs. */
+    lights;
+    lightFrame = 0;
+    /** Export: draw every box fully lit, whatever its switch-on state. */
+    drawFullyLit = false;
     constructor(scene, glCanvas, host) {
         this.scene = scene;
         this.glCanvas = glCanvas;
         this.host = host;
         this.renderer = new SurfaceRenderer(glCanvas);
+        this.lights = new LightAnimator(() => this.startLightFrames(), scene.lightsOn ?? true);
     }
     get toLight() {
         const a = (this.scene.lightAngleDeg * Math.PI) / 180;
@@ -91,6 +98,9 @@ export class TypeSurface {
         this.views.clear();
         for (const box of this.scene.boxes)
             this.computeWholeField(this.createView(box));
+        // On page load every lit box switches on, staggered; a resize keeps boxes as they are.
+        for (const box of this.scene.boxes)
+            this.noteBoxLight(box, true);
         this.repaintArea({ x0: 0, y0: 0, x1: innerWidth, y1: innerHeight });
     }
     createView(box) {
@@ -156,6 +166,7 @@ export class TypeSurface {
         view.box = box;
         const before = view.painted;
         view.layout = this.layoutBox(box);
+        this.noteBoxLight(box, false);
         this.measureRender(() => {
             this.computeWholeField(view);
             this.repaintArea(uniteRects(before, view.painted));
@@ -165,11 +176,47 @@ export class TypeSurface {
         const view = this.views.get(boxId);
         if (!view)
             return;
+        this.lights.forgetBox(boxId);
         this.renderer.deleteSdfTexture(view.texture);
         this.views.delete(boxId);
         if (view.painted)
             this.repaintArea(view.painted);
     }
+    /** Starts a box's switch-on if it just became lit (light-animation.ts), and the frame loop with it. */
+    noteBoxLight(box, stagger) {
+        const mode = measureLightLook(box.material, box.sizeMm, !!box.backlight, !!box.reversed).mode;
+        this.lights.noteLightMode(box.id, mode, box.color, stagger);
+        this.startLightFrames();
+    }
+    /** Turns every light on (switch-on sequence) or off (switch-off), or at once under reduced motion. */
+    switchAllLights(on) {
+        this.lights.switchAllLights(on);
+        if (this.lights.hasAnimatingBoxes())
+            return;
+        for (const id of this.lights.listLitBoxes()) {
+            const view = this.views.get(id);
+            if (view?.painted)
+                this.repaintArea(view.painted);
+        }
+    }
+    /** Runs the frame loop while any box is switching on or flickering (it stops itself after). */
+    startLightFrames() {
+        if (this.lights.hasAnimatingBoxes() && !this.lightFrame)
+            this.lightFrame = requestAnimationFrame(this.redrawSwitchingBoxes);
+    }
+    /** One frame of the switch-on: redraws only the boxes still switching on; stops once none is. */
+    redrawSwitchingBoxes = () => {
+        this.lightFrame = 0;
+        const ids = this.lights.listAnimatingBoxes(performance.now());
+        for (const id of ids) {
+            const view = this.views.get(id);
+            if (view?.painted)
+                this.repaintArea(view.painted);
+        }
+        this.host.dataset.lightFrames = String(Number(this.host.dataset.lightFrames ?? 0) + 1);
+        if (this.lights.hasAnimatingBoxes())
+            this.lightFrame = requestAnimationFrame(this.redrawSwitchingBoxes);
+    };
     measureRender(render) {
         const started = performance.now();
         render();
@@ -208,7 +255,7 @@ export class TypeSurface {
         const led = view.box.material === "ledflex" ? this.computeLedFields(view, raw, compute, scale, cornerBlur) : null;
         const sdf = led?.face ?? blurField(raw, cornerBlur, 3);
         // G, B, A: glass neon's axis, electrodes and clips, or LED flex's bridged plate (negated: distance outside it).
-        const extras = tube ? { axis: tube.axis, ends: tube.ends, clips: tube.clips } : { axis: led?.plate ?? null, ends: null, clips: null };
+        const extras = tube ? { axis: tube.axis, ends: tube.ends, clips: tube.clips } : { axis: led?.plate ?? null, ends: led?.wires.jumpers ?? null, clips: led?.wires.leads ?? null }; // LED wires: B jumpers, A leads
         const axisSign = led ? -1 : 1;
         const n = upload.width * upload.height;
         const device = new Float32Array(n);
@@ -241,7 +288,8 @@ export class TypeSurface {
     /** LED flex: the rounded strip face and, on a cut-out plate, the plate bridged between letters. */
     computeLedFields(view, raw, compute, scale, cornerBlur) {
         const box = view.box, offset = this.hasBridgedPlate(box) ? box.contour.widthMm * this.cssPxPerMm * scale : null;
-        return computeLedFlexFields(raw, view.layout, compute, scale, offset, cornerBlur);
+        const wireScale = { cssPxPerMm: this.cssPxPerMm, plateOffsetMm: offset === null ? 0 : box.contour.widthMm }; // LED wires
+        return computeLedFlexFields(raw, view.layout, compute, scale, offset, cornerBlur, wireScale);
     }
     /** LED flex on a cut-out acrylic plate: the plate (with bridges) comes from the CPU, in the G channel. */
     hasBridgedPlate(box) {
@@ -276,6 +324,7 @@ export class TypeSurface {
     }
     describePass(view) {
         const { layers, mainLayer } = stackBoxLayers(view.box);
+        const state = this.drawFullyLit ? FULLY_LIT : this.lights.measureLightState(view.box.id, performance.now());
         const placement = { originX: 0, originY: 0, spanX: this.texW / SDF_RESOLUTION, spanY: this.texH / SDF_RESOLUTION };
         const sign = this.describeSignPass(view, placement);
         if (sign)
@@ -285,8 +334,15 @@ export class TypeSurface {
             wood: { x: view.box.fx * this.glCanvas.width, y: view.box.fy * this.glCanvas.height, seed: view.box.id % 17 },
             light: measureLightLook(view.box.material, view.box.sizeMm, !!view.box.backlight, !!view.box.reversed),
             plateInAxisChannel: this.hasBridgedPlate(view.box),
+            switchOn: state === FULLY_LIT ? undefined : this.describeSwitchOn(view, state),
             placement: { originX: 0, originY: 0, spanX: this.texW / SDF_RESOLUTION, spanY: this.texH / SDF_RESOLUTION },
         };
+    }
+    /** The shader's switch-on look: level, warm-up and the device-px line the warm-up front sweeps along. */
+    describeSwitchOn(view, state) {
+        const letters = measureLayoutLetters(view.layout), d = this.dpr;
+        const [from, to] = state.warmsFromLeft ? [letters.x0, letters.x1] : [letters.x1, letters.x0];
+        return { level: state.level, warm: state.warm, warmFromX: from * d, warmToX: to * d };
     }
     /** The sign pass of a letterboard or departure board box, or null for any other material. */
     describeSignPass(view, placement) {
@@ -312,6 +368,13 @@ export class TypeSurface {
         const full = { x0: 0, y0: 0, x1: innerWidth, y1: innerHeight };
         const area = clipRect(crop ?? full, innerWidth, innerHeight) ?? full;
         const d = this.dpr;
+        // Mid switch-on, the screen is not fully lit yet: the PNG always is.
+        const switching = this.lights.hasAnimatingBoxes() || !this.lights.lightsOn;
+        if (switching && !transparent) {
+            this.drawFullyLit = true;
+            this.drawMaterials(full);
+        }
+        this.drawFullyLit = switching;
         if (transparent) {
             const passes = this.scene.boxes.flatMap((box) => { const v = this.views.get(box.id); return v ? [this.describePass(v)] : []; });
             this.renderer.drawSurfaceArea(this.describeLook(), passes, { x0: 0, y0: 0, x1: this.glCanvas.width, y1: this.glCanvas.height }, false);
@@ -319,7 +382,8 @@ export class TypeSurface {
         const out = Object.assign(document.createElement("canvas"), { width: Math.round((area.x1 - area.x0) * d), height: Math.round((area.y1 - area.y0) * d) });
         const g = out.getContext("2d");
         g.drawImage(this.glCanvas, -area.x0 * d, -area.y0 * d);
-        if (transparent)
+        this.drawFullyLit = false;
+        if (transparent || switching)
             this.drawMaterials(full);
         return new Promise((resolve) => out.toBlob(resolve, "image/png"));
     }

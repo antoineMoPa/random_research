@@ -1,4 +1,5 @@
 import { LED_FLEX_RULES } from "./light.js";
+import { computeLedWireFields } from "./led-wires.js";
 import { blurField, computeSignedDistance } from "./mask.js";
 /**
  * The rounding radius from the glyphs' stroke half widths (the SDF on its ridge): most of a typical half width, but
@@ -56,14 +57,15 @@ export function measureFontLedRounding(layout, scale) {
     return rounding;
 }
 /**
- * The LED flex fields from the glyphs' unblurred signed distance `raw`: the rounded face, and the bridged plate when
- * `plateOffset` (texels) is given.
+ * The LED flex fields from the glyphs' unblurred signed distance `raw`: the rounded face, the bridged plate when
+ * `plateOffset` (texels) is given, and the connector wires.
  */
-export function computeLedFlexFields(raw, layout, compute, scale, plateOffset, cornerBlur) {
+export function computeLedFlexFields(raw, layout, compute, scale, plateOffset, cornerBlur, wireScale) {
     const rounding = measureFontLedRounding(layout, scale);
     const face = roundOutlineCorners(raw, rounding.radius, cornerBlur);
     const plate = plateOffset === null ? null : computeBridgedPlateField(face, plateOffset, listLetterBridges(layout, compute, scale));
-    return { face, plate, rounding };
+    const wires = computeLedWireFields(layout, compute, scale, wireScale.cssPxPerMm, wireScale.plateOffsetMm);
+    return { face, plate, rounding, wires };
 }
 /** Rectangles (texels) joining the centres of neighbouring letters of each word, at the bridge height. */
 export function listLetterBridges(layout, compute, scale) {

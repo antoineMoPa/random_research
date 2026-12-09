@@ -35,8 +35,12 @@ const editor = attachSurfaceEditor(surfaceEl, {
     claimPointerDown: (e) => {
         rail.closePopover();
         const hit = surface.findBoxAt(e.clientX, e.clientY);
+        // Lights on/off: a click on empty backdrop with nothing selected toggles them; with a box selected it only deselects.
         if (!hit) {
-            selectBox(null);
+            if (active)
+                selectBox(null);
+            else
+                toggleSceneLights();
             return false;
         }
         if (hit !== active)
@@ -88,6 +92,12 @@ const rail = mountRail(uiEl, {
         });
     },
 });
+/** Turns every light in the scene off or on (animated, see light-animation.ts) and saves it. */
+function toggleSceneLights() {
+    scene.lightsOn = !(scene.lightsOn ?? true);
+    saveScene(scene);
+    surface.switchAllLights(scene.lightsOn);
+}
 /** Applies a settings change to the selected box and re-renders it once its font is loaded. */
 function changeActiveBox(change) {
     const box = active;

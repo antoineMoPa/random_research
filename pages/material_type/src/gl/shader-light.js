@@ -3,6 +3,7 @@
 // written back as (colour, alpha) for the app's SRC_ALPHA blend, so the result over the backdrop is exact.
 // Needs: sdfAt, rectSigned (shader.ts), the noise and wood helpers (shader-materials.ts), measureBackdropGradient.
 import { GLASS_NEON_RULES } from "../light.js";
+import { LED_WIRES_GLSL } from "./shader-led-wires.js"; // LED wires
 /** A number as a GLSL float literal. */
 function formatGlslFloat(v) {
     return Number.isInteger(v) ? `${v}.0` : `${v}`;
@@ -17,6 +18,7 @@ float gDay;         // 0 dark backdrop (the room is dark), 1 light backdrop (day
 vec3 gEmit;         // light colour, linear, max channel 1
 float gIntensity;
 float gSolid;       // coverage of opaque parts (strip, tube): the least alpha of the pass
+float gLevel;       // switch-on level under the pixel: 0 unlit, 1 full (light-animation.ts)
 
 const vec3 HALO_WARM_WHITE = vec3(1.0, 0.68, 0.36);
 
@@ -35,6 +37,17 @@ void describeLightWall(vec2 p, vec2 m) {
   vec3 base = convertToLinear(uBackdropColor);
   gWallAlbedo = 0.7 * base / max(measureMaxChannel(base), 1e-3);
   gDay = smoothstep(0.3, 0.7, measureLuminance(uBackdropColor));
+}
+
+// ---------- switch-on (light-animation.ts, research rules 9 and 11) ----------
+// Mercury tubes warm up from dim and uneven to full, one end first: the front sweeps across the box.
+float measureSwitchOnLevel(vec2 m, vec2 p) {
+  if (uWarmUp.z >= 1.0) return uLightLevel;
+  float span = uWarmUp.y - uWarmUp.x;
+  float t = abs(span) > 1.0 ? clamp((p.x - uWarmUp.x) / span, 0.0, 1.0) : 0.0;
+  float local = clamp(1.8 * uWarmUp.z - 0.8 * t, 0.0, 1.0);
+  float uneven = 1.0 + 0.4 * (1.0 - local) * smoothNoise(m / 22.0, 61);
+  return uLightLevel * mix(0.05, 1.0, local * local) * uneven;
 }
 
 // ---------- SDF helpers ----------
@@ -162,6 +175,7 @@ vec4 shadeAcrylicPlate(vec4 acc, vec2 p, vec2 m, vec3 G) {
   return acc;
 }
 
+${LED_WIRES_GLSL}
 // ---------- LED neon flex: a frosted silicone strip whose face is the filled glyph ----------
 vec4 shadeLedNeonFlex(vec2 p, vec2 m) {
   float s = sdfAt(p);
@@ -185,6 +199,7 @@ vec4 shadeLedNeonFlex(vec2 p, vec2 m) {
     G = computeWallGlowColor(gEmit, d) * gIntensity * I * relief * fadeGlowAtReach(d);
   }
   vec4 acc = composeAddedLightOverBackdrop(G);
+  acc = shadeLedWires(acc, p, m, G);  // LED wires (led-wires.ts), behind the acrylic
   acc = shadeAcrylicPlate(acc, p, m, G);
   // Daylight: the strip's soft shadow on the backer.
   float sh = sdfAt(p - vec2(1.2, 3.5) * uK);
@@ -192,6 +207,7 @@ vec4 shadeLedNeonFlex(vec2 p, vec2 m) {
   // Side wall: diffuse silicone, deeper and darker toward the backer.
   if (wallS > -1.0) {
     vec3 E = gEmit * gIntensity * mix(1.7, 0.8, wallT) * (1.0 + 0.04 * valueNoise(m * 3.0, 35)) + vec3(0.25 * gDay);
+    if (gLevel < 1.0) E += mix(vec3(1.0), gEmit, 0.15) * mix(0.04, 0.7, gDay) * mix(1.0, 0.6, wallT) * (1.0 - gLevel);
     float a = clamp(wallS + 0.5, 0.0, 1.0) * clamp(0.5 - s, 0.0, 1.0);
     acc = overPremul(acc, mapTone(E), a);
     gSolid = max(gSolid, a);
@@ -213,6 +229,8 @@ vec4 shadeLedNeonFlex(vec2 p, vec2 m) {
     vec3 Lr = normalize(vec3(uToLight * 0.8, 0.6));
     float sheen = pow(max(dot(n, normalize(Lr + vec3(0.0, 0.0, 1.0))), 0.0), 10.0);
     E += vec3(mix(0.03, 0.35, gDay)) * sheen;
+    // Switched off: milky silicone with a faint tint.
+    if (gLevel < 1.0) E += mix(vec3(1.0), gEmit, 0.15) * mix(0.08, 1.2, gDay) * (0.85 + 0.15 * prof) * (1.0 - gLevel);
     float a = clamp(s + 0.5, 0.0, 1.0);
     acc = overPremul(acc, mapTone(E), a);
     gSolid = max(gSolid, a);
@@ -300,14 +318,24 @@ vec4 shadeGlassNeon(vec2 p, vec2 m) {
     float spec = exp(-pow((xs - 0.55) / 0.08, 2.0)) + 0.3 * exp(-pow((xs + 0.75) / 0.06, 2.0));
     // Toward the electrode the light fades and the unlit phosphor tube shows.
     E = E * lit + vec3(mix(0.03, 0.5, gDay)) * (0.5 + 0.5 * body) * (1.0 - lit);
+    // Switched off: a milky phosphor tube with a faint tint of its colour, or clear glass for neon red and orange.
+    float off = 1.0 - clamp(gLevel, 0.0, 1.0);
+    float rimSeen = smoothstep(0.5, 0.95, x);
+    if (off > 0.0) {
+      vec3 unlitE = uClearTube == 1 ? mix(vec3(1.0), gEmit, 0.45) * mix(0.05, 0.8, gDay) * (0.3 + 0.7 * rimSeen)
+                                    : mix(vec3(1.0), gEmit, 0.12) * mix(0.07, 1.3, gDay) * (0.55 + 0.45 * body);
+      E += unlitE * off * lit;
+    }
     E += vec3(mix(0.12, 0.9, gDay)) * spec;
     // The blackened end: dark glass with a faint rim and highlight, darker where it turns into the backer.
     vec3 glassE = vec3(mix(0.012, 0.06, gDay)) * (0.6 + 0.4 * body) + gEmit * gIntensity * 0.04;
     glassE += vec3(mix(0.12, 0.5, gDay)) * spec * 0.5 + vec3(mix(0.03, 0.15, gDay)) * exp(-pow((x - 0.94) / 0.05, 2.0));
     glassE *= mix(0.3, 1.0, smoothstep(0.0, 0.3 * D, along));
     E = mix(E, glassE, electrode);
-    acc = overPremul(acc, mapTone(E), cover);
-    gSolid = max(gSolid, cover);
+    // Clear glass, unlit: the backer shows through the tube, except at its walls and the blackened ends.
+    float tubeCover = uClearTube == 1 && off > 0.0 ? cover * mix(1.0, mix(0.2 + 0.7 * rimSeen, 1.0, electrode), off) : cover;
+    acc = overPremul(acc, mapTone(E), tubeCover);
+    gSolid = max(gSolid, tubeCover);
   }
   // Support clips: a metal band around the tube, centred on the axis.
   if (nearClip) {
@@ -344,12 +372,14 @@ vec4 shadeLightPass(vec2 p, vec2 m) {
   float whiteness = min(gEmit.r, min(gEmit.g, gEmit.b));
   gIntensity = (uLightMode == 2 ? 0.9 : 1.0) * mix(1.0, 0.55, whiteness) * mix(1.0, 1.2, gDay);
   gSolid = 0.0;
+  gLevel = uLightMode == 2 ? measureSwitchOnLevel(m, p) : uLightLevel;
+  gIntensity *= gLevel;
   vec4 acc = uLightMode == 1 ? shadeLedNeonFlex(p, m) : shadeGlassNeon(p, m);
   return encodeLightOverBackdrop(acc, p);
 }
 
 // ---------- backlight: LEDs behind solid letters wash the wall with a warm-white halo ----------
-float measureHaloIntensity() { return 1.4 * mix(1.0, 1.15, gDay); }
+float measureHaloIntensity() { return 1.4 * mix(1.0, 1.15, gDay) * uLightLevel; }
 // The halo's footprint: the letters' outline on the wall, shifted by the stand-off's perspective.
 vec2 computeBacklitFootprintShift(vec2 p) {
   return computePerspectiveOffset(p, uStandoffMm) + vec2(0.02, 0.05) * uStandoffMm * uK;
@@ -428,7 +458,7 @@ vec4 shadeLightBoxHole(vec2 p, vec2 m) {
     // Frosted diffuser: brightest mid-stroke, falling off toward the hole's edges.
     float sb = max(sdfAt(p - back), 0.0) / uK;
     float prof = mix(0.45, 1.0, 1.0 - exp(-sb / 1.6));
-    E = mapTone(HALO_WARM_WHITE * I * 2.2 * prof + vec3(0.35 * prof * prof) + vec3(0.25 * gDay));
+    E = mapTone(HALO_WARM_WHITE * I * 2.2 * prof + vec3(0.35 * prof * prof) * uLightLevel + vec3(0.25 * gDay));
   }
   float a = clamp(s + 0.5, 0.0, 1.0);
   return vec4(E * a, a);
