@@ -70,10 +70,17 @@ export function loadScene() {
         }
     }
     catch { /* fall through to the default scene */ }
-    const first = createTextBox(0.5, 0.5);
-    first.text = "Material";
-    first.contour.color = "#8f9194";
-    return { backdropColor: "#23252b", lightAngleDeg: 235, boxes: [first] };
+    return createDefaultScene();
+}
+/** The first-visit scene: "Material" in pink glass neon on a clear plate, over "TYPE" on a white letterboard. */
+function createDefaultScene() {
+    const neon = createTextBox(0.5, 0.344);
+    Object.assign(neon, { text: "Material", fontId: "graduate", sizeMm: 60, material: "neon", color: "#ff61c2" });
+    neon.contour = { kind: "plate", color: "#eef4f5", widthMm: 10, plateShape: "cutout" };
+    const board = createTextBox(0.5, 0.72);
+    Object.assign(board, { text: "TYPE", fontId: "oswald", sizeMm: 39, material: "letterboard", color: "#16171a" });
+    board.contour = { kind: "none", color: "#a3141a", widthMm: 10, plateShape: "cutout" };
+    return { backdropColor: "#23252b", lightAngleDeg: 235, boxes: [neon, board] };
 }
 export function saveScene(scene) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(scene));

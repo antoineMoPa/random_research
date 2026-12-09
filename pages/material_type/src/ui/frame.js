@@ -41,10 +41,18 @@ export function mountSelectionFrame(host, hooks) {
             }
             placeFrame(start, dx, dy, factor);
         };
+        // Ends once, whichever comes first: release, cancel, or a lost capture (e.g. the frame hid mid-gesture, which
+        // fires no pointerup and used to leave the body's resize cursor stuck).
+        let ended = false;
         const up = () => {
+            if (ended)
+                return;
+            ended = true;
             target.removeEventListener("pointermove", move);
-            target.removeEventListener("pointerup", up);
-            target.removeEventListener("pointercancel", up);
+            target.removeEventListener("lostpointercapture", up);
+            removeEventListener("pointerup", up, true);
+            removeEventListener("pointercancel", up, true);
+            removeEventListener("blur", up);
             frame.classList.remove("dragging");
             document.body.classList.remove("dragging", "scaling");
             if (scaling && Math.abs(factor - 1) > 0.01)
@@ -53,8 +61,10 @@ export function mountSelectionFrame(host, hooks) {
                 hooks.onMoveEnd(dx, dy);
         };
         target.addEventListener("pointermove", move);
-        target.addEventListener("pointerup", up);
-        target.addEventListener("pointercancel", up);
+        target.addEventListener("lostpointercapture", up);
+        addEventListener("pointerup", up, true);
+        addEventListener("pointercancel", up, true);
+        addEventListener("blur", up);
     });
     function showFrameAround(r) {
         rect = r;

@@ -87,7 +87,6 @@ export class SurfaceRenderer {
         gl.useProgram(this.program);
         gl.uniform2f(u("uResolution"), this.canvas.width, this.canvas.height);
         gl.uniform1f(u("uK"), look.pxPerMm);
-        gl.uniform2f(u("uViewOrigin"), look.viewOrigin?.x ?? 0, look.viewOrigin?.y ?? 0);
         gl.uniform3fv(u("uBackdropColor"), parseHexColor(look.backdropColor));
         gl.uniform2f(u("uToLight"), look.toLight.x, look.toLight.y);
         gl.uniform1i(u("uSdf"), 0);

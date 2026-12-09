@@ -78,8 +78,3 @@ body.scaling, body.scaling * { cursor: nwse-resize !important; }
 .tile-groups .group-label:first-child { margin-top: 0; }
 .font-grid.disabled { opacity: 0.35; pointer-events: none; }
 .font-note { font-size: 11px; color: #9a9ca7; margin-top: 6px; }
-
-/* Zoom badge: shows the zoom away from the home view, click to reset. */
-.zoom-badge { position: absolute; left: 18px; bottom: 18px; padding: 6px 11px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.09); background: rgba(22, 24, 32, 0.62); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); color: #e9e9ec; font: 600 12px/1 inherit; font-family: inherit; cursor: pointer; }
-.zoom-badge:hover { background: rgba(40, 44, 58, 0.8); }
-.zoom-badge[hidden] { display: none; }
