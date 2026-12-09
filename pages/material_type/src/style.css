@@ -6,3 +6,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1e2230; }
 .caret.blink { animation: blink 1.06s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .selection div { position: absolute; background: rgba(120, 170, 255, 0.28); border-radius: 3px; pointer-events: none; }
+/* Zoom / pan (camera.js): the canvas is CSS-scaled while a gesture runs; overlays hide until it renders again. */
+body.zooming .caret, body.zooming .selection, body.zooming .frame { visibility: hidden; }
+body.panning, body.panning #surface { cursor: grabbing; }
+#surface canvas.letters-preview { transform-origin: 0 0; pointer-events: none; }

@@ -108,7 +108,7 @@ vec3 brickAlbedo(vec2 m, vec3 clayColor) {
 // uWoodCut: 0 straight (quarter-sawn lines), 1 cathedral (flat-sawn arches), 2 knotty (cathedral with knots).
 struct Wood { float late; float pore; float fibre; float knot; float tone; };
 // Board coordinates: centred on the box, shifted per box so two boxes are cut from different parts of the board.
-vec2 convertToBoardCoordinates(vec2 m) { return m - uWoodOrigin / uK + vec2(uWoodSeed * 211.0, uWoodSeed * 7.0); }
+vec2 convertToBoardCoordinates(vec2 m) { return m - (uWoodOrigin - uViewOrigin) / uK + vec2(uWoodSeed * 211.0, uWoodSeed * 7.0); }
 // Growth-ring phase (one unit per year) at board point m; knot (0..1) is the dark core of the nearest knot.
 float measureRingPhase(vec2 m, out float knot) {
   const float RING_MM = 3.4;

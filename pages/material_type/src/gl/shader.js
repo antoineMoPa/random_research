@@ -36,6 +36,7 @@ uniform vec4 uRect;            // its centre and half size, device px
 uniform float uRectRadius;
 uniform int uWoodCut;          // 0 straight, 1 cathedral, 2 knotty
 uniform vec2 uWoodOrigin;      // box centre, device px
+uniform vec2 uViewOrigin;      // camera pan, device px: material textures stay put on the letters when panning
 uniform float uWoodSeed;
 uniform int uLightMode;        // 0 none, 1 LED flex, 2 glass neon, 3 backlight halo (light.ts)
 uniform float uGlowMm;         // glow or halo falloff
@@ -73,7 +74,7 @@ float measureBackdropGradient(vec2 p) {
 ${LIGHT_GLSL}
 
 float layerSigned(int i, float sdf, vec2 m, bool detailed) {
-  float s = i == uRectLayer ? rectSigned(m * uK) : sdf + uLayerOffset[i] * uK;
+  float s = i == uRectLayer ? rectSigned(m * uK + uViewOrigin) : sdf + uLayerOffset[i] * uK;
   if (i == uRectLayer && uReversed == 1) s = min(s, -sdf);  // the letters are holes in the slab
   if (detailed && abs(s) < 4.0 * uK) {
     float fuzz = uLayerShape2[i].x;
@@ -89,7 +90,7 @@ float layerCoverage(int i, float s) {
 }
 float heightAt(vec2 p, bool detailed) {
   float sdf = sdfAt(p);
-  vec2 m = p / uK;
+  vec2 m = (p - uViewOrigin) / uK;
   float h = 0.6 * uK * smoothNoise(m / 70.0, 3);
   for (int i = 0; i < ${MAX_LAYERS}; i++) {
     if (i >= uLayerCount) break;
@@ -114,7 +115,7 @@ float heightAt(vec2 p, bool detailed) {
 
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
-  vec2 m = p / uK;
+  vec2 m = (p - uViewOrigin) / uK;
   float sdf = sdfAt(p);
   // Light materials shade their own pass: glow on the wall, the strip or tube, the acrylic plate.
   if (uLayerCount > 0 && (uLightMode == 1 || uLightMode == 2)) { outColor = shadeLightPass(p, m); return; }

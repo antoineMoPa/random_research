@@ -1,6 +1,8 @@
 // Material Type: a fullscreen surface of text boxes cut from brick, wood or metal. Typing edits the selected
 // box; the right rail sets its font, size, material and back plate, and adds boxes. Click a box to select it, click
 // empty space to deselect (an empty box disappears then), drag the frame's edge to move it, a corner to scale it.
+// Pinch / mouse wheel zooms at the cursor, two-finger scroll or middle-drag pans (camera.js).
+import { attachCameraGestures, convertScreenToWorld, createCamera } from "./camera.js";
 import { parseHexColor } from "./materials.js";
 import { growRect } from "./dirty.js";
 import { attachSurfaceEditor } from "./editor.js";
@@ -56,17 +58,66 @@ const editor = attachSurfaceEditor(surfaceEl, {
             return;
         }
         moving = false;
-        changeActiveBox((b) => { b.fx += dx / innerWidth; b.fy += dy / innerHeight; });
+        changeActiveBox((b) => moveBoxByScreenDelta(b, dx, dy));
     },
 });
 const frame = mountSelectionFrame(uiEl, {
-    onMoveEnd: (dx, dy) => changeActiveBox((b) => { b.fx += dx / innerWidth; b.fy += dy / innerHeight; }),
+    onMoveEnd: (dx, dy) => changeActiveBox((b) => moveBoxByScreenDelta(b, dx, dy)),
     onScaleEnd: (factor) => changeActiveBox((b) => { b.sizeMm = Math.max(10, Math.min(220, Math.round(b.sizeMm * factor))); }),
+});
+/** Moves a box by a screen-px drag: world moves are smaller when zoomed in. */
+function moveBoxByScreenDelta(box, dx, dy) {
+    const zoom = surface.camera.zoom;
+    box.fx += dx / (innerWidth * zoom);
+    box.fy += dy / (innerHeight * zoom);
+}
+const zoomBadge = Object.assign(document.createElement("button"), { className: "zoom-badge", title: "Reset zoom" });
+zoomBadge.hidden = true;
+uiEl.append(zoomBadge);
+zoomBadge.addEventListener("click", () => { cameraGestures.moveCameraTo(createCamera()); cameraGestures.settleCamera(); });
+function showZoomBadge(camera) {
+    const isHome = Math.abs(camera.zoom - 1) < 0.005 && Math.abs(camera.x) < 0.5 && Math.abs(camera.y) < 0.5;
+    zoomBadge.hidden = isHome;
+    zoomBadge.textContent = `${Math.round(camera.zoom * 100)}%`;
+}
+/** While a zoom / pan gesture runs: the boxes' last render, CSS-scaled over a backdrop the GL canvas draws live. */
+let lettersPreview = null;
+let backdropFrame = 0;
+const cameraGestures = attachCameraGestures(surfaceEl, {
+    getRendered: () => surface.camera,
+    onPreview: (camera) => {
+        if (!ready)
+            return;
+        if (!lettersPreview) {
+            lettersPreview = surface.snapshotLetters();
+            lettersPreview.className = "letters-preview";
+            surfaceEl.querySelector("#surface-canvas").after(lettersPreview);
+            document.body.classList.add("zooming");
+        }
+        const from = surface.camera, s = camera.zoom / from.zoom;
+        lettersPreview.style.transform = `translate(${camera.x - from.x * s}px, ${camera.y - from.y * s}px) scale(${s})`;
+        cancelAnimationFrame(backdropFrame);
+        backdropFrame = requestAnimationFrame(() => surface.drawBackdropThrough(camera));
+        showZoomBadge(camera);
+    },
+    onSettle: (camera) => {
+        cancelAnimationFrame(backdropFrame);
+        if (ready)
+            surface.applyCamera(camera);
+        else
+            surface.camera = camera;
+        lettersPreview?.remove();
+        lettersPreview = null;
+        document.body.classList.remove("zooming");
+        showZoomBadge(camera);
+        showSelection();
+    },
 });
 /** Tells the CSS whether the backdrop is light, so the selection frame stays visible on it. */
 function markBackdropTone() {
     const [r, g, b] = parseHexColor(scene.backdropColor);
     document.body.classList.toggle("light-backdrop", 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5);
+    surfaceEl.style.background = scene.backdropColor;
 }
 markBackdropTone();
 const rail = mountRail(uiEl, {
@@ -155,9 +206,10 @@ function selectBox(box) {
     rail.showBoxSettings(box);
     showSelection();
 }
-/** A new box centred at (x, y) CSS px, styled like the selected one, `sizeMm` tall. */
+/** A new box centred at screen (x, y) CSS px, styled like the selected one, `sizeMm` tall. */
 function placeNewBox(x, y, sizeMm) {
-    const box = createTextBox(x / innerWidth, y / innerHeight, active ?? undefined);
+    const world = convertScreenToWorld(surface.camera, x, y);
+    const box = createTextBox(world.x / innerWidth, world.y / innerHeight, active ?? undefined);
     box.sizeMm = sizeMm;
     scene.boxes.push(box);
     selectBox(box);

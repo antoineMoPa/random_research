@@ -11,6 +11,7 @@ import { computeLedFlexFields } from "./led-flex.js";
 import { computeTubeFields } from "./skeleton.js";
 import { isSignMaterial } from "./materials.js";
 import { describeDepartureHue, describeLetterColour, layoutSignText, measureDepartureGeometry, measureLetterboardGeometry, measureSignSlab, packDeparturePixels } from "./signs.js";
+import { createCamera } from "./camera.js";
 import { findFontById, measureBoxGlowReachMm, measureOutsetMm, measureSlabMarginMm, stackBoxLayers, WOOD_CUTS } from "./scene.js";
 /** The distance field is computed at this fraction of device resolution: it is smooth, the shader interpolates it. */
 const SDF_RESOLUTION = 0.4;
@@ -42,7 +43,12 @@ export class TypeSurface {
     dpr = 1;
     texW = 1;
     texH = 1;
+    /** Screen CSS px per mm at the current zoom (the camera's zoom is baked in). */
     cssPxPerMm = 1;
+    /** Zoom and pan (camera.js): layouts and fields are computed in screen space, so zoomed text stays sharp. */
+    camera = createCamera();
+    /** A zoom / pan gesture is running (see snapshotLetters). */
+    previewing = false;
     /** Switch-on sequences of lit boxes, and the frame loop that redraws them while any runs. */
     lights;
     lightFrame = 0;
@@ -60,7 +66,7 @@ export class TypeSurface {
         return { x: Math.cos(a), y: Math.sin(a) };
     }
     describeLook() {
-        return { backdropColor: this.scene.backdropColor, pxPerMm: this.cssPxPerMm * this.dpr, toLight: this.toLight };
+        return { backdropColor: this.scene.backdropColor, pxPerMm: this.cssPxPerMm * this.dpr, toLight: this.toLight, viewOrigin: { x: this.camera.x * this.dpr, y: this.camera.y * this.dpr } };
     }
     findLayout(boxId) {
         return this.views.get(boxId)?.layout ?? null;
@@ -92,7 +98,7 @@ export class TypeSurface {
         this.glCanvas.height = h;
         this.texW = Math.ceil(w * SDF_RESOLUTION);
         this.texH = Math.ceil(h * SDF_RESOLUTION);
-        this.cssPxPerMm = Math.round(Math.min(220, Math.max(70, Math.min(innerWidth * 0.12, innerHeight * 0.2)))) / REFERENCE_CAP_MM;
+        this.cssPxPerMm = this.camera.zoom * Math.round(Math.min(220, Math.max(70, Math.min(innerWidth * 0.12, innerHeight * 0.2)))) / REFERENCE_CAP_MM;
         for (const view of this.views.values())
             this.renderer.deleteSdfTexture(view.texture);
         this.views.clear();
@@ -111,13 +117,46 @@ export class TypeSurface {
         this.views.set(box.id, view);
         return view;
     }
+    /** Renders every box again through a new camera (zoom / pan). */
+    applyCamera(camera) {
+        this.camera = camera;
+        this.previewing = false;
+        this.rebuildEverything();
+    }
+    /**
+     * Zoom / pan preview, step 1: the boxes alone (letters, plates, shadows) on a transparent 2D canvas, to CSS-scale
+     * over a live backdrop while the gesture runs. Leaves the GL canvas showing the backdrop only.
+     */
+    snapshotLetters() {
+        this.previewing = true;
+        const full = { x0: 0, y0: 0, x1: this.glCanvas.width, y1: this.glCanvas.height };
+        const passes = this.scene.boxes.flatMap((box) => { const v = this.views.get(box.id); return v ? [this.describePass(v)] : []; });
+        this.renderer.drawSurfaceArea(this.describeLook(), passes, full, false);
+        const out = Object.assign(document.createElement("canvas"), { width: full.x1, height: full.y1 });
+        out.getContext("2d").drawImage(this.glCanvas, 0, 0);
+        this.renderer.drawSurfaceArea(this.describeLook(), [], full);
+        return out;
+    }
+    /** Zoom / pan preview, step 2: the backdrop alone, drawn live through a pending camera (one cheap full-screen pass). */
+    drawBackdropThrough(camera) {
+        const d = this.dpr, look = this.describeLook();
+        look.pxPerMm *= camera.zoom / this.camera.zoom;
+        look.viewOrigin = { x: camera.x * d, y: camera.y * d };
+        this.renderer.drawSurfaceArea(look, [], { x0: 0, y0: 0, x1: this.glCanvas.width, y1: this.glCanvas.height });
+    }
+    /** A box's centre on screen (CSS px). */
+    measureBoxCenter(box) {
+        const { zoom, x, y } = this.camera;
+        return { x: box.fx * innerWidth * zoom + x, y: box.fy * innerHeight * zoom + y };
+    }
     layoutBox(box) {
-        const font = findFontById(box.fontId), k = this.cssPxPerMm;
-        const cx = box.fx * innerWidth, cy = box.fy * innerHeight;
-        const margin = (measureOutsetMm(box) + 10) * k;
+        const font = findFontById(box.fontId), k = this.cssPxPerMm, zoom = this.camera.zoom;
+        const { x: cx, y: cy } = this.measureBoxCenter(box);
+        // Wrapping width comes from the unzoomed view, so zooming or panning never re-wraps the text.
+        const wx = box.fx * innerWidth, marginWorld = (measureOutsetMm(box) + 10) * (k / zoom);
         const request = {
             text: box.text, family: font.family, weight: font.weight, capPx: box.sizeMm * k, letterSpacingPx: LETTER_SPACING_MM * k,
-            maxWidth: Math.max(innerWidth * 0.3, 2 * Math.min(cx, innerWidth - cx) - 2 * margin), centerX: cx, centerY: cy,
+            maxWidth: zoom * Math.max(innerWidth * 0.3, 2 * Math.min(wx, innerWidth - wx) - 2 * marginWorld), centerX: cx, centerY: cy,
         };
         // Signs lay out on their own grid: rail pitch rows for the letterboard, 5×7 cells for the departure board.
         return isSignMaterial(box.material) ? layoutSignText(box.material, request) : layoutText(request);
@@ -312,6 +351,9 @@ export class TypeSurface {
         this.drawMaterials(clipped);
     }
     drawMaterials(area) {
+        // Mid zoom / pan the GL canvas shows only the live backdrop: boxes come back with the settled render.
+        if (this.previewing)
+            return;
         const d = this.dpr;
         const passes = [];
         for (const box of this.scene.boxes) {
@@ -331,7 +373,7 @@ export class TypeSurface {
             return { texture: view.texture, layers, mainLayer, placement, sign };
         return {
             texture: view.texture, layers, mainLayer, plateRect: this.measurePlateRect(view), reversed: !!view.box.reversed, woodCut: WOOD_CUTS.indexOf(view.box.woodCut ?? "cathedral"),
-            wood: { x: view.box.fx * this.glCanvas.width, y: view.box.fy * this.glCanvas.height, seed: view.box.id % 17 },
+            wood: { x: this.measureBoxCenter(view.box).x * this.dpr, y: this.measureBoxCenter(view.box).y * this.dpr, seed: view.box.id % 17 },
             light: measureLightLook(view.box.material, view.box.sizeMm, !!view.box.backlight, !!view.box.reversed),
             plateInAxisChannel: this.hasBridgedPlate(view.box),
             switchOn: state === FULLY_LIT ? undefined : this.describeSwitchOn(view, state),
