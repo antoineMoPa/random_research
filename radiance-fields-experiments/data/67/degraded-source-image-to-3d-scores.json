@@ -1,0 +1,2109 @@
+{
+  "parent": 66,
+  "experiment": 67,
+  "reference_frame": "reference_view",
+  "evaluation_seed": 66027,
+  "trials_per_perturbed_condition": 3,
+  "cameras": [
+    [
+      31,
+      17
+    ],
+    [
+      211,
+      -23
+    ],
+    [
+      77,
+      52
+    ]
+  ],
+  "summary": {
+    "seen": {
+      "66": {
+        "clean": {
+          "six_view_rgb_rmse": 0.06764506176114082,
+          "learned_iso_rgb_rmse": 0.02420822554267943,
+          "novel_rgb_rmse": 0.13253203500062227,
+          "novel_silhouette_iou": 0.8495135828852654
+        },
+        "overlay": {
+          "six_view_rgb_rmse": 0.07579773338511586,
+          "learned_iso_rgb_rmse": 0.033579259722804025,
+          "novel_rgb_rmse": 0.13478228294601044,
+          "novel_silhouette_iou": 0.8354817529519399
+        },
+        "white_noise": {
+          "six_view_rgb_rmse": 0.07225672186662753,
+          "learned_iso_rgb_rmse": 0.024895041715353727,
+          "novel_rgb_rmse": 0.13281376473605633,
+          "novel_silhouette_iou": 0.8482005521655083
+        },
+        "rough_edge": {
+          "six_view_rgb_rmse": 0.1026918962597847,
+          "learned_iso_rgb_rmse": 0.07839381997473538,
+          "novel_rgb_rmse": 0.14237273453424376,
+          "novel_silhouette_iou": 0.7705427035689354
+        },
+        "occlusion": {
+          "six_view_rgb_rmse": 0.12567214916149774,
+          "learned_iso_rgb_rmse": 0.09477637622815868,
+          "novel_rgb_rmse": 0.1596653702047964,
+          "novel_silhouette_iou": 0.7732985820621252
+        },
+        "blur": {
+          "six_view_rgb_rmse": 0.11768275778740644,
+          "learned_iso_rgb_rmse": 0.1372241189237684,
+          "novel_rgb_rmse": 0.13846021331846714,
+          "novel_silhouette_iou": 0.767390538007021
+        },
+        "compression": {
+          "six_view_rgb_rmse": 0.06896459311246872,
+          "learned_iso_rgb_rmse": 0.024471428090085585,
+          "novel_rgb_rmse": 0.132798058912158,
+          "novel_silhouette_iou": 0.8487401803334554
+        },
+        "overlay_noise": {
+          "six_view_rgb_rmse": 0.07714594745387633,
+          "learned_iso_rgb_rmse": 0.031273037350426115,
+          "novel_rgb_rmse": 0.13605558903266987,
+          "novel_silhouette_iou": 0.8342141633232435
+        }
+      },
+      "67": {
+        "clean": {
+          "six_view_rgb_rmse": 0.0666889138519764,
+          "learned_iso_rgb_rmse": 0.023357031168416142,
+          "novel_rgb_rmse": 0.13379116915166378,
+          "novel_silhouette_iou": 0.849814884364605
+        },
+        "overlay": {
+          "six_view_rgb_rmse": 0.07204829559971888,
+          "learned_iso_rgb_rmse": 0.02683302597142756,
+          "novel_rgb_rmse": 0.1340320985764265,
+          "novel_silhouette_iou": 0.8431483681003252
+        },
+        "white_noise": {
+          "six_view_rgb_rmse": 0.07051056856289506,
+          "learned_iso_rgb_rmse": 0.023763158591464162,
+          "novel_rgb_rmse": 0.13406526918212572,
+          "novel_silhouette_iou": 0.8491276527444521
+        },
+        "rough_edge": {
+          "six_view_rgb_rmse": 0.10089720537265141,
+          "learned_iso_rgb_rmse": 0.06778021443945667,
+          "novel_rgb_rmse": 0.14390315860509872,
+          "novel_silhouette_iou": 0.7727131818731626
+        },
+        "occlusion": {
+          "six_view_rgb_rmse": 0.1263451805959145,
+          "learned_iso_rgb_rmse": 0.08220279108112057,
+          "novel_rgb_rmse": 0.15903310353557268,
+          "novel_silhouette_iou": 0.7839591596275568
+        },
+        "blur": {
+          "six_view_rgb_rmse": 0.10686913055057327,
+          "learned_iso_rgb_rmse": 0.08192067802883685,
+          "novel_rgb_rmse": 0.13359302872171006,
+          "novel_silhouette_iou": 0.791959044833978
+        },
+        "compression": {
+          "six_view_rgb_rmse": 0.06786809644351403,
+          "learned_iso_rgb_rmse": 0.02352445983948807,
+          "novel_rgb_rmse": 0.13394167398413023,
+          "novel_silhouette_iou": 0.8495059609413147
+        },
+        "overlay_noise": {
+          "six_view_rgb_rmse": 0.07347434619441628,
+          "learned_iso_rgb_rmse": 0.026291983279710014,
+          "novel_rgb_rmse": 0.13614785267661014,
+          "novel_silhouette_iou": 0.8428914571801821
+        }
+      }
+    },
+    "unseen": {
+      "66": {
+        "clean": {
+          "six_view_rgb_rmse": 0.2758334130048752,
+          "learned_iso_rgb_rmse": 0.3403530437499285,
+          "novel_rgb_rmse": 0.22666106559336185,
+          "novel_silhouette_iou": 0.289826475083828
+        },
+        "overlay": {
+          "six_view_rgb_rmse": 0.27226101482907933,
+          "learned_iso_rgb_rmse": 0.34092856415857875,
+          "novel_rgb_rmse": 0.22588005444655815,
+          "novel_silhouette_iou": 0.28326654868821305
+        },
+        "white_noise": {
+          "six_view_rgb_rmse": 0.27499250198403996,
+          "learned_iso_rgb_rmse": 0.3401879956945777,
+          "novel_rgb_rmse": 0.2250629492724935,
+          "novel_silhouette_iou": 0.2892058417201042
+        },
+        "rough_edge": {
+          "six_view_rgb_rmse": 0.2684927638620138,
+          "learned_iso_rgb_rmse": 0.3342985532556971,
+          "novel_rgb_rmse": 0.22648299702753624,
+          "novel_silhouette_iou": 0.29088237571219605
+        },
+        "occlusion": {
+          "six_view_rgb_rmse": 0.27544532095392543,
+          "learned_iso_rgb_rmse": 0.33570571305851143,
+          "novel_rgb_rmse": 0.2277205421899756,
+          "novel_silhouette_iou": 0.2891134253392617
+        },
+        "blur": {
+          "six_view_rgb_rmse": 0.27715799895425636,
+          "learned_iso_rgb_rmse": 0.33643292635679245,
+          "novel_rgb_rmse": 0.2280595904837052,
+          "novel_silhouette_iou": 0.29374485711256665
+        },
+        "compression": {
+          "six_view_rgb_rmse": 0.2767314401765664,
+          "learned_iso_rgb_rmse": 0.34069926167527836,
+          "novel_rgb_rmse": 0.22896508686244488,
+          "novel_silhouette_iou": 0.2858405355364084
+        },
+        "overlay_noise": {
+          "six_view_rgb_rmse": 0.27366952411830425,
+          "learned_iso_rgb_rmse": 0.34143056099613506,
+          "novel_rgb_rmse": 0.2275420337294539,
+          "novel_silhouette_iou": 0.2801211265226205
+        }
+      },
+      "67": {
+        "clean": {
+          "six_view_rgb_rmse": 0.2830682098865509,
+          "learned_iso_rgb_rmse": 0.3372863447293639,
+          "novel_rgb_rmse": 0.2412183228880167,
+          "novel_silhouette_iou": 0.2884109504520893
+        },
+        "overlay": {
+          "six_view_rgb_rmse": 0.27927959772447747,
+          "learned_iso_rgb_rmse": 0.3370221989850203,
+          "novel_rgb_rmse": 0.24082153663039207,
+          "novel_silhouette_iou": 0.28165942430496216
+        },
+        "white_noise": {
+          "six_view_rgb_rmse": 0.2817410392065843,
+          "learned_iso_rgb_rmse": 0.3366348020111521,
+          "novel_rgb_rmse": 0.24019998901834091,
+          "novel_silhouette_iou": 0.2878391767541567
+        },
+        "rough_edge": {
+          "six_view_rgb_rmse": 0.27595136625071365,
+          "learned_iso_rgb_rmse": 0.3348710611462593,
+          "novel_rgb_rmse": 0.2387901560092966,
+          "novel_silhouette_iou": 0.28094190917909145
+        },
+        "occlusion": {
+          "six_view_rgb_rmse": 0.2822792772203684,
+          "learned_iso_rgb_rmse": 0.3319375055531661,
+          "novel_rgb_rmse": 0.23509345048417649,
+          "novel_silhouette_iou": 0.2865404685338338
+        },
+        "blur": {
+          "six_view_rgb_rmse": 0.28469587800403434,
+          "learned_iso_rgb_rmse": 0.33815746133526164,
+          "novel_rgb_rmse": 0.24228171414385238,
+          "novel_silhouette_iou": 0.2859953635682662
+        },
+        "compression": {
+          "six_view_rgb_rmse": 0.2834148655335108,
+          "learned_iso_rgb_rmse": 0.33707128185778856,
+          "novel_rgb_rmse": 0.24304112202177444,
+          "novel_silhouette_iou": 0.28448599266509217
+        },
+        "overlay_noise": {
+          "six_view_rgb_rmse": 0.28123181996246177,
+          "learned_iso_rgb_rmse": 0.33689239124457043,
+          "novel_rgb_rmse": 0.24086838370809951,
+          "novel_silhouette_iou": 0.27983966283500195
+        }
+      }
+    },
+    "road_van": {
+      "66": {
+        "clean": {
+          "six_view_rgb_rmse": 0.0885729119181633,
+          "learned_iso_rgb_rmse": 0.042596232146024704,
+          "novel_rgb_rmse": 0.14944888651371002,
+          "novel_silhouette_iou": 0.9111320376396179
+        },
+        "overlay": {
+          "six_view_rgb_rmse": 0.08909938981135686,
+          "learned_iso_rgb_rmse": 0.04309229056040446,
+          "novel_rgb_rmse": 0.14987996220588684,
+          "novel_silhouette_iou": 0.9110471804936727
+        },
+        "white_noise": {
+          "six_view_rgb_rmse": 0.08778265118598938,
+          "learned_iso_rgb_rmse": 0.041493065655231476,
+          "novel_rgb_rmse": 0.148998553554217,
+          "novel_silhouette_iou": 0.9110471804936727
+        },
+        "rough_edge": {
+          "six_view_rgb_rmse": 0.1007901852329572,
+          "learned_iso_rgb_rmse": 0.042576304326454796,
+          "novel_rgb_rmse": 0.14828433593114218,
+          "novel_silhouette_iou": 0.9107970197995504
+        },
+        "occlusion": {
+          "six_view_rgb_rmse": 0.10397762060165405,
+          "learned_iso_rgb_rmse": 0.05591916665434837,
+          "novel_rgb_rmse": 0.15352200468381247,
+          "novel_silhouette_iou": 0.8992180824279785
+        },
+        "blur": {
+          "six_view_rgb_rmse": 0.0990021675825119,
+          "learned_iso_rgb_rmse": 0.051984659085671105,
+          "novel_rgb_rmse": 0.14822494486967722,
+          "novel_silhouette_iou": 0.9104600747426351
+        },
+        "compression": {
+          "six_view_rgb_rmse": 0.08880196511745453,
+          "learned_iso_rgb_rmse": 0.04263800630966822,
+          "novel_rgb_rmse": 0.14984922111034393,
+          "novel_silhouette_iou": 0.9111320376396179
+        },
+        "overlay_noise": {
+          "six_view_rgb_rmse": 0.08264576395352681,
+          "learned_iso_rgb_rmse": 0.04003599534432093,
+          "novel_rgb_rmse": 0.1485152691602707,
+          "novel_silhouette_iou": 0.9110493858655294
+        }
+      },
+      "67": {
+        "clean": {
+          "six_view_rgb_rmse": 0.08818656206130981,
+          "learned_iso_rgb_rmse": 0.029360052198171616,
+          "novel_rgb_rmse": 0.14609670639038086,
+          "novel_silhouette_iou": 0.9113416075706482
+        },
+        "overlay": {
+          "six_view_rgb_rmse": 0.08834230403105418,
+          "learned_iso_rgb_rmse": 0.03002069580058257,
+          "novel_rgb_rmse": 0.14703934888044992,
+          "novel_silhouette_iou": 0.9110343853632609
+        },
+        "white_noise": {
+          "six_view_rgb_rmse": 0.09377535929282506,
+          "learned_iso_rgb_rmse": 0.029785919934511185,
+          "novel_rgb_rmse": 0.14635013043880463,
+          "novel_silhouette_iou": 0.9112018942832947
+        },
+        "rough_edge": {
+          "six_view_rgb_rmse": 0.09450232734282811,
+          "learned_iso_rgb_rmse": 0.02948932722210884,
+          "novel_rgb_rmse": 0.14488977193832397,
+          "novel_silhouette_iou": 0.9107145071029663
+        },
+        "occlusion": {
+          "six_view_rgb_rmse": 0.10451104491949081,
+          "learned_iso_rgb_rmse": 0.043001280476649605,
+          "novel_rgb_rmse": 0.15477785468101501,
+          "novel_silhouette_iou": 0.8677627444267273
+        },
+        "blur": {
+          "six_view_rgb_rmse": 0.10152782499790192,
+          "learned_iso_rgb_rmse": 0.036761727184057236,
+          "novel_rgb_rmse": 0.14308279752731323,
+          "novel_silhouette_iou": 0.9108015894889832
+        },
+        "compression": {
+          "six_view_rgb_rmse": 0.0906870166460673,
+          "learned_iso_rgb_rmse": 0.029638591532905895,
+          "novel_rgb_rmse": 0.14672345419724783,
+          "novel_silhouette_iou": 0.9112018942832947
+        },
+        "overlay_noise": {
+          "six_view_rgb_rmse": 0.08572957168022792,
+          "learned_iso_rgb_rmse": 0.031338884184757866,
+          "novel_rgb_rmse": 0.1466432362794876,
+          "novel_silhouette_iou": 0.9110217094421387
+        }
+      }
+    }
+  },
+  "objects": {
+    "seen": {
+      "Car": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.05029928311705589,
+            "learned_iso_rgb_rmse": 0.028767172247171402,
+            "novel_rgb_rmse": 0.1870647668838501,
+            "novel_silhouette_iou": 0.9100669622421265
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.05617110182841619,
+            "learned_iso_rgb_rmse": 0.02959198442598184,
+            "novel_rgb_rmse": 0.1865688959757487,
+            "novel_silhouette_iou": 0.9101428190867106
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.05229857563972473,
+            "learned_iso_rgb_rmse": 0.029951491703589756,
+            "novel_rgb_rmse": 0.18615342179934183,
+            "novel_silhouette_iou": 0.9100669622421265
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.07150064905484517,
+            "learned_iso_rgb_rmse": 0.02964922475318114,
+            "novel_rgb_rmse": 0.17830055952072144,
+            "novel_silhouette_iou": 0.9096285502115885
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.15463429565231004,
+            "learned_iso_rgb_rmse": 0.18427867566545805,
+            "novel_rgb_rmse": 0.23030086358388266,
+            "novel_silhouette_iou": 0.9001196424166361
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.11243497083584468,
+            "learned_iso_rgb_rmse": 0.13980144013961157,
+            "novel_rgb_rmse": 0.1486803541580836,
+            "novel_silhouette_iou": 0.912438154220581
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.05139300599694252,
+            "learned_iso_rgb_rmse": 0.02937430888414383,
+            "novel_rgb_rmse": 0.1868380606174469,
+            "novel_silhouette_iou": 0.9101410309473673
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.053885226448376976,
+            "learned_iso_rgb_rmse": 0.02888070046901703,
+            "novel_rgb_rmse": 0.18887950479984283,
+            "novel_silhouette_iou": 0.9102150996526083
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.049689922481775284,
+            "learned_iso_rgb_rmse": 0.0258833859115839,
+            "novel_rgb_rmse": 0.18595843017101288,
+            "novel_silhouette_iou": 0.9098502397537231
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.05518636231621107,
+            "learned_iso_rgb_rmse": 0.02643120102584362,
+            "novel_rgb_rmse": 0.18512209256490073,
+            "novel_silhouette_iou": 0.9098502397537231
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.05207148318489393,
+            "learned_iso_rgb_rmse": 0.026432809109489124,
+            "novel_rgb_rmse": 0.18443902830282846,
+            "novel_silhouette_iou": 0.9099224805831909
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.07183029254277547,
+            "learned_iso_rgb_rmse": 0.02678270700077216,
+            "novel_rgb_rmse": 0.17892510195573172,
+            "novel_silhouette_iou": 0.9092743396759033
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.15212184066573778,
+            "learned_iso_rgb_rmse": 0.16660734390219054,
+            "novel_rgb_rmse": 0.22869611779848734,
+            "novel_silhouette_iou": 0.8943100968996683
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.1071454385916392,
+            "learned_iso_rgb_rmse": 0.09154456729690234,
+            "novel_rgb_rmse": 0.14942343533039093,
+            "novel_silhouette_iou": 0.898578425248464
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.05029297123352686,
+            "learned_iso_rgb_rmse": 0.02635711555679639,
+            "novel_rgb_rmse": 0.18570604920387268,
+            "novel_silhouette_iou": 0.9099224805831909
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.05272438252965609,
+            "learned_iso_rgb_rmse": 0.024835018441081047,
+            "novel_rgb_rmse": 0.18699202438195547,
+            "novel_silhouette_iou": 0.9099224805831909
+          }
+        }
+      },
+      "Bench": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.07908743619918823,
+            "learned_iso_rgb_rmse": 0.021955402567982674,
+            "novel_rgb_rmse": 0.11468204110860825,
+            "novel_silhouette_iou": 0.8243041038513184
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.08666445563236873,
+            "learned_iso_rgb_rmse": 0.033224985003471375,
+            "novel_rgb_rmse": 0.11960157503684361,
+            "novel_silhouette_iou": 0.7943464120229086
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.08252433935801189,
+            "learned_iso_rgb_rmse": 0.023061251267790794,
+            "novel_rgb_rmse": 0.11491001645723979,
+            "novel_silhouette_iou": 0.8239373962084452
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.13920673727989197,
+            "learned_iso_rgb_rmse": 0.27947333951791126,
+            "novel_rgb_rmse": 0.1415803184111913,
+            "novel_silhouette_iou": 0.46561160683631897
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.11856659501791,
+            "learned_iso_rgb_rmse": 0.11624357104301453,
+            "novel_rgb_rmse": 0.1346836487452189,
+            "novel_silhouette_iou": 0.6992988586425781
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.16378013292948404,
+            "learned_iso_rgb_rmse": 0.3481884300708771,
+            "novel_rgb_rmse": 0.15822204450766245,
+            "novel_silhouette_iou": 0.47420743107795715
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.07872916013002396,
+            "learned_iso_rgb_rmse": 0.02228969211379687,
+            "novel_rgb_rmse": 0.11555059999227524,
+            "novel_silhouette_iou": 0.8240188956260681
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.08745304743448894,
+            "learned_iso_rgb_rmse": 0.030526538689931233,
+            "novel_rgb_rmse": 0.11595999697844188,
+            "novel_silhouette_iou": 0.8158466815948486
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.06711789965629578,
+            "learned_iso_rgb_rmse": 0.020572463050484657,
+            "novel_rgb_rmse": 0.11986811459064484,
+            "novel_silhouette_iou": 0.8239601850509644
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.07225784411032994,
+            "learned_iso_rgb_rmse": 0.026825708026687305,
+            "novel_rgb_rmse": 0.12358224888642629,
+            "novel_silhouette_iou": 0.7902379631996155
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.07073589911063512,
+            "learned_iso_rgb_rmse": 0.02118728682398796,
+            "novel_rgb_rmse": 0.1207698384920756,
+            "novel_silhouette_iou": 0.8203681906064352
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.11659541229406993,
+            "learned_iso_rgb_rmse": 0.27071719865004223,
+            "novel_rgb_rmse": 0.14237457513809204,
+            "novel_silhouette_iou": 0.46260472138722736
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.10869026680787404,
+            "learned_iso_rgb_rmse": 0.0870662493010362,
+            "novel_rgb_rmse": 0.13639516135056814,
+            "novel_silhouette_iou": 0.6964299082756042
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.13317744185527167,
+            "learned_iso_rgb_rmse": 0.29712679982185364,
+            "novel_rgb_rmse": 0.14366153875986734,
+            "novel_silhouette_iou": 0.46905869245529175
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.06696888556083043,
+            "learned_iso_rgb_rmse": 0.02086827407280604,
+            "novel_rgb_rmse": 0.12045047183831532,
+            "novel_silhouette_iou": 0.8237903316815695
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.06917311251163483,
+            "learned_iso_rgb_rmse": 0.024146349479754765,
+            "novel_rgb_rmse": 0.1219299112757047,
+            "novel_silhouette_iou": 0.8172747492790222
+          }
+        }
+      },
+      "Apple": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.05526834353804588,
+            "learned_iso_rgb_rmse": 0.023746861144900322,
+            "novel_rgb_rmse": 0.06910374760627747,
+            "novel_silhouette_iou": 0.9103405475616455
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.05390362689892451,
+            "learned_iso_rgb_rmse": 0.024010134239991505,
+            "novel_rgb_rmse": 0.06761193772157033,
+            "novel_silhouette_iou": 0.9095712304115295
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.056136246770620346,
+            "learned_iso_rgb_rmse": 0.023681489750742912,
+            "novel_rgb_rmse": 0.06911885490020116,
+            "novel_silhouette_iou": 0.9104450345039368
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.06791993727286656,
+            "learned_iso_rgb_rmse": 0.041003396113713585,
+            "novel_rgb_rmse": 0.058740995824337006,
+            "novel_silhouette_iou": 0.8816241423288981
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.06351617102821668,
+            "learned_iso_rgb_rmse": 0.033369886999328933,
+            "novel_rgb_rmse": 0.06413755938410759,
+            "novel_silhouette_iou": 0.8931885560353597
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.05300079037745794,
+            "learned_iso_rgb_rmse": 0.0252983042349418,
+            "novel_rgb_rmse": 0.06520892928044002,
+            "novel_silhouette_iou": 0.9029590884844462
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.056364234536886215,
+            "learned_iso_rgb_rmse": 0.02389238340159257,
+            "novel_rgb_rmse": 0.06945785631736119,
+            "novel_silhouette_iou": 0.9103919068972269
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.055578723549842834,
+            "learned_iso_rgb_rmse": 0.024492459371685982,
+            "novel_rgb_rmse": 0.06699093182881673,
+            "novel_silhouette_iou": 0.9074773788452148
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.05570480599999428,
+            "learned_iso_rgb_rmse": 0.021328439936041832,
+            "novel_rgb_rmse": 0.06709598004817963,
+            "novel_silhouette_iou": 0.9118897914886475
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.055531432231267296,
+            "learned_iso_rgb_rmse": 0.021627190212408703,
+            "novel_rgb_rmse": 0.06561639904975891,
+            "novel_silhouette_iou": 0.9111161828041077
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.057676331450541816,
+            "learned_iso_rgb_rmse": 0.021416158104936283,
+            "novel_rgb_rmse": 0.06726690630118053,
+            "novel_silhouette_iou": 0.9118397037188212
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.06881195803483327,
+            "learned_iso_rgb_rmse": 0.02808440973361333,
+            "novel_rgb_rmse": 0.059504265586535134,
+            "novel_silhouette_iou": 0.8809453646341959
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.06565923243761063,
+            "learned_iso_rgb_rmse": 0.024885063370068867,
+            "novel_rgb_rmse": 0.0647342602411906,
+            "novel_silhouette_iou": 0.8982098499933878
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.052438560873270035,
+            "learned_iso_rgb_rmse": 0.02181992679834366,
+            "novel_rgb_rmse": 0.06254161645968755,
+            "novel_silhouette_iou": 0.9053915540377299
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.0568854088584582,
+            "learned_iso_rgb_rmse": 0.021491217737396557,
+            "novel_rgb_rmse": 0.06715420881907146,
+            "novel_silhouette_iou": 0.911838173866272
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.05574134364724159,
+            "learned_iso_rgb_rmse": 0.02184649060169856,
+            "novel_rgb_rmse": 0.06457661588986714,
+            "novel_silhouette_iou": 0.9088616172472636
+          }
+        }
+      },
+      "Espresso machine": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.06270210444927216,
+            "learned_iso_rgb_rmse": 0.01733550988137722,
+            "novel_rgb_rmse": 0.15371933579444885,
+            "novel_silhouette_iou": 0.9208102226257324
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.06291050960620244,
+            "learned_iso_rgb_rmse": 0.01736449326078097,
+            "novel_rgb_rmse": 0.15282251437505087,
+            "novel_silhouette_iou": 0.9208102226257324
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.07351868848005931,
+            "learned_iso_rgb_rmse": 0.01777818736930688,
+            "novel_rgb_rmse": 0.1547324707110723,
+            "novel_silhouette_iou": 0.9206185142199198
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.10120685398578644,
+            "learned_iso_rgb_rmse": 0.025020346666375797,
+            "novel_rgb_rmse": 0.15131389598051706,
+            "novel_silhouette_iou": 0.9186131159464518
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.07969696323076884,
+            "learned_iso_rgb_rmse": 0.03435828040043513,
+            "novel_rgb_rmse": 0.15297462542851767,
+            "novel_silhouette_iou": 0.9200664560000101
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.12986305356025696,
+            "learned_iso_rgb_rmse": 0.34265121817588806,
+            "novel_rgb_rmse": 0.1566067636013031,
+            "novel_silhouette_iou": 0.7907260060310364
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.06515307227770488,
+            "learned_iso_rgb_rmse": 0.01734015593926112,
+            "novel_rgb_rmse": 0.1540082891782125,
+            "novel_silhouette_iou": 0.9208102226257324
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.06684047480424245,
+            "learned_iso_rgb_rmse": 0.01651129499077797,
+            "novel_rgb_rmse": 0.1559090862671534,
+            "novel_silhouette_iou": 0.9207637111345927
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.04855809733271599,
+            "learned_iso_rgb_rmse": 0.015866471454501152,
+            "novel_rgb_rmse": 0.16251420974731445,
+            "novel_silhouette_iou": 0.9210890531539917
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.049051025261481605,
+            "learned_iso_rgb_rmse": 0.01614300099511941,
+            "novel_rgb_rmse": 0.16144062081972757,
+            "novel_silhouette_iou": 0.9209961096445719
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.05466518426934878,
+            "learned_iso_rgb_rmse": 0.01638783949116866,
+            "novel_rgb_rmse": 0.16291674971580505,
+            "novel_silhouette_iou": 0.9209031661351522
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.08125253766775131,
+            "learned_iso_rgb_rmse": 0.023030195385217667,
+            "novel_rgb_rmse": 0.1537951280673345,
+            "novel_silhouette_iou": 0.9197881619135538
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.07709021245439847,
+            "learned_iso_rgb_rmse": 0.03534876244763533,
+            "novel_rgb_rmse": 0.15990046660105386,
+            "novel_silhouette_iou": 0.9207171400388082
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.09526327004035313,
+            "learned_iso_rgb_rmse": 0.088119737803936,
+            "novel_rgb_rmse": 0.14893669386704764,
+            "novel_silhouette_iou": 0.8989701271057129
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.050403110682964325,
+            "learned_iso_rgb_rmse": 0.015801334132750828,
+            "novel_rgb_rmse": 0.16263523201147714,
+            "novel_silhouette_iou": 0.9209496974945068
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.05422398199637731,
+            "learned_iso_rgb_rmse": 0.016220586374402046,
+            "novel_rgb_rmse": 0.16498316327730814,
+            "novel_silhouette_iou": 0.9209031661351522
+          }
+        }
+      },
+      "Wheelchair": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.05336131900548935,
+            "learned_iso_rgb_rmse": 0.021919524297118187,
+            "novel_rgb_rmse": 0.12592554092407227,
+            "novel_silhouette_iou": 0.8623120188713074
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.06228465959429741,
+            "learned_iso_rgb_rmse": 0.02408930038412412,
+            "novel_rgb_rmse": 0.1251463145017624,
+            "novel_silhouette_iou": 0.8624828259150187
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.05886568253238996,
+            "learned_iso_rgb_rmse": 0.022478928168614704,
+            "novel_rgb_rmse": 0.1260554442803065,
+            "novel_silhouette_iou": 0.8617154955863953
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.11372753729422887,
+            "learned_iso_rgb_rmse": 0.05656115524470806,
+            "novel_rgb_rmse": 0.13404416044553122,
+            "novel_silhouette_iou": 0.8348540862401327
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.12362705171108246,
+            "learned_iso_rgb_rmse": 0.06744598845640819,
+            "novel_rgb_rmse": 0.1347767859697342,
+            "novel_silhouette_iou": 0.8377550641695658
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.10895353804032008,
+            "learned_iso_rgb_rmse": 0.05426752691467603,
+            "novel_rgb_rmse": 0.12716508905092874,
+            "novel_silhouette_iou": 0.8566110531489054
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.05532009154558182,
+            "learned_iso_rgb_rmse": 0.022352185100317,
+            "novel_rgb_rmse": 0.12616809209187826,
+            "novel_silhouette_iou": 0.8620777726173401
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.06295411288738251,
+            "learned_iso_rgb_rmse": 0.022640417019526165,
+            "novel_rgb_rmse": 0.12542748699585596,
+            "novel_silhouette_iou": 0.8620836536089579
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.05376112833619118,
+            "learned_iso_rgb_rmse": 0.021320467814803123,
+            "novel_rgb_rmse": 0.124931201338768,
+            "novel_silhouette_iou": 0.8622986674308777
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.06465891748666763,
+            "learned_iso_rgb_rmse": 0.023853523656725883,
+            "novel_rgb_rmse": 0.12496823320786159,
+            "novel_silhouette_iou": 0.8624741633733114
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.058501794934272766,
+            "learned_iso_rgb_rmse": 0.021825215468804043,
+            "novel_rgb_rmse": 0.1254448195298513,
+            "novel_silhouette_iou": 0.8621262311935425
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.11695565283298492,
+            "learned_iso_rgb_rmse": 0.07009674794971943,
+            "novel_rgb_rmse": 0.15044445792833963,
+            "novel_silhouette_iou": 0.7864843408266703
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.11469656974077225,
+            "learned_iso_rgb_rmse": 0.05058285780251026,
+            "novel_rgb_rmse": 0.1299065202474594,
+            "novel_silhouette_iou": 0.8428132931391398
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.09849888334671657,
+            "learned_iso_rgb_rmse": 0.034318450217445694,
+            "novel_rgb_rmse": 0.12401871134837468,
+            "novel_silhouette_iou": 0.861626386642456
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.05554144581158956,
+            "learned_iso_rgb_rmse": 0.0215605478733778,
+            "novel_rgb_rmse": 0.12523236374060312,
+            "novel_silhouette_iou": 0.8621262709299723
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.061752760161956154,
+            "learned_iso_rgb_rmse": 0.021605854233105976,
+            "novel_rgb_rmse": 0.125752126177152,
+            "novel_silhouette_iou": 0.8624308307965597
+          }
+        }
+      },
+      "City bus": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.0726136565208435,
+            "learned_iso_rgb_rmse": 0.024753747507929802,
+            "novel_rgb_rmse": 0.1434381604194641,
+            "novel_silhouette_iou": 0.898932158946991
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.09836090604464214,
+            "learned_iso_rgb_rmse": 0.07327791800101598,
+            "novel_rgb_rmse": 0.15415974458058676,
+            "novel_silhouette_iou": 0.8851889967918396
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.07439197103182475,
+            "learned_iso_rgb_rmse": 0.02510072539250056,
+            "novel_rgb_rmse": 0.14299207429091135,
+            "novel_silhouette_iou": 0.898932158946991
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.09265687068303426,
+            "learned_iso_rgb_rmse": 0.03920403805871805,
+            "novel_rgb_rmse": 0.1582567443450292,
+            "novel_silhouette_iou": 0.898244301478068
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.14670204619566599,
+            "learned_iso_rgb_rmse": 0.0743574636677901,
+            "novel_rgb_rmse": 0.18363551795482635,
+            "novel_silhouette_iou": 0.8565130035082499
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.13279818991820017,
+            "learned_iso_rgb_rmse": 0.1017505352695783,
+            "novel_rgb_rmse": 0.17030957837899527,
+            "novel_silhouette_iou": 0.8867215315500895
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.07429841657479604,
+            "learned_iso_rgb_rmse": 0.024921586737036705,
+            "novel_rgb_rmse": 0.14383839070796967,
+            "novel_silhouette_iou": 0.898932158946991
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.09643324216206868,
+            "learned_iso_rgb_rmse": 0.06012396514415741,
+            "novel_rgb_rmse": 0.15752326448758444,
+            "novel_silhouette_iou": 0.884925365447998
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.07655487954616547,
+            "learned_iso_rgb_rmse": 0.023927239701151848,
+            "novel_rgb_rmse": 0.14240571856498718,
+            "novel_silhouette_iou": 0.8993241786956787
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.09126551200946172,
+            "learned_iso_rgb_rmse": 0.03695630095899105,
+            "novel_rgb_rmse": 0.14395901560783386,
+            "novel_silhouette_iou": 0.8988907138506571
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.07880773146947224,
+            "learned_iso_rgb_rmse": 0.024081483483314514,
+            "novel_rgb_rmse": 0.14214012523492178,
+            "novel_silhouette_iou": 0.8990628321965536
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.09679394215345383,
+            "learned_iso_rgb_rmse": 0.03160751424729824,
+            "novel_rgb_rmse": 0.15399477382500967,
+            "novel_silhouette_iou": 0.898932158946991
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.16904314359029135,
+            "learned_iso_rgb_rmse": 0.07581468547383945,
+            "novel_rgb_rmse": 0.17833360532919565,
+            "novel_silhouette_iou": 0.8775635560353597
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.1251121312379837,
+            "learned_iso_rgb_rmse": 0.05381553744276365,
+            "novel_rgb_rmse": 0.17202980816364288,
+            "novel_silhouette_iou": 0.898932158946991
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.07790187497933705,
+            "learned_iso_rgb_rmse": 0.024190176899234455,
+            "novel_rgb_rmse": 0.14340578019618988,
+            "novel_silhouette_iou": 0.8993241786956787
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.08985806256532669,
+            "learned_iso_rgb_rmse": 0.036634878565867744,
+            "novel_rgb_rmse": 0.15033535659313202,
+            "novel_silhouette_iou": 0.8977649410565695
+          }
+        }
+      },
+      "Fox": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.09455004334449768,
+            "learned_iso_rgb_rmse": 0.029406264424324036,
+            "novel_rgb_rmse": 0.10142169892787933,
+            "novel_silhouette_iou": 0.6911470890045166
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.10695814341306686,
+            "learned_iso_rgb_rmse": 0.03687728072206179,
+            "novel_rgb_rmse": 0.1070089191198349,
+            "novel_silhouette_iou": 0.6538602709770203
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.09643818438053131,
+            "learned_iso_rgb_rmse": 0.02990167277554671,
+            "novel_rgb_rmse": 0.10208877176046371,
+            "novel_silhouette_iou": 0.6919930378595988
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.1371061479051908,
+            "learned_iso_rgb_rmse": 0.06688745816548665,
+            "novel_rgb_rmse": 0.14097795387109122,
+            "novel_silhouette_iou": 0.564854234457016
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.22631913423538208,
+            "learned_iso_rgb_rmse": 0.18000499159097672,
+            "novel_rgb_rmse": 0.21135121335585913,
+            "novel_silhouette_iou": 0.37497179210186005
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.12314351399739583,
+            "learned_iso_rgb_rmse": 0.05061891426642736,
+            "novel_rgb_rmse": 0.11391076693932216,
+            "novel_silhouette_iou": 0.5971529086430868
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.09436330944299698,
+            "learned_iso_rgb_rmse": 0.02944456289211909,
+            "novel_rgb_rmse": 0.10123717288176219,
+            "novel_silhouette_iou": 0.6917807658513387
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.1047333354751269,
+            "learned_iso_rgb_rmse": 0.0334284616013368,
+            "novel_rgb_rmse": 0.10710231959819794,
+            "novel_silhouette_iou": 0.6598192652066549
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.09356684237718582,
+            "learned_iso_rgb_rmse": 0.03007892705500126,
+            "novel_rgb_rmse": 0.10139626264572144,
+            "novel_silhouette_iou": 0.6885981559753418
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.09789196401834488,
+            "learned_iso_rgb_rmse": 0.03317154198884964,
+            "novel_rgb_rmse": 0.10497050732374191,
+            "novel_silhouette_iou": 0.675297200679779
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.09369040032227834,
+            "learned_iso_rgb_rmse": 0.03016341229279836,
+            "novel_rgb_rmse": 0.10230508943398793,
+            "novel_silhouette_iou": 0.6898971597353617
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.14555195222298303,
+            "learned_iso_rgb_rmse": 0.06150947883725166,
+            "novel_rgb_rmse": 0.14576963086922964,
+            "novel_silhouette_iou": 0.5677569707234701
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.22303439180056253,
+            "learned_iso_rgb_rmse": 0.18537621200084686,
+            "novel_rgb_rmse": 0.21151109536488852,
+            "novel_silhouette_iou": 0.3695128709077835
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.10940710951884587,
+            "learned_iso_rgb_rmse": 0.034140728414058685,
+            "novel_rgb_rmse": 0.10829854756593704,
+            "novel_silhouette_iou": 0.6594701011975607
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.09396621584892273,
+            "learned_iso_rgb_rmse": 0.03008779076238473,
+            "novel_rgb_rmse": 0.10131038228670756,
+            "novel_silhouette_iou": 0.6883787711461385
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.10002879053354263,
+            "learned_iso_rgb_rmse": 0.03394576162099838,
+            "novel_rgb_rmse": 0.11062767108281453,
+            "novel_silhouette_iou": 0.6687607169151306
+          }
+        }
+      },
+      "Sailboat": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.07327830791473389,
+            "learned_iso_rgb_rmse": 0.02578132227063179,
+            "novel_rgb_rmse": 0.1649009883403778,
+            "novel_silhouette_iou": 0.7781955599784851
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.07912846406300862,
+            "learned_iso_rgb_rmse": 0.030197981745004654,
+            "novel_rgb_rmse": 0.16533836225668588,
+            "novel_silhouette_iou": 0.7474512457847595
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.08388008673985799,
+            "learned_iso_rgb_rmse": 0.0272065872947375,
+            "novel_rgb_rmse": 0.16645906368891397,
+            "novel_silhouette_iou": 0.7678958177566528
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.09821043660243352,
+            "learned_iso_rgb_rmse": 0.08935160127778848,
+            "novel_rgb_rmse": 0.17576724787553152,
+            "novel_silhouette_iou": 0.690911591053009
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.0923149362206459,
+            "learned_iso_rgb_rmse": 0.06815215200185776,
+            "novel_rgb_rmse": 0.16546274721622467,
+            "novel_silhouette_iou": 0.7044752836227417
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.11748787264029185,
+            "learned_iso_rgb_rmse": 0.035216582318147026,
+            "novel_rgb_rmse": 0.1675781806310018,
+            "novel_silhouette_iou": 0.7183081309000651
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.07609545439481735,
+            "learned_iso_rgb_rmse": 0.0261565496524175,
+            "novel_rgb_rmse": 0.16528600951035818,
+            "novel_silhouette_iou": 0.7717686891555786
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.0892894168694814,
+            "learned_iso_rgb_rmse": 0.033580461516976357,
+            "novel_rgb_rmse": 0.1706521213054657,
+            "novel_silhouette_iou": 0.7125821510950724
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.08855773508548737,
+            "learned_iso_rgb_rmse": 0.027878854423761368,
+            "novel_rgb_rmse": 0.16615943610668182,
+            "novel_silhouette_iou": 0.7815088033676147
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.09054330736398697,
+            "learned_iso_rgb_rmse": 0.029655740906794865,
+            "novel_rgb_rmse": 0.1625976711511612,
+            "novel_silhouette_iou": 0.7763243714968363
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.09793572376171748,
+            "learned_iso_rgb_rmse": 0.028611063957214355,
+            "novel_rgb_rmse": 0.1672395964463552,
+            "novel_silhouette_iou": 0.7789014577865601
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.10938589523235957,
+            "learned_iso_rgb_rmse": 0.030413463711738586,
+            "novel_rgb_rmse": 0.16641733547051749,
+            "novel_silhouette_iou": 0.7559193968772888
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.10042578727006912,
+            "learned_iso_rgb_rmse": 0.031941154350837074,
+            "novel_rgb_rmse": 0.16278760135173798,
+            "novel_silhouette_iou": 0.7721165617307028
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.13391020894050598,
+            "learned_iso_rgb_rmse": 0.034479676435391106,
+            "novel_rgb_rmse": 0.1598338782787323,
+            "novel_silhouette_iou": 0.743644913037618
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.09098485857248306,
+            "learned_iso_rgb_rmse": 0.02783922168115775,
+            "novel_rgb_rmse": 0.1656389037768046,
+            "novel_silhouette_iou": 0.7797177831331888
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.10429233560959499,
+            "learned_iso_rgb_rmse": 0.0311009269207716,
+            "novel_rgb_rmse": 0.1639859527349472,
+            "novel_silhouette_iou": 0.7572131554285685
+          }
+        }
+      }
+    },
+    "unseen": {
+      "cathedral": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.31136298179626465,
+            "learned_iso_rgb_rmse": 0.34645548462867737,
+            "novel_rgb_rmse": 0.25345396995544434,
+            "novel_silhouette_iou": 0.5660988688468933
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.3113747835159302,
+            "learned_iso_rgb_rmse": 0.3468574086825053,
+            "novel_rgb_rmse": 0.25259101390838623,
+            "novel_silhouette_iou": 0.5595413049062093
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.31260188420613605,
+            "learned_iso_rgb_rmse": 0.34595176577568054,
+            "novel_rgb_rmse": 0.2547340889771779,
+            "novel_silhouette_iou": 0.569208820660909
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.30979953209559125,
+            "learned_iso_rgb_rmse": 0.34528685609499615,
+            "novel_rgb_rmse": 0.2500668714443843,
+            "novel_silhouette_iou": 0.5719268719355265
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.2947500745455424,
+            "learned_iso_rgb_rmse": 0.344331830739975,
+            "novel_rgb_rmse": 0.2254356195529302,
+            "novel_silhouette_iou": 0.5665194193522135
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.31242865324020386,
+            "learned_iso_rgb_rmse": 0.3493521710236867,
+            "novel_rgb_rmse": 0.25046799580256146,
+            "novel_silhouette_iou": 0.5720773537953695
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.3107012410958608,
+            "learned_iso_rgb_rmse": 0.346518615881602,
+            "novel_rgb_rmse": 0.25167590379714966,
+            "novel_silhouette_iou": 0.5632239778836569
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.3105034828186035,
+            "learned_iso_rgb_rmse": 0.3472200731436412,
+            "novel_rgb_rmse": 0.24964991708596548,
+            "novel_silhouette_iou": 0.5645427107810974
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.3030644953250885,
+            "learned_iso_rgb_rmse": 0.32162511348724365,
+            "novel_rgb_rmse": 0.24683186411857605,
+            "novel_silhouette_iou": 0.5664633512496948
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.3024017612139384,
+            "learned_iso_rgb_rmse": 0.32151004672050476,
+            "novel_rgb_rmse": 0.245106503367424,
+            "novel_silhouette_iou": 0.5619198679924011
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.3037715156873067,
+            "learned_iso_rgb_rmse": 0.32154106100400287,
+            "novel_rgb_rmse": 0.2460969090461731,
+            "novel_silhouette_iou": 0.5705903569857279
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.3006260097026825,
+            "learned_iso_rgb_rmse": 0.31726383169492084,
+            "novel_rgb_rmse": 0.24235195418198904,
+            "novel_silhouette_iou": 0.5720746715863546
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.2891828715801239,
+            "learned_iso_rgb_rmse": 0.32100288073221844,
+            "novel_rgb_rmse": 0.22424950202306113,
+            "novel_silhouette_iou": 0.5662628014882406
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.3032083014647166,
+            "learned_iso_rgb_rmse": 0.3259621262550354,
+            "novel_rgb_rmse": 0.2423647791147232,
+            "novel_silhouette_iou": 0.5671301682790121
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.30221526821454364,
+            "learned_iso_rgb_rmse": 0.3215770622094472,
+            "novel_rgb_rmse": 0.24461605648199716,
+            "novel_silhouette_iou": 0.5663565198580424
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.3019671042760213,
+            "learned_iso_rgb_rmse": 0.3218126992384593,
+            "novel_rgb_rmse": 0.24194071193536124,
+            "novel_silhouette_iou": 0.5687637329101562
+          }
+        }
+      },
+      "jet": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.5272902846336365,
+            "learned_iso_rgb_rmse": 0.7070830464363098,
+            "novel_rgb_rmse": 0.3914756178855896,
+            "novel_silhouette_iou": 0.22652766108512878
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.5181868672370911,
+            "learned_iso_rgb_rmse": 0.7084332307179769,
+            "novel_rgb_rmse": 0.3826509813467662,
+            "novel_silhouette_iou": 0.21967285871505737
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.5283644398053488,
+            "learned_iso_rgb_rmse": 0.7081393400828043,
+            "novel_rgb_rmse": 0.389775147040685,
+            "novel_silhouette_iou": 0.22801273067792258
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.49746113022168476,
+            "learned_iso_rgb_rmse": 0.7071542541186014,
+            "novel_rgb_rmse": 0.3872715135415395,
+            "novel_silhouette_iou": 0.20748261113961539
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.49347636103630066,
+            "learned_iso_rgb_rmse": 0.705784261226654,
+            "novel_rgb_rmse": 0.38675488034884137,
+            "novel_silhouette_iou": 0.20667974650859833
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.5160285035769144,
+            "learned_iso_rgb_rmse": 0.7083280285199484,
+            "novel_rgb_rmse": 0.39097973704338074,
+            "novel_silhouette_iou": 0.22755287090937296
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.5312234958012899,
+            "learned_iso_rgb_rmse": 0.7064885099728903,
+            "novel_rgb_rmse": 0.3977410097916921,
+            "novel_silhouette_iou": 0.22969249884287515
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.5237142642339071,
+            "learned_iso_rgb_rmse": 0.7089965343475342,
+            "novel_rgb_rmse": 0.38964877525965375,
+            "novel_silhouette_iou": 0.21479617059230804
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.5488064885139465,
+            "learned_iso_rgb_rmse": 0.701554536819458,
+            "novel_rgb_rmse": 0.4382662773132324,
+            "novel_silhouette_iou": 0.23485812544822693
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.5384471217791239,
+            "learned_iso_rgb_rmse": 0.7030975222587585,
+            "novel_rgb_rmse": 0.43113596240679425,
+            "novel_silhouette_iou": 0.2244167427221934
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.5471345583597819,
+            "learned_iso_rgb_rmse": 0.702785054842631,
+            "novel_rgb_rmse": 0.43398844202359516,
+            "novel_silhouette_iou": 0.23753704130649567
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.5287864009539286,
+            "learned_iso_rgb_rmse": 0.7069601813952128,
+            "novel_rgb_rmse": 0.4308350185553233,
+            "novel_silhouette_iou": 0.2350036601225535
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.5355486273765564,
+            "learned_iso_rgb_rmse": 0.7017963727315267,
+            "novel_rgb_rmse": 0.4289732873439789,
+            "novel_silhouette_iou": 0.22178183992703757
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.5418776869773865,
+            "learned_iso_rgb_rmse": 0.7044727802276611,
+            "novel_rgb_rmse": 0.4381556808948517,
+            "novel_silhouette_iou": 0.2278577983379364
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.5506706635157267,
+            "learned_iso_rgb_rmse": 0.7023844122886658,
+            "novel_rgb_rmse": 0.44328442215919495,
+            "novel_silhouette_iou": 0.2326913078625997
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.5463879307111105,
+            "learned_iso_rgb_rmse": 0.7034809589385986,
+            "novel_rgb_rmse": 0.4326560397942861,
+            "novel_silhouette_iou": 0.2245865762233734
+          }
+        }
+      },
+      "lift-chair": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.1585690677165985,
+            "learned_iso_rgb_rmse": 0.2017524689435959,
+            "novel_rgb_rmse": 0.14431409537792206,
+            "novel_silhouette_iou": 0.23072978854179382
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.160376970966657,
+            "learned_iso_rgb_rmse": 0.20741809904575348,
+            "novel_rgb_rmse": 0.1492821673552195,
+            "novel_silhouette_iou": 0.23963361978530884
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.16017952064673105,
+            "learned_iso_rgb_rmse": 0.2028903365135193,
+            "novel_rgb_rmse": 0.14346075057983398,
+            "novel_silhouette_iou": 0.23407971858978271
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.18093968431154886,
+            "learned_iso_rgb_rmse": 0.24203701317310333,
+            "novel_rgb_rmse": 0.16508078078428903,
+            "novel_silhouette_iou": 0.255293274919192
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.177337979276975,
+            "learned_iso_rgb_rmse": 0.22049268583456674,
+            "novel_rgb_rmse": 0.1681495209534963,
+            "novel_silhouette_iou": 0.2632288684447606
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.1628826210896174,
+            "learned_iso_rgb_rmse": 0.20422416428724924,
+            "novel_rgb_rmse": 0.14766009648640951,
+            "novel_silhouette_iou": 0.22987224658330283
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.15802481273810068,
+            "learned_iso_rgb_rmse": 0.20095248520374298,
+            "novel_rgb_rmse": 0.1434433956940969,
+            "novel_silhouette_iou": 0.23115714391072592
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.15980730950832367,
+            "learned_iso_rgb_rmse": 0.21045557657877603,
+            "novel_rgb_rmse": 0.15068689485390982,
+            "novel_silhouette_iou": 0.23362949987252554
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.15395419299602509,
+            "learned_iso_rgb_rmse": 0.20285706222057343,
+            "novel_rgb_rmse": 0.14916513860225677,
+            "novel_silhouette_iou": 0.26143479347229004
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.1541649450858434,
+            "learned_iso_rgb_rmse": 0.20622392992178598,
+            "novel_rgb_rmse": 0.15416529774665833,
+            "novel_silhouette_iou": 0.26676610112190247
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.15483910342057547,
+            "learned_iso_rgb_rmse": 0.20392254491647085,
+            "novel_rgb_rmse": 0.14939280847708383,
+            "novel_silhouette_iou": 0.2599244713783264
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.17538184920946756,
+            "learned_iso_rgb_rmse": 0.23118997116883597,
+            "novel_rgb_rmse": 0.17029938101768494,
+            "novel_silhouette_iou": 0.2464381605386734
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.18171612918376923,
+            "learned_iso_rgb_rmse": 0.2183749427398046,
+            "novel_rgb_rmse": 0.16803387304147085,
+            "novel_silhouette_iou": 0.3007393230994542
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.1600018193324407,
+            "learned_iso_rgb_rmse": 0.20543351769447327,
+            "novel_rgb_rmse": 0.15046293536822,
+            "novel_silhouette_iou": 0.24831213553746542
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.15361995498339334,
+            "learned_iso_rgb_rmse": 0.20281909902890524,
+            "novel_rgb_rmse": 0.14866073429584503,
+            "novel_silhouette_iou": 0.2619629204273224
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.15533076226711273,
+            "learned_iso_rgb_rmse": 0.20725277562936148,
+            "novel_rgb_rmse": 0.15245438615481058,
+            "novel_silhouette_iou": 0.24443205197652182
+          }
+        }
+      },
+      "orange-sign": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.29468363523483276,
+            "learned_iso_rgb_rmse": 0.18289610743522644,
+            "novel_rgb_rmse": 0.24116826057434082,
+            "novel_silhouette_iou": 0.16942141950130463
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.29186509052912396,
+            "learned_iso_rgb_rmse": 0.18011774122714996,
+            "novel_rgb_rmse": 0.2309563805659612,
+            "novel_silhouette_iou": 0.15867053469022116
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.2875048816204071,
+            "learned_iso_rgb_rmse": 0.1786781350771586,
+            "novel_rgb_rmse": 0.23910106221834818,
+            "novel_silhouette_iou": 0.16175044079621634
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.2727278371651967,
+            "learned_iso_rgb_rmse": 0.17238747080167136,
+            "novel_rgb_rmse": 0.21101365486780801,
+            "novel_silhouette_iou": 0.16192902127901712
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.29262051979700726,
+            "learned_iso_rgb_rmse": 0.1774418205022812,
+            "novel_rgb_rmse": 0.21517992516358694,
+            "novel_silhouette_iou": 0.1631083091100057
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.30921511848767597,
+            "learned_iso_rgb_rmse": 0.18861590325832367,
+            "novel_rgb_rmse": 0.2507762610912323,
+            "novel_silhouette_iou": 0.16181839009126028
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.2929122547308604,
+            "learned_iso_rgb_rmse": 0.18237019578615823,
+            "novel_rgb_rmse": 0.24087931215763092,
+            "novel_silhouette_iou": 0.16655573745568594
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.28438878059387207,
+            "learned_iso_rgb_rmse": 0.17579122384389242,
+            "novel_rgb_rmse": 0.23316780229409537,
+            "novel_silhouette_iou": 0.1511553873618444
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.29252442717552185,
+            "learned_iso_rgb_rmse": 0.18761774897575378,
+            "novel_rgb_rmse": 0.24539890885353088,
+            "novel_silhouette_iou": 0.17543387413024902
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.28716638684272766,
+            "learned_iso_rgb_rmse": 0.18125919997692108,
+            "novel_rgb_rmse": 0.23634131252765656,
+            "novel_silhouette_iou": 0.1605274180571238
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.28360769152641296,
+            "learned_iso_rgb_rmse": 0.1821081042289734,
+            "novel_rgb_rmse": 0.24293793241182962,
+            "novel_silhouette_iou": 0.16658995548884073
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.27609922488530475,
+            "learned_iso_rgb_rmse": 0.1701068033774694,
+            "novel_rgb_rmse": 0.21454985936482748,
+            "novel_silhouette_iou": 0.16149193048477173
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.28580140074094135,
+            "learned_iso_rgb_rmse": 0.16568475464979807,
+            "novel_rgb_rmse": 0.2165229469537735,
+            "novel_silhouette_iou": 0.1431445280710856
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.3056945502758026,
+            "learned_iso_rgb_rmse": 0.1916211893161138,
+            "novel_rgb_rmse": 0.2530923585096995,
+            "novel_silhouette_iou": 0.17465568582216898
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.2894749939441681,
+            "learned_iso_rgb_rmse": 0.18536138037840524,
+            "novel_rgb_rmse": 0.24435937404632568,
+            "novel_silhouette_iou": 0.17032412687937418
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.2784363230069478,
+            "learned_iso_rgb_rmse": 0.17336668074131012,
+            "novel_rgb_rmse": 0.23635601500670114,
+            "novel_silhouette_iou": 0.15460449953873953
+          }
+        }
+      },
+      "runabout": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.2879895865917206,
+            "learned_iso_rgb_rmse": 0.5152257680892944,
+            "novel_rgb_rmse": 0.2654528021812439,
+            "novel_silhouette_iou": 0.20149195194244385
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.27791375915209454,
+            "learned_iso_rgb_rmse": 0.5091053247451782,
+            "novel_rgb_rmse": 0.25380852818489075,
+            "novel_silhouette_iou": 0.20425537725289664
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.28929197788238525,
+            "learned_iso_rgb_rmse": 0.516881008942922,
+            "novel_rgb_rmse": 0.2650990883509318,
+            "novel_silhouette_iou": 0.1991811990737915
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.2681129773457845,
+            "learned_iso_rgb_rmse": 0.4439464906851451,
+            "novel_rgb_rmse": 0.24403530855973563,
+            "novel_silhouette_iou": 0.2355481187502543
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.2921449343363444,
+            "learned_iso_rgb_rmse": 0.4702958861986796,
+            "novel_rgb_rmse": 0.25684330860773724,
+            "novel_silhouette_iou": 0.2396283745765686
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.2740647494792938,
+            "learned_iso_rgb_rmse": 0.474113792181015,
+            "novel_rgb_rmse": 0.24512271583080292,
+            "novel_silhouette_iou": 0.2303303281466166
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.2898828089237213,
+            "learned_iso_rgb_rmse": 0.5178600351015726,
+            "novel_rgb_rmse": 0.27234301964441937,
+            "novel_silhouette_iou": 0.19850808878739676
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.2932281196117401,
+            "learned_iso_rgb_rmse": 0.5171008904774984,
+            "novel_rgb_rmse": 0.2715250750382741,
+            "novel_silhouette_iou": 0.21287753184636435
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.3083985447883606,
+            "learned_iso_rgb_rmse": 0.5260086059570312,
+            "novel_rgb_rmse": 0.27826523780822754,
+            "novel_silhouette_iou": 0.20142990350723267
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.29957719643910724,
+            "learned_iso_rgb_rmse": 0.5211887756983439,
+            "novel_rgb_rmse": 0.27088499069213867,
+            "novel_silhouette_iou": 0.1987037012974421
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.3095662196477254,
+            "learned_iso_rgb_rmse": 0.5261774063110352,
+            "novel_rgb_rmse": 0.27922747532526654,
+            "novel_silhouette_iou": 0.2008181313673655
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.29243651032447815,
+            "learned_iso_rgb_rmse": 0.5141828854878744,
+            "novel_rgb_rmse": 0.2602192461490631,
+            "novel_silhouette_iou": 0.1973645289738973
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.30063753326733905,
+            "learned_iso_rgb_rmse": 0.4788358211517334,
+            "novel_rgb_rmse": 0.2523580590883891,
+            "novel_silhouette_iou": 0.2152110586563746
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.30413952469825745,
+            "learned_iso_rgb_rmse": 0.5197342832883199,
+            "novel_rgb_rmse": 0.2772143284479777,
+            "novel_silhouette_iou": 0.20083888371785483
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.3106180628140767,
+            "learned_iso_rgb_rmse": 0.5258693297704061,
+            "novel_rgb_rmse": 0.2834031780560811,
+            "novel_silhouette_iou": 0.19980023801326752
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.3108353118101756,
+            "learned_iso_rgb_rmse": 0.5237601399421692,
+            "novel_rgb_rmse": 0.2814391454060872,
+            "novel_silhouette_iou": 0.20387200017770132
+          }
+        }
+      },
+      "spruce": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.17791995406150818,
+            "learned_iso_rgb_rmse": 0.1047116070985794,
+            "novel_rgb_rmse": 0.10475234687328339,
+            "novel_silhouette_iou": 0.23760460317134857
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.16381369531154633,
+            "learned_iso_rgb_rmse": 0.10476241260766983,
+            "novel_rgb_rmse": 0.11052064349253972,
+            "novel_silhouette_iou": 0.24075226982434592
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.1774010807275772,
+            "learned_iso_rgb_rmse": 0.10485491404930751,
+            "novel_rgb_rmse": 0.10446347047885259,
+            "novel_silhouette_iou": 0.24132272601127625
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.16285614172617593,
+            "learned_iso_rgb_rmse": 0.10154443730910619,
+            "novel_rgb_rmse": 0.11998910456895828,
+            "novel_silhouette_iou": 0.2368605633576711
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.18291100362936655,
+            "learned_iso_rgb_rmse": 0.10170900324980418,
+            "novel_rgb_rmse": 0.12074562658866246,
+            "novel_silhouette_iou": 0.2711644371350606
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.18009830514589945,
+            "learned_iso_rgb_rmse": 0.104714830716451,
+            "novel_rgb_rmse": 0.10592904190222423,
+            "novel_silhouette_iou": 0.23927269876003265
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.17975968619187674,
+            "learned_iso_rgb_rmse": 0.10467703640460968,
+            "novel_rgb_rmse": 0.10701440026362737,
+            "novel_silhouette_iou": 0.22390141089757284
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.16540902853012085,
+            "learned_iso_rgb_rmse": 0.10443344712257385,
+            "novel_rgb_rmse": 0.10545984903971355,
+            "novel_silhouette_iou": 0.2194650967915853
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.1755468100309372,
+            "learned_iso_rgb_rmse": 0.10539229959249496,
+            "novel_rgb_rmse": 0.10207432508468628,
+            "novel_silhouette_iou": 0.20689401030540466
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.16366745034853616,
+            "learned_iso_rgb_rmse": 0.10337065160274506,
+            "novel_rgb_rmse": 0.10412393510341644,
+            "novel_silhouette_iou": 0.2137539138396581
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.17495601872603098,
+            "learned_iso_rgb_rmse": 0.10546166449785233,
+            "novel_rgb_rmse": 0.10066219419240952,
+            "novel_silhouette_iou": 0.20713035762310028
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.15632774432500204,
+            "learned_iso_rgb_rmse": 0.09853851795196533,
+            "novel_rgb_rmse": 0.11737320323785146,
+            "novel_silhouette_iou": 0.22521120309829712
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.17219137152036032,
+            "learned_iso_rgb_rmse": 0.10223801930745442,
+            "novel_rgb_rmse": 0.12064916640520096,
+            "novel_silhouette_iou": 0.22110861043135324
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.177663321296374,
+            "learned_iso_rgb_rmse": 0.1055511087179184,
+            "novel_rgb_rmse": 0.10297594219446182,
+            "novel_silhouette_iou": 0.2065559575955073
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.17760902643203735,
+            "learned_iso_rgb_rmse": 0.1055561030904452,
+            "novel_rgb_rmse": 0.10615214953819911,
+            "novel_silhouette_iou": 0.19890252749125162
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.1652327428261439,
+            "learned_iso_rgb_rmse": 0.10321989158789317,
+            "novel_rgb_rmse": 0.10117773463328679,
+            "novel_silhouette_iou": 0.2059869517882665
+          }
+        }
+      },
+      "tram": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.31939956545829773,
+            "learned_iso_rgb_rmse": 0.4767005443572998,
+            "novel_rgb_rmse": 0.30764836072921753,
+            "novel_silhouette_iou": 0.15914317965507507
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.31507261594136554,
+            "learned_iso_rgb_rmse": 0.47884667913119,
+            "novel_rgb_rmse": 0.3045511444409688,
+            "novel_silhouette_iou": 0.16109817226727804
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.3119036753972371,
+            "learned_iso_rgb_rmse": 0.4753750264644623,
+            "novel_rgb_rmse": 0.29572675625483197,
+            "novel_silhouette_iou": 0.1574277232090632
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.31464117765426636,
+            "learned_iso_rgb_rmse": 0.4786217212677002,
+            "novel_rgb_rmse": 0.3147337834040324,
+            "novel_silhouette_iou": 0.16219167411327362
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.31558966636657715,
+            "learned_iso_rgb_rmse": 0.4730434815088908,
+            "novel_rgb_rmse": 0.3085203965504964,
+            "novel_silhouette_iou": 0.15576983988285065
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.33436356981595355,
+            "learned_iso_rgb_rmse": 0.47689323623975116,
+            "novel_rgb_rmse": 0.3292811115582784,
+            "novel_silhouette_iou": 0.15688171982765198
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.3200545807679494,
+            "learned_iso_rgb_rmse": 0.4774848322073619,
+            "novel_rgb_rmse": 0.31070618828137714,
+            "novel_silhouette_iou": 0.1591649999221166
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.3115372061729431,
+            "learned_iso_rgb_rmse": 0.4799821575482686,
+            "novel_rgb_rmse": 0.29542579253514606,
+            "novel_silhouette_iou": 0.16388525068759918
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.3510587513446808,
+            "learned_iso_rgb_rmse": 0.4817190170288086,
+            "novel_rgb_rmse": 0.35381072759628296,
+            "novel_silhouette_iou": 0.1867164969444275
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.34695953130722046,
+            "learned_iso_rgb_rmse": 0.4816710849603017,
+            "novel_rgb_rmse": 0.3512236475944519,
+            "novel_silhouette_iou": 0.1849365532398224
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.34622902671496075,
+            "learned_iso_rgb_rmse": 0.48175048828125,
+            "novel_rgb_rmse": 0.35100841522216797,
+            "novel_silhouette_iou": 0.1808757185935974
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.33622680107752484,
+            "learned_iso_rgb_rmse": 0.4723536968231201,
+            "novel_rgb_rmse": 0.3433330754439036,
+            "novel_silhouette_iou": 0.16369090477625528
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.3310107886791229,
+            "learned_iso_rgb_rmse": 0.48043176531791687,
+            "novel_rgb_rmse": 0.32141955693562824,
+            "novel_silhouette_iou": 0.18788977960745493
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.355901837348938,
+            "learned_iso_rgb_rmse": 0.48132336139678955,
+            "novel_rgb_rmse": 0.36016889413197833,
+            "novel_silhouette_iou": 0.17804065346717834
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.35013726353645325,
+            "learned_iso_rgb_rmse": 0.4817133843898773,
+            "novel_rgb_rmse": 0.3535530169804891,
+            "novel_silhouette_iou": 0.18626039226849875
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.3454868098100026,
+            "learned_iso_rgb_rmse": 0.48180825511614483,
+            "novel_rgb_rmse": 0.34214256207148236,
+            "novel_silhouette_iou": 0.18992445866266885
+          }
+        }
+      },
+      "Synthetic tomato": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.12945222854614258,
+            "learned_iso_rgb_rmse": 0.18799932301044464,
+            "novel_rgb_rmse": 0.10502307116985321,
+            "novel_silhouette_iou": 0.5275943279266357
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.1394843359788259,
+            "learned_iso_rgb_rmse": 0.19188761711120605,
+            "novel_rgb_rmse": 0.12267957627773285,
+            "novel_silhouette_iou": 0.482508252064387
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.13269255558649698,
+            "learned_iso_rgb_rmse": 0.188733438650767,
+            "novel_rgb_rmse": 0.1081432302792867,
+            "novel_silhouette_iou": 0.5226633747418722
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.14140363037586212,
+            "learned_iso_rgb_rmse": 0.183410182595253,
+            "novel_rgb_rmse": 0.11967295904954274,
+            "novel_silhouette_iou": 0.4958268702030182
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.1547320286432902,
+            "learned_iso_rgb_rmse": 0.19254673520723978,
+            "novel_rgb_rmse": 0.14013505975405374,
+            "novel_silhouette_iou": 0.44680840770403546
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.12818247079849243,
+            "learned_iso_rgb_rmse": 0.18522128462791443,
+            "novel_rgb_rmse": 0.10425976415475209,
+            "novel_silhouette_iou": 0.5321532487869263
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.13129264116287231,
+            "learned_iso_rgb_rmse": 0.18924238284428915,
+            "novel_rgb_rmse": 0.10791746526956558,
+            "novel_silhouette_iou": 0.5145204265912374
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.14076800147692362,
+            "learned_iso_rgb_rmse": 0.18746458490689596,
+            "novel_rgb_rmse": 0.12477216372887294,
+            "novel_silhouette_iou": 0.48061736424763996
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.13119196891784668,
+            "learned_iso_rgb_rmse": 0.17151637375354767,
+            "novel_rgb_rmse": 0.1159341037273407,
+            "novel_silhouette_iou": 0.47405704855918884
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.1418523887793223,
+            "learned_iso_rgb_rmse": 0.17785638074080148,
+            "novel_rgb_rmse": 0.13359064360459647,
+            "novel_silhouette_iou": 0.44225109616915387
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.13382417956988016,
+            "learned_iso_rgb_rmse": 0.16933209200700125,
+            "novel_rgb_rmse": 0.11828573544820149,
+            "novel_silhouette_iou": 0.4792473812898
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.14172638952732086,
+            "learned_iso_rgb_rmse": 0.16837260127067566,
+            "novel_rgb_rmse": 0.1313595101237297,
+            "novel_silhouette_iou": 0.4462602138519287
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.1621454954147339,
+            "learned_iso_rgb_rmse": 0.1871354877948761,
+            "novel_rgb_rmse": 0.14854121208190918,
+            "novel_silhouette_iou": 0.4361858069896698
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.12907998263835907,
+            "learned_iso_rgb_rmse": 0.17116132378578186,
+            "novel_rgb_rmse": 0.11381879448890686,
+            "novel_silhouette_iou": 0.48457162578900653
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.1329736908276876,
+            "learned_iso_rgb_rmse": 0.1712894837061564,
+            "novel_rgb_rmse": 0.12030004461606343,
+            "novel_silhouette_iou": 0.4595899085203807
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.14617757499217987,
+            "learned_iso_rgb_rmse": 0.18043772876262665,
+            "novel_rgb_rmse": 0.13878047466278076,
+            "novel_silhouette_iou": 0.4465470314025879
+          }
+        }
+      }
+    },
+    "road_van": {
+      "Road van": {
+        "66": {
+          "clean": {
+            "six_view_rgb_rmse": 0.0885729119181633,
+            "learned_iso_rgb_rmse": 0.042596232146024704,
+            "novel_rgb_rmse": 0.14944888651371002,
+            "novel_silhouette_iou": 0.9111320376396179
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.08909938981135686,
+            "learned_iso_rgb_rmse": 0.04309229056040446,
+            "novel_rgb_rmse": 0.14987996220588684,
+            "novel_silhouette_iou": 0.9110471804936727
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.08778265118598938,
+            "learned_iso_rgb_rmse": 0.041493065655231476,
+            "novel_rgb_rmse": 0.148998553554217,
+            "novel_silhouette_iou": 0.9110471804936727
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.1007901852329572,
+            "learned_iso_rgb_rmse": 0.042576304326454796,
+            "novel_rgb_rmse": 0.14828433593114218,
+            "novel_silhouette_iou": 0.9107970197995504
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.10397762060165405,
+            "learned_iso_rgb_rmse": 0.05591916665434837,
+            "novel_rgb_rmse": 0.15352200468381247,
+            "novel_silhouette_iou": 0.8992180824279785
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.0990021675825119,
+            "learned_iso_rgb_rmse": 0.051984659085671105,
+            "novel_rgb_rmse": 0.14822494486967722,
+            "novel_silhouette_iou": 0.9104600747426351
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.08880196511745453,
+            "learned_iso_rgb_rmse": 0.04263800630966822,
+            "novel_rgb_rmse": 0.14984922111034393,
+            "novel_silhouette_iou": 0.9111320376396179
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.08264576395352681,
+            "learned_iso_rgb_rmse": 0.04003599534432093,
+            "novel_rgb_rmse": 0.1485152691602707,
+            "novel_silhouette_iou": 0.9110493858655294
+          }
+        },
+        "67": {
+          "clean": {
+            "six_view_rgb_rmse": 0.08818656206130981,
+            "learned_iso_rgb_rmse": 0.029360052198171616,
+            "novel_rgb_rmse": 0.14609670639038086,
+            "novel_silhouette_iou": 0.9113416075706482
+          },
+          "overlay": {
+            "six_view_rgb_rmse": 0.08834230403105418,
+            "learned_iso_rgb_rmse": 0.03002069580058257,
+            "novel_rgb_rmse": 0.14703934888044992,
+            "novel_silhouette_iou": 0.9110343853632609
+          },
+          "white_noise": {
+            "six_view_rgb_rmse": 0.09377535929282506,
+            "learned_iso_rgb_rmse": 0.029785919934511185,
+            "novel_rgb_rmse": 0.14635013043880463,
+            "novel_silhouette_iou": 0.9112018942832947
+          },
+          "rough_edge": {
+            "six_view_rgb_rmse": 0.09450232734282811,
+            "learned_iso_rgb_rmse": 0.02948932722210884,
+            "novel_rgb_rmse": 0.14488977193832397,
+            "novel_silhouette_iou": 0.9107145071029663
+          },
+          "occlusion": {
+            "six_view_rgb_rmse": 0.10451104491949081,
+            "learned_iso_rgb_rmse": 0.043001280476649605,
+            "novel_rgb_rmse": 0.15477785468101501,
+            "novel_silhouette_iou": 0.8677627444267273
+          },
+          "blur": {
+            "six_view_rgb_rmse": 0.10152782499790192,
+            "learned_iso_rgb_rmse": 0.036761727184057236,
+            "novel_rgb_rmse": 0.14308279752731323,
+            "novel_silhouette_iou": 0.9108015894889832
+          },
+          "compression": {
+            "six_view_rgb_rmse": 0.0906870166460673,
+            "learned_iso_rgb_rmse": 0.029638591532905895,
+            "novel_rgb_rmse": 0.14672345419724783,
+            "novel_silhouette_iou": 0.9112018942832947
+          },
+          "overlay_noise": {
+            "six_view_rgb_rmse": 0.08572957168022792,
+            "learned_iso_rgb_rmse": 0.031338884184757866,
+            "novel_rgb_rmse": 0.1466432362794876,
+            "novel_silhouette_iou": 0.9110217094421387
+          }
+        }
+      }
+    }
+  },
+  "source_degradation": {
+    "version": 1,
+    "seed": 66026,
+    "evaluation_seed": 66027,
+    "clean_probability": 0.5,
+    "clean_predicted_views_probability": 0.25,
+    "overlay_opacity": 0.1,
+    "overlay_max_shift": 0.15,
+    "noise_std": [
+      0.02,
+      0.08
+    ],
+    "occlusion_size": [
+      0.15,
+      0.32
+    ],
+    "blur_strength": [
+      0.45,
+      0.95
+    ],
+    "compression_step": [
+      0.008,
+      0.035
+    ],
+    "quantization_levels": [
+      24,
+      64
+    ],
+    "modes": [
+      "overlay",
+      "white_noise",
+      "rough_edge",
+      "occlusion",
+      "blur",
+      "compression",
+      "overlay_noise"
+    ]
+  }
+}

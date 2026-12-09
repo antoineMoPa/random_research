@@ -9,7 +9,8 @@ from tempfile import TemporaryDirectory
 
 import torch
 
-from .backgrounds import PATTERNED_RECIPE, RECIPE as BACKGROUND_RECIPE, evaluate_backgrounds, source_transmittance
+from .backgrounds import (PATTERNED_RECIPE, RECIPE as BACKGROUND_RECIPE, evaluate_backgrounds,
+                          source_objects, source_transmittance)
 from .color_variants import PALETTES, append_color_variants, default_color_variants, variant_names
 from .core import BACKGROUND, Config, Cycle, render_field
 from .data import embed_prompt_variations, expanded_prompt_variations, object_specs
@@ -17,12 +18,14 @@ from .experiment import CheckpointPolicy, continue_joint, noise_diagnostics
 from .deformation import LARGE_WAVE_RECIPE, RECIPE as DEFORMATION_RECIPE, field_heights
 from .framing import RECIPE as FRAMING_RECIPE
 from .image_pose import (EXPANDED_RECIPE, MATCHED_TARGETS, RECIPE as POSE_RECIPE, angle_growth_recipe, matched_atlases,
-                         pose_angles, pose_bank, pose_transforms)
+                         pose_angles, pose_bank, pose_transforms, render_source)
 from .object_series import ERROR_KEY, physical_quality_gate
 from .orientation import (SOURCE_FRONTS, VAN_FRONT, add_aligned_objects, aligned_experiment_dataset,
                           finer_field_dataset)
+from .orbit_sources import RECIPE as ORBIT_RECIPE, orbit_bank, orbit_transforms
 from .reporting import save_prompt_set, write_json
 from .short_prompts import short_prompt_groups
+from .source_degradation import RECIPE as SOURCE_DEGRADATION_RECIPE
 
 CAMERAS = ((31, 17), (211, -23), (77, 52))
 TARGETS = ('text', 'image', 'multiview', 'field', 'heldout')
@@ -431,7 +434,9 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                    image_backgrounds=False, image_pose=False, match_image_rotation=False,
                    expand_image_poses=False, deform_images=False, broad_deformation_waves=False,
                    deformation_replay_steps=None, patterned_backgrounds=False, short_prompts=False,
-                   normalize_framing=False, angle_growth_round=None, multiview_mix=None):
+                   normalize_framing=False, angle_growth_round=None, multiview_mix=None,
+                   degrade_source_images=False, train_orbit_sources=False, orbit_source_percent=None,
+                   orbit_source_experiment=None):
     parent = number - 1 if parent is None else parent
     reuse_parent_recipe = preserve_dataset or (number >= ROAD_VAN_FIRST_EXPERIMENT and number not in RECIPES)
     support = root / 'radiance-fields-experiments/data'
@@ -448,6 +453,14 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         raise ValueError('Image deformations require rotation-matched targets')
     if broad_deformation_waves and not deform_images:
         raise ValueError('Broad deformation waves require image deformations')
+    if degrade_source_images and (not deform_images or repair_steps):
+        raise ValueError('Source degradation requires a continuation with matched image deformations')
+    if train_orbit_sources and not (degrade_source_images and short_prompts):
+        raise ValueError('Orbit training requires source degradation and short prompts')
+    if (orbit_source_percent is not None or orbit_source_experiment is not None) and not train_orbit_sources:
+        raise ValueError('Orbit source options require orbit training')
+    if orbit_source_percent is not None and not 0 < orbit_source_percent < 100:
+        raise ValueError('Orbit source percentage must be between 1 and 99')
     deformation_recipe = LARGE_WAVE_RECIPE if broad_deformation_waves else DEFORMATION_RECIPE
     if deformation_replay_steps is not None:
         if not deform_images or steps is None or not 0 < deformation_replay_steps < steps:
@@ -470,6 +483,16 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         raise ValueError('Image augmentation requires a continuation with the parent architecture')
     base = support / str(parent)
     parent_record = read_json(base / 'provenance.json')
+    orbit_recipe = dict(ORBIT_RECIPE)
+    if orbit_source_percent is not None:
+        orbit_recipe.pop('every_unframed_steps')
+        orbit_recipe['training_percent'] = orbit_source_percent
+    if orbit_source_experiment is not None:
+        orbit_record = read_json(support / str(orbit_source_experiment) / 'provenance.json')
+        if (not orbit_record['quality_accepted'] or orbit_record['config'] != parent_record['config']
+                or orbit_record['dataset_sha256'] != parent_record['dataset_sha256']):
+            raise ValueError('Frozen orbit generator must share the accepted parent architecture and dataset')
+        orbit_recipe.update(source_experiment=orbit_source_experiment, source_checkpoint_sha256=orbit_record['checkpoint_sha256'])
     background_step_offset = 0
     if patterned_backgrounds and parent_record.get('image_backgrounds') == background_recipe:
         background_step_offset = (parent_record.get('image_background_step_offset', 0)
@@ -607,6 +630,10 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             recipe['framing'] = FRAMING_RECIPE
         if corruption is not None:
             recipe['multiview_corruption'] = corruption
+        if degrade_source_images:
+            recipe['source_degradation'] = SOURCE_DEGRADATION_RECIPE
+        if train_orbit_sources:
+            recipe['orbit_sources'] = orbit_recipe
         if recipe_path.exists() and read_json(recipe_path) != recipe:
             raise ValueError(f'Image augmentation recipe differs at {recipe_path}')
         if checkpoint.exists() and not recipe_path.exists():
@@ -644,6 +671,32 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             training_data['framing_recipe'] = FRAMING_RECIPE
         if corruption is not None:
             training_data['multiview_corruption'] = corruption
+        if degrade_source_images:
+            training_data['source_degradation'] = SOURCE_DEGRADATION_RECIPE
+            if not checkpoint.is_file():
+                training_data['source_overlay_rgba'] = torch.stack([
+                    render_source(obj, config.image_side, (0, 0, 0)) for obj in source_objects(root, data)])
+                subjects = [spec.get('source_object', spec['name']) for spec in data['specs']]
+                training_data['source_overlay_weights'] = torch.tensor(
+                    [[left != right for right in subjects] for left in subjects], dtype=data['image'].dtype)
+        if train_orbit_sources and not checkpoint.is_file():
+            model = Cycle(parent_config)
+            orbit_source = source
+            if orbit_source_experiment is not None:
+                orbit_source = support / str(orbit_source_experiment) / orbit_record['checkpoint']
+                if orbit_source != source and hash_file(orbit_source) != orbit_record['checkpoint_sha256']:
+                    raise ValueError('Frozen orbit generator checkpoint hash mismatch')
+            state = torch.load(orbit_source, weights_only=True, mmap=True, map_location='cpu')
+            model.load_state_dict(state['state'])
+            model.to(device).eval()
+            short = embed_prompt_variations([prompts['training'][-3], prompts['training'][-1]], root)
+            embeddings = torch.cat((data['text'][None], short), dim=0)
+            training_data['orbit_sources'] = orbit_recipe
+            training_data['orbit_source_bank'] = orbit_bank(model, embeddings, orbit_recipe['camera_offsets'],
+                supersampling=orbit_recipe['render_supersampling'])
+            training_data['orbit_source_transforms'] = orbit_transforms(orbit_recipe['camera_offsets'])
+            del model, state
+            print('Rendered three camera angles and three prompt groups per entry from the frozen parent.', flush=True)
     elif (run / 'image-background-recipe.json').exists():
         raise ValueError('Existing run uses image background augmentation')
     if checkpoint.exists():
@@ -819,6 +872,10 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         provenance['image_framing'] = FRAMING_RECIPE
     if corruption is not None:
         provenance['multiview_corruption'] = corruption
+    if degrade_source_images:
+        provenance['source_degradation'] = SOURCE_DEGRADATION_RECIPE
+    if train_orbit_sources:
+        provenance['orbit_sources'] = orbit_recipe
     if not require_per_object:
         provenance['quality_criterion'] = 'mean'
     with TemporaryDirectory(dir=out) as temporary:

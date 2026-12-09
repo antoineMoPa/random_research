@@ -26,7 +26,7 @@ def scale_source(rgba, scales):
 
 
 @torch.no_grad()
-def framed_training_images(data, step):
+def framed_training_images(data, step, *, return_alpha=False):
     fields = data['field']
     recipe = data['framing_recipe']
     condition = CONDITIONS[(step // recipe['every_steps'] - 1) % len(CONDITIONS)]
@@ -39,5 +39,6 @@ def framed_training_images(data, step):
     source = torch.cat(sources)
     if condition != 'fov':
         source = scale_source(source, scales)
-    return training_images(on_background(source), 1 - source[..., 3:], step,
-                           recipe=data['background_recipe'])
+    alpha = source[..., 3:]
+    images = training_images(on_background(source), 1 - alpha, step, recipe=data['background_recipe'])
+    return (images, alpha) if return_alpha else images

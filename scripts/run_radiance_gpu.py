@@ -30,6 +30,14 @@ def main():
     parser.add_argument('--normalize-framing', action='store_true', help='Train source-only scale and perspective changes against the original objects')
     parser.add_argument('--multiview-mix', type=int, choices=range(1, 101), metavar='PERCENT',
                         help='Fraction of field-decoder training inputs with corrupted multiview tiles')
+    parser.add_argument('--degrade-source-images', action='store_true',
+                        help='Train on degraded source images with clean views and fields')
+    parser.add_argument('--train-orbit-sources', action='store_true',
+                        help='Include frozen-parent text-to-3D renders in source-image training')
+    parser.add_argument('--orbit-source-percent', type=int, metavar='PERCENT',
+                        help='Percentage of image batches sourced from model-rendered orbits')
+    parser.add_argument('--orbit-source-experiment', type=int, help='Freeze this experiment as the orbit generator')
+    parser.add_argument('--fit-only', action='store_true', help='Save the checkpoint and standard quality diagnostics')
     parser.add_argument('--launch-deadline', type=int, help='UTC epoch seconds for the last training launch')
     parser.add_argument('--wait-for-parent', action='store_true')
     args = parser.parse_args()
@@ -68,7 +76,7 @@ def main():
         print(f"Selected trial: {result['selected'] or 'parent checkpoint'}", flush=True)
     else:
         from radiance_cycle.color_experiments import run_experiment
-        from radiance_cycle.final_preview import standard_report_format
+        from radiance_cycle.final_preview import standard_report_format, update_unseen_field_report
         model, data, _, _ = run_experiment(root, args.number, parent=parent, steps=args.steps,
             preserve_dataset=args.preserve_dataset, field_width=args.field_width, field_side=args.field_side,
             learning_rate=args.learning_rate, image_backgrounds=args.image_backgrounds, image_pose=args.image_pose,
@@ -76,7 +84,11 @@ def main():
             deform_images=args.image_deformations, broad_deformation_waves=args.broad_deformation_waves,
             deformation_replay_steps=args.deformation_replay_steps, patterned_backgrounds=args.patterned_backgrounds,
             short_prompts=args.short_prompts, normalize_framing=args.normalize_framing,
-            angle_growth_round=args.angle_growth_round, multiview_mix=args.multiview_mix)
+            angle_growth_round=args.angle_growth_round, multiview_mix=args.multiview_mix,
+            degrade_source_images=args.degrade_source_images, train_orbit_sources=args.train_orbit_sources,
+            orbit_source_percent=args.orbit_source_percent, orbit_source_experiment=args.orbit_source_experiment)
+        if args.fit_only:
+            return
         out = root / 'radiance-fields-experiments/data' / str(args.number)
         standard_report_format(model, data, out / 'pipeline-preview.html',
                                title=f'Experiment {args.number} · Full radiance pipeline')
@@ -91,6 +103,13 @@ def main():
         if args.angle_growth_round is not None:
             from radiance_cycle.pose_evaluation import evaluate
             evaluate(root, args.number, device='cuda', varied_angles=True)
+            update_unseen_field_report(out / 'pipeline-preview.html')
+        if args.degrade_source_images:
+            from radiance_cycle.pose_evaluation import evaluate
+            evaluate(root, args.number, device='cuda', source_degradation=True)
+        if args.train_orbit_sources:
+            from radiance_cycle.pose_evaluation import evaluate
+            evaluate(root, args.number, device='cuda', model_orbits=True)
 
 
 if __name__ == '__main__':

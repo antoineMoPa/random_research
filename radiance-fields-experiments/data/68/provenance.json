@@ -1,0 +1,299 @@
+{
+  "experiment": 68,
+  "parent_experiment": 67,
+  "config": {
+    "text_dim": 384,
+    "image_side": 64,
+    "field_side": 64,
+    "tokens": 8,
+    "width": 164,
+    "heads": 4,
+    "blocks": 2,
+    "field_width": 252
+  },
+  "dropout": 0.01,
+  "extra_objects": [
+    "apple",
+    "bench_vise",
+    "espresso_machine",
+    "kick_scooter",
+    "cash_register",
+    "benchtop_monocular_laboratory_microscope",
+    "metronome",
+    "pedal_trash_bin",
+    "food_processor",
+    "drawer_cabinet",
+    "wheelchair",
+    "vacuum_cleaner",
+    "binoculars",
+    "internet_router",
+    "laptop_clamshell",
+    "signal",
+    "bus",
+    "crow",
+    "control-tower",
+    "fox",
+    "stove_top",
+    "sailboat",
+    "road_van",
+    "bridge",
+    "broad-tree",
+    "fuel-station",
+    "lift-pylon",
+    "ski-chalet",
+    "snow-groomer",
+    "bicycle",
+    "house-garden",
+    "officer",
+    "pedestrian",
+    "traffic-cone",
+    "hex-dumbbell",
+    "paint-bucket"
+  ],
+  "color_variants": [
+    "car:red",
+    "car:blue",
+    "car:purple",
+    "espresso-machine:red",
+    "city-bus:red",
+    "city-bus:blue",
+    "espresso-machine:blue",
+    "city-bus:purple",
+    "espresso-machine:copper",
+    "car:teal",
+    "city-bus:teal",
+    "espresso-machine:teal",
+    "kick-scooter:red",
+    "kick-scooter:teal",
+    "vacuum-cleaner:teal",
+    "bench-vise:red",
+    "bench-vise:blue",
+    "vacuum-cleaner:navy",
+    "kick-scooter:purple",
+    "food-processor:red",
+    "food-processor:cream",
+    "car:red+charcoal-trim",
+    "car:blue+silver-trim",
+    "car:red+silver-trim",
+    "car:blue+charcoal-trim",
+    "car:purple+silver-trim",
+    "car:teal+charcoal-trim",
+    "espresso-machine:cream",
+    "wheelchair:blue-framed",
+    "drawer-cabinet:honey-stained",
+    "road-van:red",
+    "road-van:blue",
+    "road-van:purple",
+    "road-van:teal",
+    "snow-groomer:red",
+    "snow-groomer:blue",
+    "ski-chalet:red-roofed",
+    "ski-chalet:green-roofed",
+    "fuel-station:red-trimmed",
+    "bike-share-bicycle:blue-guarded",
+    "traffic-cone:yellow",
+    "paint-bucket:red"
+  ],
+  "held_out_color_variants": [
+    "car:purple+charcoal-trim",
+    "car:teal+silver-trim"
+  ],
+  "continuation_steps": 650,
+  "source_checkpoint_sha256": "6d706d2daeaf9f03eba57f55db9cbb55738eb63dbe7ee8600cef1893dc10c9ee",
+  "dataset_sha256": "3d3d63272e2a37058073a87ec56afb0121fac4d401ad5ac277728766f0fd2e27",
+  "checkpoint": "runs/width164/post_joint-00650/training.pt",
+  "object_count": 81,
+  "checkpoint_sha256": "06522fc7f19ba6b692fdef8a73a385dbea0569685a21d5b6c05dbda6d80c21d0",
+  "quality_accepted": true,
+  "prompt_set": "prompt-sets/647401d49e28d16d862c96d0580d8579467105b8c6aaf463720171d56acf5623.json",
+  "learning_rate": 0.00013,
+  "parameters": 62285228,
+  "parent_parameters": 62285228,
+  "image_backgrounds": {
+    "version": 2,
+    "seed": 49201,
+    "clean_probability": 0.25,
+    "styles": [
+      "solid",
+      "linear",
+      "radial",
+      "white_noise",
+      "stripes"
+    ],
+    "evaluation_seed": 49202,
+    "pattern_evaluation_seed": 52026,
+    "stripe_width_fraction": [
+      0.03125,
+      0.1875
+    ]
+  },
+  "image_background_step_offset": 22258,
+  "image_pose": {
+    "version": 3,
+    "max_shift_fraction": 0.0575,
+    "max_angle_degrees": 30.30687,
+    "perturbed_views_per_object": 14,
+    "canonical_probability": 0.25,
+    "render_seed": 45126,
+    "sampling_seed": 45127,
+    "evaluation_seed": 45128,
+    "extra_pose_seed": 47126,
+    "angle_growth_round": 4
+  },
+  "pose_matched_targets": {
+    "version": 1,
+    "orientation": "input_camera_relative_to_canonical",
+    "translation": "canonical",
+    "field_interpolation": "premultiplied_trilinear",
+    "canonical_probability": 0
+  },
+  "image_deformations": {
+    "version": 2,
+    "seed": 48126,
+    "evaluation_seed": 48127,
+    "families": [
+      "scale",
+      "sine_scale",
+      "offset",
+      "linear",
+      "box",
+      "lattice"
+    ],
+    "scale": 0.055,
+    "wave_amplitude": 0.065,
+    "wave_periods": [
+      0.65,
+      1.0,
+      1.55
+    ],
+    "offset": 0.06,
+    "linear": 0.045,
+    "box": 0.075,
+    "lattice": 0.045,
+    "lattice_side": 3,
+    "teacher_render_side": 48,
+    "teacher_ray_steps": 32,
+    "wave_amplitudes": [
+      0.065,
+      0.195,
+      0.195
+    ],
+    "broad_wave_height_factors": [
+      0.75,
+      1.25
+    ],
+    "replay_steps": 216
+  },
+  "short_prompt_variations": true,
+  "image_framing": {
+    "version": 1,
+    "seed": 57126,
+    "evaluation_seed": 57127,
+    "every_steps": 4,
+    "scale": [
+      0.9,
+      1.1
+    ],
+    "fov_degrees": [
+      36.0,
+      44.0
+    ]
+  },
+  "multiview_corruption": {
+    "percent": 15,
+    "modes": [
+      "wrong_camera",
+      "mixed_object",
+      "noise"
+    ],
+    "replaced_views": [
+      1,
+      2
+    ],
+    "noise_std": [
+      0.025,
+      0.12
+    ]
+  },
+  "source_degradation": {
+    "version": 1,
+    "seed": 66026,
+    "evaluation_seed": 66027,
+    "clean_probability": 0.5,
+    "clean_predicted_views_probability": 0.25,
+    "overlay_opacity": 0.1,
+    "overlay_max_shift": 0.15,
+    "noise_std": [
+      0.02,
+      0.08
+    ],
+    "occlusion_size": [
+      0.15,
+      0.32
+    ],
+    "blur_strength": [
+      0.45,
+      0.95
+    ],
+    "compression_step": [
+      0.008,
+      0.035
+    ],
+    "quantization_levels": [
+      24,
+      64
+    ],
+    "modes": [
+      "overlay",
+      "white_noise",
+      "rough_edge",
+      "occlusion",
+      "blur",
+      "compression",
+      "overlay_noise"
+    ]
+  },
+  "orbit_sources": {
+    "version": 1,
+    "seed": 67026,
+    "render_supersampling": 2,
+    "camera_offsets": [
+      [
+        0,
+        0
+      ],
+      [
+        24,
+        -12
+      ],
+      [
+        -24,
+        10
+      ]
+    ],
+    "evaluation_offsets": [
+      [
+        0,
+        0
+      ],
+      [
+        36,
+        -18
+      ],
+      [
+        -38,
+        -8
+      ]
+    ],
+    "prompt_groups": [
+      "original_description",
+      "short_name_with_article",
+      "short_alias_with_article"
+    ],
+    "additional_degradation": true,
+    "training_percent": 23,
+    "source_experiment": 67,
+    "source_checkpoint_sha256": "6d706d2daeaf9f03eba57f55db9cbb55738eb63dbe7ee8600cef1893dc10c9ee"
+  },
+  "quality_criterion": "mean"
+}

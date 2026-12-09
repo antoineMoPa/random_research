@@ -1,8 +1,10 @@
 """Compare image-conditioned six views and 3D renders against held-out mesh views."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 from statistics import mean
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import torch
@@ -10,12 +12,15 @@ import trimesh
 
 from .backgrounds import PATTERNED_RECIPE, backdrop, source_objects
 from .core import BACKGROUND, FACES, ISO, Config, Cycle, render_field
+from .data import embed_prompt_variations, surface_field
 from .deformation import Deformation, FAMILIES, RECIPE as DEFORMATION_RECIPE, draw_deformations, forward_points
 from .framing import CONDITIONS as FRAMING_CONDITIONS, RECIPE as FRAMING_RECIPE, draw_framing, scale_source
-from .image_pose import RECIPE, camera_transform, render_source, translate
+from .image_pose import RECIPE, camera_transform, render_source, rotate_fields, translate
 from .mesh import load_object, normalized_object, render_mesh
 from .multiview_corruption import MODES, corrupt_atlases, pack_views, recipe as corruption_recipe
+from .orbit_sources import orbit_bank
 from .reporting import write_json
+from .source_degradation import MODES as SOURCE_DEGRADATIONS, degrade_sources
 
 NOVEL = ((31, 17), (211, -23), (77, 52))
 SEEN = ('Car', 'Bench', 'Apple', 'Espresso machine', 'City bus', 'Fox', 'Sailboat', 'Wheelchair')
@@ -25,6 +30,7 @@ TRIALS = 3
 PATTERN_CONDITIONS = ('white_noise', 'stripes')
 ANGLE_BANDS = (('moderate_angles', 20, 35), ('wide_angles', 40, 70))
 ANGLE_EVALUATION_SEED = 59027
+SURFACE_OPACITY_THRESHOLD = 0.1
 
 
 def tomato():
@@ -168,7 +174,7 @@ def foreground_error(rgb, target, alpha):
 
 
 @torch.no_grad()
-def score(model, inputs, multi, novel, iso, *, collect_opacity=False, from_multiview=False):
+def score(model, inputs, multi, novel, iso, *, collect_opacity=False, from_multiview=False, voxel_target=None):
     side = model.config.image_side
     atlas = inputs if from_multiview else model.run(inputs, start='image_to_multiview', end='image_to_multiview')
     fields = model.run(atlas, start='multiview_to_field', end='multiview_to_field')
@@ -177,6 +183,11 @@ def score(model, inputs, multi, novel, iso, *, collect_opacity=False, from_multi
     learned = model.run(fields, start='field_to_image', end='field_to_image')
     scores = dict(six_view_rgb_rmse=foreground_error(views, *multi),
                   learned_iso_rgb_rmse=foreground_error(learned, *iso))
+    if voxel_target is not None:
+        predicted = fields[..., 3] >= SURFACE_OPACITY_THRESHOLD
+        truth = voxel_target >= SURFACE_OPACITY_THRESHOLD
+        intersection = (predicted & truth).flatten(1).sum(1)
+        scores['surface_voxel_iou'] = intersection / (predicted | truth).flatten(1).sum(1).clamp_min(1)
     renders, rgb_errors, ious, opacities = [], [], [], []
     for index, (yaw, pitch) in enumerate(NOVEL):
         rgb, alpha = render_field(fields, yaw, pitch, side, return_alpha=True)
@@ -212,11 +223,12 @@ def preview(path, examples, headings):
 
 
 def evaluate(root, number, *, device='cpu', canonical_targets=False, deformations=False, wave_sweep=False,
-             patterned_backgrounds=False, framing=False, varied_angles=False):
+             patterned_backgrounds=False, framing=False, varied_angles=False, source_degradation=False,
+             model_orbits=False):
     data_root = root / 'radiance-fields-experiments/data'
     out = data_root / str(number)
     current = json.loads((out / 'provenance.json').read_text())
-    matched = bool(current.get('pose_matched_targets')) and not (canonical_targets or framing)
+    matched = bool(current.get('pose_matched_targets')) and not (canonical_targets or framing or source_degradation)
     prefix = 'canonical-' if canonical_targets and current.get('pose_matched_targets') else ''
     conditions, trials, seed = CONDITIONS, TRIALS, RECIPE['evaluation_seed']
     reference_frame = 'input_rotation' if matched else 'canonical'
@@ -227,6 +239,15 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
         prefix = 'varied-angles-'
         conditions = ('canonical', *(name for name, _, _ in ANGLE_BANDS))
         seed = ANGLE_EVALUATION_SEED
+    if source_degradation:
+        source_recipe = current['source_degradation']
+        prefix, conditions = 'degraded-source-', ('clean', *SOURCE_DEGRADATIONS)
+        reference_frame, seed = 'reference_view', source_recipe['evaluation_seed']
+    if model_orbits:
+        orbit_recipe = current['orbit_sources']
+        offsets = orbit_recipe['evaluation_offsets']
+        prefix, conditions, trials = 'model-orbit-', ('reference_orbit', 'other_orbit_angles'), len(offsets) - 1
+        seed = None  # Fixed cameras and held-out prompt wording.
     if framing:
         framing_recipe = current.get('image_framing', FRAMING_RECIPE)
         prefix, conditions, seed = 'framing-', ('canonical', *FRAMING_CONDITIONS), framing_recipe['evaluation_seed']
@@ -244,22 +265,23 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
     road_van_cohort = None
     if 'road_van' in current.get('extra_objects', []):
         road_van_cohort = 'road_van' if 'road_van' in previous.get('extra_objects', []) else 'added'
-    models = {}
-    for n in (parent, number):
+    def load_model(n):
         directory = data_root / str(n)
         record = json.loads((directory / 'provenance.json').read_text())
         model = Cycle(Config.from_dict(record['config']))
         state = torch.load(directory / record['checkpoint'], map_location='cpu', weights_only=True, mmap=True)
         model.load_state_dict(state['state'])
-        models[str(n)] = model.eval().to(device)
+        return model.eval().to(device)
+
+    models = {str(n): load_model(n) for n in (parent, number)}
     config = models[str(number)].config
     assert models[str(parent)].config == config
     data = torch.load(out / 'runs' / f'width{config.width}' / 'dataset.pt',
                       map_location='cpu', weights_only=True, mmap=True)
-    generator = torch.Generator().manual_seed(seed)
+    generator = torch.Generator().manual_seed(seed) if seed is not None else None
     pattern_seed = PATTERNED_RECIPE['pattern_evaluation_seed']
     pattern_generator = torch.Generator().manual_seed(pattern_seed) if patterned_backgrounds else None
-    cases, examples, view_examples = {'seen': {}, 'unseen': {}}, {}, {}
+    cases, examples, view_examples, unseen_fields = {}, {}, {}, {}
     blocks = [slice(0, 1), *(slice(start, start + trials)
                              for start in range(1, 1 + (len(conditions) - 1) * trials, trials))]
     example_families = {'Apple': 'lattice', 'Synthetic tomato': 'sine_scale', 'spruce': 'box', 'runabout': 'linear'}
@@ -274,8 +296,66 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
         example_families = {name: FRAMING_CONDITIONS[row % 3] for row, name in enumerate(example_families)}
     if varied_angles:
         example_families = dict.fromkeys(example_families, 'wide_angles')
-    for cohort, name, obj in cohorts(root, data, road_van_cohort=road_van_cohort):
+    evaluation_objects = cohorts(root, data, road_van_cohort=road_van_cohort)
+    if source_degradation:
+        example_families.update(Apple='rough_edge', spruce='compression', runabout='occlusion')
+        example_families['Synthetic tomato'] = 'overlay_noise'
+        if road_van_cohort:
+            example_families['Road van'] = 'blur'
+        evaluation_objects = list(evaluation_objects)
+        donor_rgba = torch.stack([render_source(obj, config.image_side, (0, 0, 0))
+                                  for _, _, obj in evaluation_objects])
+    if model_orbits:
+        evaluation_objects = list(evaluation_objects)
+        frozen = orbit_recipe.get('source_experiment', parent)
+        generator_record = json.loads((data_root / str(frozen) / 'provenance.json').read_text())
+        if frozen != parent and generator_record['checkpoint_sha256'] != orbit_recipe['source_checkpoint_sha256']:
+            raise ValueError('The orbit evaluation generator differs from the recorded source')
+        unknown = [entry for entry in evaluation_objects if entry[0] == 'unseen']
+        known = [entry for entry in evaluation_objects if entry[0] != 'unseen']
+        prompts = json.loads((data_root / generator_record['prompt_set']).read_text())
+        by_name = dict(zip(prompts['objects'], prompts['short_held_out']['short_alias']))
+        phrases = {name: 'A van' if name == 'Road van' else by_name[name] for _, name, _ in known}
+        evaluation_objects = known
+        example_families = dict.fromkeys(phrases, 'reference_orbit')
+        fixed = 'source_experiment' in orbit_recipe
+        if fixed:
+            evaluation_objects = known + unknown
+            example_families.update(dict.fromkeys((name for _, name, _ in unknown), 'reference_orbit'))
+        path = data_root / 'orbit-mix-sweep' / f'frozen-{frozen}-inputs.npz'
+        expected = dict(version=1, experiment=frozen, checkpoint=generator_record['checkpoint_sha256'],
+                        cameras=offsets, side=config.image_side, supersampling=orbit_recipe['render_supersampling'],
+                        objects=[name for _, name, _ in evaluation_objects], prompts=phrases)
+        if fixed and path.is_file():
+            with np.load(path, allow_pickle=False) as cache:
+                if json.loads(cache['metadata'].item()) != expected:
+                    raise ValueError('Stored orbit benchmark inputs do not match this experiment')
+                pixels = torch.from_numpy(cache['pixels'])
+        else:
+            generator_model = models[str(parent)] if frozen == parent else load_model(frozen)
+            embeddings = embed_prompt_variations([list(phrases.values())], root)
+            supersampling = orbit_recipe['render_supersampling']
+            generated = orbit_bank(generator_model, embeddings, offsets, supersampling=supersampling)[:, 0]
+            if fixed:
+                rgba = torch.stack([render_source(obj, config.image_side, (0, 0, 0)) for _, _, obj in unknown])
+                images = prompt_rgb(rgba, rgba.new_tensor(BACKGROUND))
+                unseen = orbit_bank(generator_model, images[None], offsets, start='image_to_multiview',
+                                    supersampling=supersampling)[:, 0]
+                generated = torch.cat((generated, unseen), dim=1)
+            del generator_model
+            pixels = (prompt_rgb(generated, generated.new_tensor(BACKGROUND)) * 255).round().to(torch.uint8)
+            if fixed:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with TemporaryDirectory(dir=path.parent) as temporary:
+                    staged = Path(temporary) / path.name
+                    np.savez_compressed(staged, pixels=pixels.numpy(), metadata=json.dumps(expected))
+                    staged.replace(path)
+        if pixels.shape != (len(offsets), len(evaluation_objects), config.image_side, config.image_side, 3):
+            raise ValueError('Unexpected orbit benchmark image size')
+        generated = pixels.float() / 255
+    for row, (cohort, name, obj) in enumerate(evaluation_objects):
         side = config.image_side
+        voxel_target = None
         if deformations:
             inputs, (multi, novel, iso) = deformed_cases(obj, side, generator, trials,
                                                        recipe=deformation_recipe, wave_sweep=wave_sweep)
@@ -284,30 +364,54 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
                 inputs = framed_cases(obj, side, generator, framing_recipe)
             elif varied_angles:
                 inputs, angles = varied_angle_cases(obj, side, generator)
+            elif model_orbits:
+                inputs = generated[:, row]
+                angles = torch.tensor([(*offset, 0) for offset in offsets[1:]])
+            elif source_degradation:
+                rgba = donor_rgba[row:row + 1]
+                image = prompt_rgb(rgba, rgba.new_tensor([17, 19, 26]) / 255)
+                allowed = [other != row and (cohort != 'unseen' or donor_cohort == 'unseen')
+                           for other, (donor_cohort, _, _) in enumerate(evaluation_objects)]
+                weights = torch.tensor(allowed, dtype=image.dtype).expand(trials, -1)
+                inputs = torch.cat([image, *(degrade_sources(image.expand(trials, -1, -1, -1),
+                    rgba[..., 3:].expand(trials, -1, -1, -1), donor_rgba, weights, generator,
+                    recipe=source_recipe, mode=mode)[0] for mode in SOURCE_DEGRADATIONS)])
             else:
                 inputs, angles = image_cases(obj, side, generator, pattern_generator)
             transforms = [None]
             reference_rows = torch.zeros(len(inputs), dtype=torch.long)
             if matched:
                 transforms.extend(camera_transform(degrees) for degrees in angles.tolist())
-                if varied_angles:
+                if varied_angles or model_orbits:
                     reference_rows = torch.arange(len(inputs))
                 else:
                     reference_rows[1 + TRIALS:] = torch.arange(1, TRIALS + 1).repeat(len(conditions) - 2)
             multi, novel, iso = [target_batch(obj, side, cameras, transforms, reference_rows)
                                  for cameras in ([camera[1:] for camera in FACES], NOVEL, [ISO])]
+            if varied_angles and cohort == 'unseen':
+                field = surface_field(obj, config.field_side, seed=ANGLE_EVALUATION_SEED + row).to(device)
+                if matched:
+                    transforms = torch.from_numpy(np.stack(transforms[1:])).to(field)
+                    poses = rotate_fields(field[None].expand(len(transforms), -1, -1, -1, -1), transforms)
+                    voxel_target = torch.cat((field[None, ..., 3], poses[..., 3]))
+                else:
+                    voxel_target = field[None, ..., 3].expand(len(inputs), -1, -1, -1)
         iso = tuple(value[:, 0] for value in iso)
         family = example_families.get(name, conditions[-1])
-        example_index = (blocks[conditions.index(family)].start if deformations or patterned_backgrounds or framing or varied_angles
+        example_index = (blocks[conditions.index(family)].start if deformations or patterned_backgrounds or framing or varied_angles or source_degradation or model_orbits
                          else len(inputs) - trials)
-        by_model, preview_renders, preview_views = {}, {}, {}
+        by_model, preview_renders, preview_views, reference_renders = {}, {}, {}, {}
         for label, model in models.items():
             values, opacities = {}, []
             for offset in range(0, len(inputs), 4):
                 block = slice(offset, offset + 4)
                 chunk = inputs[block].to(device)
                 targets = [tuple(value[block].to(device) for value in pair) for pair in (multi, novel, iso)]
-                metrics, renders, atlases, *alpha = score(model, chunk, *targets, collect_opacity=deformations)
+                occupancy = voxel_target[block] if voxel_target is not None else None
+                metrics, renders, atlases, *alpha = score(model, chunk, *targets, collect_opacity=deformations,
+                                                        voxel_target=occupancy)
+                if varied_angles and cohort == 'unseen' and offset == 0:
+                    reference_renders[label] = renders[0]
                 opacities.extend(alpha)
                 for metric, results in metrics.items():
                     values.setdefault(metric, []).extend(results)
@@ -326,6 +430,9 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
                 for condition, block in zip(conditions, blocks)
             }
         cases.setdefault(cohort, {})[name] = by_model
+        if reference_renders:
+            before, after = reference_renders[str(parent)], reference_renders[str(number)]
+            unseen_fields[name] = (inputs[0], novel[0][0, 0], before[0], after[0], novel[0][0, 1], before[1], after[1])
         if name in example_families:
             before, after = preview_renders[str(parent)], preview_renders[str(number)]
             examples[name] = (inputs[example_index], novel[0][example_index, 0], before[0], after[0],
@@ -351,16 +458,28 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
         metadata['framing_recipe'] = framing_recipe
     if varied_angles:
         metadata['angle_bands_degrees'] = ANGLE_BANDS
+        metadata['surface_voxel_opacity_threshold'] = SURFACE_OPACITY_THRESHOLD
+    if source_degradation:
+        metadata['source_degradation'] = source_recipe
+    if model_orbits:
+        metadata.update(source_experiment=frozen, source_checkpoint_sha256=generator_record['checkpoint_sha256'],
+                        camera_offsets=offsets, prompts=phrases,
+                        input_sha256=hashlib.sha256(pixels.numpy().tobytes()).hexdigest(),
+                        unseen_source='image_to_field' if fixed else None)
     write_json(out / f'{prefix}image-to-3d-scores.json', dict(parent=parent, experiment=number,
         reference_frame=reference_frame, evaluation_seed=seed, trials_per_perturbed_condition=trials,
         cameras=NOVEL, summary=summary, objects=cases, **metadata))
-    labels = {name: f"{name}\n{family.replace('_', ' ')}" if deformations or patterned_backgrounds or framing or varied_angles else name
+    labels = {name: f"{name}\n{family.replace('_', ' ')}" if deformations or patterned_backgrounds or framing or varied_angles or source_degradation else name
               for name, family in example_families.items()}
     preview(out / f'{prefix}image-to-3d-preview.webp', [(labels[name], examples[name]) for name in labels],
             ('Image prompt', 'Mesh · view 1', f'Exp. {parent}', f'Exp. {number}',
              'Mesh · view 2', f'Exp. {parent}', f'Exp. {number}'))
     preview(out / f'{prefix}image-to-multiview-preview.webp', [(labels[name], view_examples[name]) for name in labels],
             ('Image prompt', 'Mesh views', f'Exp. {parent} · six views', f'Exp. {number} · six views'))
+    if unseen_fields:
+        preview(out / 'unseen-field-reconstruction.webp', list(unseen_fields.items()),
+                ('Image prompt', 'Mesh · view 1', f'Exp. {parent}', f'Exp. {number}',
+                 'Mesh · view 2', f'Exp. {parent}', f'Exp. {number}'))
 
 
 def evaluate_corrupted_multiview(root, number, device):
@@ -419,6 +538,8 @@ def main():
     mode.add_argument('--framing', action='store_true', help='Evaluate source scale and perspective changes against original objects')
     mode.add_argument('--varied-angles', action='store_true', help='Evaluate independent moderate and wide camera angles')
     mode.add_argument('--corrupted-multiview', action='store_true', help='Compare field reconstruction from clean and corrupted six-view tiles')
+    mode.add_argument('--degraded-source', action='store_true', help='Evaluate single-image reconstruction under source degradation')
+    mode.add_argument('--model-orbits', action='store_true', help='Compare image-to-3D on the same frozen-parent orbit renders')
     args = parser.parse_args()
     torch.set_num_threads(4)
     root = Path(__file__).resolve().parents[3]
@@ -428,7 +549,7 @@ def main():
     evaluate(root, args.experiment, device=args.device,
              canonical_targets=args.canonical_targets, deformations=args.deformations, wave_sweep=args.wave_sweep,
              patterned_backgrounds=args.patterned_backgrounds, framing=args.framing,
-             varied_angles=args.varied_angles)
+             varied_angles=args.varied_angles, source_degradation=args.degraded_source, model_orbits=args.model_orbits)
 
 
 if __name__ == '__main__':

@@ -45,6 +45,20 @@ def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2))
 
 
+def unseen_field_rows(directory):
+    """Present paired reference-view scores for unseen meshes and their mean."""
+    directory = Path(directory)
+    scores = directory / 'varied-angles-image-to-3d-scores.json'
+    if not scores.is_file() or not (directory / 'unseen-field-reconstruction.webp').is_file():
+        return []
+    report = json.loads(scores.read_text())
+    models = tuple(str(report[key]) for key in ('parent', 'experiment'))
+    rows = [('Mean', report['summary']['unseen']), *report['objects']['unseen'].items()]
+    return [(name, *(' → '.join(f"{results[model]['canonical'][metric]:.4f}" for model in models)
+                     for metric in ('novel_rgb_rmse', 'novel_silhouette_iou', 'surface_voxel_iou')))
+            for name, results in rows]
+
+
 def save_prompt_set(data_root, prompts):
     """Save a shared prompt snapshot and return its path relative to the data root."""
     payload = json.dumps(prompts, indent=2).encode('utf-8')

@@ -12,6 +12,7 @@ import torch
 from torch.nn.functional import normalize
 
 from .core import render_field
+from .reporting import unseen_field_rows
 
 
 def _shape(tensor):
@@ -128,6 +129,7 @@ def standard_report_format(model, data, output, *, title="Radiance cycle · Full
     <img src="{figure_url}" alt="{caption}" width="{width}" height="{height}">
     <figcaption><a href="{figure_url}">Open the full-resolution image</a></figcaption>
   </figure>
+{_unseen_field_section(output.parent)}
 </main>
 </body>
 </html>
@@ -135,3 +137,33 @@ def standard_report_format(model, data, output, *, title="Radiance cycle · Full
         webp.replace(figure_path)
         page.replace(output)
     return output
+
+
+def _unseen_field_section(directory):
+    rows = unseen_field_rows(directory)
+    if not rows:
+        return ''
+    body = '\n'.join('<tr><th scope="row">' + escape(name) + '</th><td>' + '</td><td>'.join(values) + '</td></tr>'
+                     for name, *values in rows)
+    return f'''  <section id="unseen-fields" aria-labelledby="unseen-fields-title">
+    <h2 id="unseen-fields-title">Unseen-object field reconstruction</h2>
+    <p>Both models receive the same single image for each held-out mesh. RGB error and silhouette overlap use three novel views. Surface voxel IoU compares the predicted field and mesh-derived surface grid at an opacity threshold of 0.1.</p>
+    <figure><img src="unseen-field-reconstruction.webp" alt="Source images, reference mesh views, and field renders for every held-out object"></figure>
+    <table>
+      <thead><tr><th>Object</th><th>Foreground RGB error ↓</th><th>Silhouette overlap ↑</th><th>Surface voxel IoU ↑</th></tr></thead>
+      <tbody>{body}</tbody>
+    </table>
+  </section>'''
+
+
+def update_unseen_field_report(output):
+    """Attach the completed unseen-field evaluation below an existing pipeline figure."""
+    output = Path(output)
+    page = output.read_text(encoding='utf-8')
+    section = _unseen_field_section(output.parent)
+    if not section or 'id="unseen-fields"' in page:
+        return
+    with TemporaryDirectory(dir=output.parent) as temporary:
+        staged = Path(temporary) / output.name
+        staged.write_text(page.replace('</main>', f'{section}\n</main>', 1), encoding='utf-8')
+        staged.replace(output)

@@ -126,7 +126,7 @@ def deformation_step(recipe, step):
 
 
 @torch.no_grad()
-def deformation_targets(data, step, xyz):
+def deformation_targets(data, step, xyz, *, return_alpha=False):
     fields = data['field']
     transforms = data['deformation_pose_transforms']
     device = fields.device
@@ -153,4 +153,5 @@ def deformation_targets(data, step, xyz):
     shifted = translate(iso, shifts)
     source = training_images(on_background(shifted), 1 - shifted[..., 3:], step,
                              recipe=data.get('background_recipe', BACKGROUND_RECIPE))
-    return source, (atlas, warped, on_background(iso))
+    targets = (atlas, warped, on_background(iso))
+    return (source, targets, shifted[..., 3:]) if return_alpha else (source, targets)

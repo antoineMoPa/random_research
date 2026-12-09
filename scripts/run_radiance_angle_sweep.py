@@ -35,6 +35,7 @@ sys.path.insert(0, str(DATA))
 
 from radiance_cycle.image_pose import angle_growth_recipe
 from radiance_cycle.multiview_corruption import recipe as corruption_recipe
+from radiance_cycle.reporting import unseen_field_rows
 
 
 def read(path):
@@ -83,6 +84,7 @@ def save_report(number, object_count):
     gate = read(out / 'quality-gate.json')
     comparison = read(out / 'relative-quality-gate.json')['mean_rmse_delta']
     angle = read(out / 'varied-angles-image-to-3d-scores.json')
+    parent = angle['parent']
     path = EXPERIMENTS / f'{number:06}.ipynb'
     notebook = nb.read(path, 4)
     notebook.metadata.radiance_experiment.update(status='complete', locked=True,
@@ -102,7 +104,7 @@ def save_report(number, object_count):
     ])
     for cohort, models in angle['summary'].items():
         for key, label in [('canonical', 'Reference view'), ('moderate_angles', '20°–35°'), ('wide_angles', '40°–70°')]:
-            old, new = (models[str(n)][key] for n in (number - 1, number))
+            old, new = (models[str(n)][key] for n in (parent, number))
             rgb = ' → '.join(f"{row['novel_rgb_rmse']:.4f}" for row in (old, new))
             shape = ' → '.join(f"{row['novel_silhouette_iou']:.4f}" for row in (old, new))
             rows.append(f"| {cohort.replace('_', ' ').capitalize()} | {label} | {rgb} | {shape} |")
@@ -122,12 +124,57 @@ def save_report(number, object_count):
                      '| Input | Novel-view RGB error | Silhouette overlap |', '| --- | ---: | ---: |'])
         for condition, label in (('clean', 'Clean'), ('wrong_camera', 'Wrong camera'),
                                  ('mixed_object', 'Mixed objects'), ('noise', 'Noisy tiles')):
-            old, new = (results[str(n)][condition] for n in (number - 1, number))
+            old, new = (results[str(n)][condition] for n in (parent, number))
             rows.append(f"| {label} | {old['novel_rgb_rmse']:.4f} → {new['novel_rgb_rmse']:.4f} | "
                         f"{old['novel_silhouette_iou']:.4f} → {new['novel_silhouette_iou']:.4f} |")
         rows.extend(['', f'[Per-object scores](data/{number}/corrupted-multiview-scores.json)'])
+    source_path = out / 'degraded-source-image-to-3d-scores.json'
+    if source_path.is_file():
+        results = read(source_path)['summary']['unseen']
+        rows.extend(['', '## Single-image reconstruction on eight held-out objects', '',
+                     'Both models receive the same single image for each condition. The mesh views and field targets stay clean.', '',
+                     '| Source image | Six-view RGB error | Novel-view RGB error | Novel silhouette overlap |',
+                     '| --- | ---: | ---: | ---: |'])
+        labels = {'clean': 'Clean', 'overlay': '10% object overlay', 'white_noise': 'White noise',
+                  'rough_edge': 'Rough alpha edge', 'occlusion': 'Partial occlusion', 'blur': 'Blur',
+                  'compression': 'Compression and color quantization', 'overlay_noise': 'Object overlay and noise'}
+        for condition, label in labels.items():
+            old, new = (results[str(n)][condition] for n in (parent, number))
+            changes = [f'{old[key]:.4f} → {new[key]:.4f}' for key in
+                       ('six_view_rgb_rmse', 'novel_rgb_rmse', 'novel_silhouette_iou')]
+            rows.append('| ' + ' | '.join([label, *changes]) + ' |')
+        links = [('Per-object scores', source_path.name), ('Generated six-view images', 'degraded-source-image-to-multiview-preview.webp')]
+        rows.extend(['', ' · '.join(f'[{label}](data/{number}/{name})' for label, name in links), '',
+                     f'<img src="data/{number}/degraded-source-image-to-3d-preview.webp" alt="Reconstruction comparison from degraded source images.">'])
+    orbit_path = out / 'model-orbit-image-to-3d-scores.json'
+    if orbit_path.is_file():
+        orbit = read(orbit_path)
+        results = orbit['summary']
+        generator = orbit.get('source_experiment', parent)
+        rows.extend(['', '## Reconstruction from model-generated orbit renders', '',
+                     f'Both models receive the same renders from frozen Experiment {generator}. The Road van uses “A van”.', '',
+                     '| Objects | Source orbit | Six-view RGB error | Novel-view RGB error | Silhouette overlap |',
+                     '| --- | --- | ---: | ---: | ---: |'])
+        for cohort, models in results.items():
+            for condition, name in (('reference_orbit', 'Default view'), ('other_orbit_angles', 'Two other views')):
+                before, after = (models[str(n)][condition] for n in (parent, number))
+                values = [f'{before[key]:.4f} → {after[key]:.4f}' for key in
+                          ('six_view_rgb_rmse', 'novel_rgb_rmse', 'novel_silhouette_iou')]
+                rows.append('| ' + ' | '.join([cohort.replace('_', ' ').capitalize(), name, *values]) + ' |')
+        rows.extend(['', f'[Per-object scores](data/{number}/{orbit_path.name})', '',
+                     f'<img src="data/{number}/model-orbit-image-to-3d-preview.webp" alt="Field reconstruction from parent-generated source images.">'])
     notebook.cells = [notebook.cells[0], nb.v4.new_markdown_cell('\n'.join(rows)),
                       pipeline_table_cell(number, object_count)]
+    held_out = unseen_field_rows(out)
+    if held_out:
+        section = ['## Unseen-object field reconstruction', '',
+                   'Both models receive the same single image for each held-out mesh. RGB and silhouette scores use three novel views. '
+                   'Surface voxel IoU uses the mesh-derived grid and a fixed opacity threshold of 0.1.', '',
+                   f'<img src="data/{number}/unseen-field-reconstruction.webp" alt="Source images, mesh references, and 3D field renders for the unseen objects.">', '',
+                   '| Object | Novel-view foreground RGB error ↓ | Novel-view silhouette overlap ↑ | Surface voxel IoU ↑ |',
+                   '| --- | ---: | ---: | ---: |']
+        section.extend('| ' + ' | '.join(row) + ' |' for row in held_out)
+        notebook.cells.append(nb.v4.new_markdown_cell('\n'.join(section)))
     nb.validate(notebook)
     nb.write(notebook, path)
     run('scripts/build_notebooks.py', '--only', f'radiance-fields-experiments/{number:06}.ipynb')
@@ -149,7 +196,7 @@ def recover_pipeline(number, record):
                            title=f'Experiment {number} · Full radiance pipeline')
 
 
-def cleanup(number, record):
+def cleanup(number, record, *, pinned=(), extra_prune=()):
     viewer = EXPERIMENTS / 'model-viewer'
     digest = record['checkpoint_sha256']
     cache = viewer / 'models' / digest
@@ -169,7 +216,7 @@ def cleanup(number, record):
     best = min(accepted, key=lambda n: mean(
         row['objects'][name]['rmse'] for row in accepted[n][1].values() for name in sorted(shared)))
     latest = max(accepted)
-    keep = {artifact(n, accepted[n][0]['checkpoint']) for n in (latest, best)}
+    keep = {artifact(n, accepted[n][0]['checkpoint']) for n in (latest, best, *pinned)}
     for path in keep:
         with path.open('rb') as handle:
             n = int(path.relative_to(DATA).parts[0])
@@ -177,7 +224,7 @@ def cleanup(number, record):
                 raise ValueError(f'Checkpoint hash mismatch: {path}')
     if read(viewer / 'published/local-weights.json')['experiment'] != latest:
         raise ValueError('Local viewer does not point to the latest accepted model')
-    for n in (number - 1, number):
+    for n in {number - 1, number, record['parent_experiment'], *extra_prune}:
         p = read(artifact(n, 'provenance.json'))
         path = artifact(n, p['checkpoint'])
         recovery = path.parent.parent / 'time-limit.pt'

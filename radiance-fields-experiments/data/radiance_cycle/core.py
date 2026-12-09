@@ -234,7 +234,25 @@ class DirectField(nn.Module):
         return self.output(torch.cat((x,condition),-1)).sigmoid()
 
 
-def field_loss(prediction, target):
+def _field_error_sums(prediction, target):
+    opacity_error = prediction[..., 3] - target[..., 3]
+    squared = opacity_error.square()
+    occupied = target[..., 3] > 0
+    color = ((prediction[..., :3] - target[..., :3]).square() * occupied[..., None]).sum()
+    return torch.stack((squared.sum(), opacity_error.abs().sum(), (squared * occupied).sum(), color))
+
+
+def field_loss(prediction, target, *, block_size=None):
+    if block_size is not None:
+        from torch.utils.checkpoint import checkpoint
+
+        sums = torch.stack([
+            checkpoint(_field_error_sums, predicted, reference, use_reentrant=False)
+            for predicted, reference in zip(prediction.split(block_size), target.split(block_size))
+        ]).sum(0)
+        occupied = (target[..., 3] > 0).sum().clamp_min(1)
+        return ((sums[0] + 0.1 * sums[1]) / target[..., 3].numel()
+                + (sums[2] + sums[3] / 3) / occupied)
     alpha = F.mse_loss(prediction[...,3], target[...,3])+0.1*F.l1_loss(prediction[...,3], target[...,3])
     # Sparse fields: pay equal attention to occupied and empty voxels. RGB is
     # meaningful only where the reference contains material.

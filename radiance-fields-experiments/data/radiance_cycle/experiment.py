@@ -14,6 +14,8 @@ from .deformation import coordinate_grid, deformation_targets
 from .framing import framed_training_images
 from .image_pose import MATCHED_TARGETS, RECIPE as POSE_RECIPE, posed_training_images, rotate_fields, sample_poses
 from .multiview_corruption import corrupt_atlases
+from .orbit_sources import orbit_batch, training_orbit
+from .source_degradation import degrade_sources
 
 
 class CheckpointPolicy(Enum):
@@ -31,7 +33,7 @@ def targets(data):
 
 
 def cycle_losses(model, data, teacher=False, text_input=None, image_input=None, image_targets=None,
-                 multiview_corruption=None):
+                 multiview_corruption=None, predicted_field_rows=None, retrieval_input=None, field_block_size=None):
     values = targets(data)
     if text_input is None:
         text_input = values[0]
@@ -42,11 +44,17 @@ def cycle_losses(model, data, teacher=False, text_input=None, image_input=None, 
         atlas = values[2]
         if multiview_corruption is not None:
             atlas = corrupt_atlases(atlas, multiview_corruption)
-        inputs = (text_input, image_input, atlas, values[3], image_input)
-        outputs = {name:model.stages[name](value) for name,value in zip(STAGES,inputs)}
+        text_image = model.stages['text_to_image'](text_input)
+        predicted_atlas = model.stages['image_to_multiview'](image_input)
+        if predicted_field_rows is not None:
+            atlas = torch.where(predicted_field_rows[:, None, None, None], predicted_atlas, atlas)
+        outputs = dict(text_to_image=text_image, image_to_multiview=predicted_atlas,
+                       multiview_to_field=model.stages['multiview_to_field'](atlas),
+                       field_to_image=model.stages['field_to_image'](values[3]),
+                       image_to_text=model.stages['image_to_text'](image_input if retrieval_input is None else retrieval_input))
     else:
         outputs = model(text_input)
-    losses = {name:field_loss(outputs[name],values[i+1]) if i==2 else F.mse_loss(outputs[name],values[i+1])
+    losses = {name:field_loss(outputs[name],values[i+1],block_size=field_block_size) if i==2 else F.mse_loss(outputs[name],values[i+1])
               for i,name in enumerate(STAGES)}
     # Explicit reconstruction of the first *predicted* image, in addition to
     # supervising both images against the isometric mesh view.
@@ -132,7 +140,9 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
         torch.set_rng_state(saved['cpu_rng'].cpu())
         if device == 'cuda' and saved.get('cuda_rng') is not None:
             torch.cuda.set_rng_state(saved['cuda_rng'].cpu())
-    return _fit_cycle(model, data, directory, optimizer, list(saved['history']),
+    history = list(saved['history'])
+    del saved
+    return _fit_cycle(model, data, directory, optimizer, history,
                       (('post_joint', steps),), report_every, deadline=deadline,
                       checkpoint_policy=checkpoint_policy, text_dropout=text_dropout, start_step=start_step)
 
@@ -160,6 +170,9 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
     xyz = coordinate_grid(data['field']) if 'deformation_pose_transforms' in data else None
     background_recipe = data.get('background_recipe', BACKGROUND_RECIPE)
     framing_every = data['framing_recipe']['every_steps'] if 'framing_recipe' in data else None
+    source_recipe = data.get('source_degradation')
+    orbit_recipe = data.get('orbit_sources')
+    field_block_size = 8 if high_resolution and orbit_recipe and 'training_percent' in orbit_recipe else None
     for phase,steps in phases:
         if phase=='joint':
             # Generated intermediates initially differ from teacher inputs.
@@ -180,10 +193,23 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
             text_input = F.dropout(text_input, p=text_dropout, training=model.training)
             image_input = None
             image_targets = None
-            if framing_every and step % framing_every == 0:
-                image_input = framed_training_images(data, step)
+            source_alpha = None
+            orbit_index, mesh_step = orbit_batch(step, framing_every, orbit_recipe)
+            orbit_step = orbit_index is not None
+            if orbit_step:
+                camera = (orbit_index - 1) % len(orbit_recipe['camera_offsets'])
+                image_input, source_alpha, image_targets = training_orbit(data, step, camera)
+            elif framing_every and mesh_step % framing_every == 0:
+                framed = framed_training_images(data, mesh_step, return_alpha=source_recipe is not None)
+                if source_recipe is not None:
+                    image_input, source_alpha = framed
+                else:
+                    image_input = framed
             elif xyz is not None:
-                image_input, image_targets = deformation_targets(data, step, xyz)
+                deformed = deformation_targets(data, step, xyz, return_alpha=source_recipe is not None)
+                image_input, image_targets = deformed[:2]
+                if source_recipe is not None:
+                    source_alpha = deformed[2]
             elif 'pose_target_atlases' in data:
                 image_input, pose_image, indices = sample_poses(
                     data['image'], data['source_pose_bank'], step,
@@ -204,7 +230,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                                               recipe=background_recipe)
             losses, outputs = cycle_losses(model, data, teacher=phase=='independent',
                                            text_input=text_input, image_input=image_input,
-                                           image_targets=image_targets)
+                                           image_targets=image_targets, field_block_size=field_block_size)
             loss = sum(losses.values())
             if high_resolution:
                 if not torch.isfinite(loss):
@@ -213,9 +239,20 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 del outputs
             # Keep independent entry points usable after end-to-end fine-tuning.
             if phase in ('joint', 'post_joint'):
-                local, outputs = cycle_losses(model, data, teacher=True, image_input=image_input,
+                source = image_input
+                predicted_rows = None
+                if source_recipe is not None:
+                    generator = torch.Generator(device=source.device).manual_seed(source_recipe['seed'] + step)
+                    source, predicted_rows = degrade_sources(source, source_alpha, data['source_overlay_rgba'],
+                        data['source_overlay_weights'], generator, recipe=source_recipe)
+                if orbit_step:
+                    predicted_rows = torch.ones(len(source), device=source.device, dtype=torch.bool)
+                local, outputs = cycle_losses(model, data, teacher=True, image_input=source,
                                               image_targets=image_targets,
-                                              multiview_corruption=data.get('multiview_corruption'))
+                                              multiview_corruption=data.get('multiview_corruption'),
+                                              predicted_field_rows=predicted_rows,
+                                              retrieval_input=data['image'] if orbit_step else image_input,
+                                              field_block_size=field_block_size)
                 auxiliary = 0.5 * sum(local.values())
                 if high_resolution:
                     if not torch.isfinite(auxiliary):
