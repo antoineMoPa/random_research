@@ -71,12 +71,16 @@ export function attachSurfaceEditor(surface, hooks) {
         input.setSelectionRange(Math.min(dragAnchor, i), Math.max(dragAnchor, i), i < dragAnchor ? "backward" : "forward");
         onSelectionChange();
     });
-    surface.addEventListener("pointerup", (e) => {
+    // A drag ends on release, cancel or lost capture; without the last two, the grabbing cursor could stay forever.
+    const endBoxDrag = (e) => {
         if (drag?.moving)
             hooks.onBoxDrag(e.clientX - drag.x, e.clientY - drag.y, true);
         dragAnchor = null;
         drag = null;
-    });
+    };
+    surface.addEventListener("pointerup", endBoxDrag);
+    surface.addEventListener("pointercancel", endBoxDrag);
+    surface.addEventListener("lostpointercapture", endBoxDrag);
     // Double click selects a word.
     surface.addEventListener("dblclick", () => {
         if (!getLayout())
