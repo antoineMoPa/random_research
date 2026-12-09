@@ -28,6 +28,8 @@ def main():
     parser.add_argument('--patterned-backgrounds', action='store_true', help='Include white noise and alternating stripes in training backgrounds')
     parser.add_argument('--short-prompts', action='store_true', help='Add short labels and aliases that share existing targets')
     parser.add_argument('--normalize-framing', action='store_true', help='Train source-only scale and perspective changes against the original objects')
+    parser.add_argument('--multiview-mix', type=int, choices=range(1, 101), metavar='PERCENT',
+                        help='Fraction of field-decoder training inputs with corrupted multiview tiles')
     parser.add_argument('--launch-deadline', type=int, help='UTC epoch seconds for the last training launch')
     parser.add_argument('--wait-for-parent', action='store_true')
     args = parser.parse_args()
@@ -74,7 +76,7 @@ def main():
             deform_images=args.image_deformations, broad_deformation_waves=args.broad_deformation_waves,
             deformation_replay_steps=args.deformation_replay_steps, patterned_backgrounds=args.patterned_backgrounds,
             short_prompts=args.short_prompts, normalize_framing=args.normalize_framing,
-            angle_growth_round=args.angle_growth_round)
+            angle_growth_round=args.angle_growth_round, multiview_mix=args.multiview_mix)
         out = root / 'radiance-fields-experiments/data' / str(args.number)
         standard_report_format(model, data, out / 'pipeline-preview.html',
                                title=f'Experiment {args.number} · Full radiance pipeline')

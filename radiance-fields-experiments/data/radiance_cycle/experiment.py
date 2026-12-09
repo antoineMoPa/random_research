@@ -13,6 +13,7 @@ from .core import (Config, Cycle, DirectField, STAGES, field_loss, render_field,
 from .deformation import coordinate_grid, deformation_targets
 from .framing import framed_training_images
 from .image_pose import MATCHED_TARGETS, RECIPE as POSE_RECIPE, posed_training_images, rotate_fields, sample_poses
+from .multiview_corruption import corrupt_atlases
 
 
 class CheckpointPolicy(Enum):
@@ -29,7 +30,8 @@ def targets(data):
     return (data['text'],data['image'],data['multiview'],data['field'],data['image'],data['text'])
 
 
-def cycle_losses(model, data, teacher=False, text_input=None, image_input=None, image_targets=None):
+def cycle_losses(model, data, teacher=False, text_input=None, image_input=None, image_targets=None,
+                 multiview_corruption=None):
     values = targets(data)
     if text_input is None:
         text_input = values[0]
@@ -37,7 +39,10 @@ def cycle_losses(model, data, teacher=False, text_input=None, image_input=None, 
         if image_targets is not None:
             values = (*values[:2], *image_targets, values[-1])
         image_input = values[1] if image_input is None else image_input
-        inputs = (text_input, image_input, *values[2:4], image_input)
+        atlas = values[2]
+        if multiview_corruption is not None:
+            atlas = corrupt_atlases(atlas, multiview_corruption)
+        inputs = (text_input, image_input, atlas, values[3], image_input)
         outputs = {name:model.stages[name](value) for name,value in zip(STAGES,inputs)}
     else:
         outputs = model(text_input)
@@ -209,7 +214,8 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
             # Keep independent entry points usable after end-to-end fine-tuning.
             if phase in ('joint', 'post_joint'):
                 local, outputs = cycle_losses(model, data, teacher=True, image_input=image_input,
-                                              image_targets=image_targets)
+                                              image_targets=image_targets,
+                                              multiview_corruption=data.get('multiview_corruption'))
                 auxiliary = 0.5 * sum(local.values())
                 if high_resolution:
                     if not torch.isfinite(auxiliary):

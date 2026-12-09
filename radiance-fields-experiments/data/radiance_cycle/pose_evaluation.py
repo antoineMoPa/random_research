@@ -14,6 +14,7 @@ from .deformation import Deformation, FAMILIES, RECIPE as DEFORMATION_RECIPE, dr
 from .framing import CONDITIONS as FRAMING_CONDITIONS, RECIPE as FRAMING_RECIPE, draw_framing, scale_source
 from .image_pose import RECIPE, camera_transform, render_source, translate
 from .mesh import load_object, normalized_object, render_mesh
+from .multiview_corruption import MODES, corrupt_atlases, pack_views, recipe as corruption_recipe
 from .reporting import write_json
 
 NOVEL = ((31, 17), (211, -23), (77, 52))
@@ -167,9 +168,9 @@ def foreground_error(rgb, target, alpha):
 
 
 @torch.no_grad()
-def score(model, inputs, multi, novel, iso, *, collect_opacity=False):
+def score(model, inputs, multi, novel, iso, *, collect_opacity=False, from_multiview=False):
     side = model.config.image_side
-    atlas = model.run(inputs, start='image_to_multiview', end='image_to_multiview')
+    atlas = inputs if from_multiview else model.run(inputs, start='image_to_multiview', end='image_to_multiview')
     fields = model.run(atlas, start='multiview_to_field', end='multiview_to_field')
     # Undo the two-row atlas layout for per-view foreground scores.
     views = atlas.reshape(len(atlas), 2, side, 3, side, 3).transpose(2, 3).reshape(-1, 6, side, side, 3)
@@ -362,6 +363,50 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
             ('Image prompt', 'Mesh views', f'Exp. {parent} · six views', f'Exp. {number} · six views'))
 
 
+def evaluate_corrupted_multiview(root, number, device):
+    data_root = root / 'radiance-fields-experiments/data'
+    out = data_root / str(number)
+    record = json.loads((out / 'provenance.json').read_text())
+    parent = record['parent_experiment']
+    config = Config.from_dict(record['config'])
+    side = config.image_side
+    data = torch.load(out / 'runs' / f'width{config.width}' / 'dataset.pt', weights_only=True, mmap=True)
+    objects = [(name, obj) for cohort, name, obj in cohorts(root, data) if cohort == 'unseen']
+    multi, novel, iso = (
+        tuple(torch.stack(values) for values in zip(*(target_images(obj, side, cameras) for _, obj in objects)))
+        for cameras in ([camera[1:] for camera in FACES], NOVEL, [ISO])
+    )
+    iso = tuple(value[:, 0] for value in iso)
+    atlas = pack_views(multi[0])
+    settings = corruption_recipe(100)
+    seed = 63027
+    generator = torch.Generator().manual_seed(seed)
+    inputs = {'clean': [atlas]}
+    for mode in MODES:
+        inputs[mode] = [corrupt_atlases(atlas, settings, generator=generator, mode=mode)
+                        for _ in range(TRIALS)]
+    cases, summary = {}, {}
+    metrics = ('novel_rgb_rmse', 'novel_silhouette_iou')
+    targets = [tuple(value.to(device) for value in pair) for pair in (multi, novel, iso)]
+    for n in (parent, number):
+        directory = data_root / str(n)
+        checkpoint = json.loads((directory / 'provenance.json').read_text())['checkpoint']
+        model = Cycle(config)
+        state = torch.load(directory / checkpoint, weights_only=True, map_location='cpu', mmap=True)
+        model.load_state_dict(state['state'])
+        model.eval().to(device)
+        cases[str(n)], summary[str(n)] = {}, {}
+        for condition, draws in inputs.items():
+            values = [score(model, draw.to(device), *targets, from_multiview=True)[0] for draw in draws]
+            rows = {name: {metric: mean(draw[metric][i] for draw in values) for metric in metrics}
+                    for i, (name, _) in enumerate(objects)}
+            cases[str(n)][condition] = rows
+            summary[str(n)][condition] = {metric: mean(row[metric] for row in rows.values()) for metric in metrics}
+        del model, state
+    write_json(out / 'corrupted-multiview-scores.json', dict(parent=parent, experiment=number, seed=seed,
+        trials_per_corruption=TRIALS, cameras=NOVEL, corruption=settings, summary=summary, objects=cases))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('experiment', type=int)
@@ -373,9 +418,14 @@ def main():
     mode.add_argument('--patterned-backgrounds', action='store_true', help='Also evaluate white-noise and striped source backgrounds')
     mode.add_argument('--framing', action='store_true', help='Evaluate source scale and perspective changes against original objects')
     mode.add_argument('--varied-angles', action='store_true', help='Evaluate independent moderate and wide camera angles')
+    mode.add_argument('--corrupted-multiview', action='store_true', help='Compare field reconstruction from clean and corrupted six-view tiles')
     args = parser.parse_args()
     torch.set_num_threads(4)
-    evaluate(Path(__file__).resolve().parents[3], args.experiment, device=args.device,
+    root = Path(__file__).resolve().parents[3]
+    if args.corrupted_multiview:
+        evaluate_corrupted_multiview(root, args.experiment, args.device)
+        return
+    evaluate(root, args.experiment, device=args.device,
              canonical_targets=args.canonical_targets, deformations=args.deformations, wave_sweep=args.wave_sweep,
              patterned_backgrounds=args.patterned_backgrounds, framing=args.framing,
              varied_angles=args.varied_angles)

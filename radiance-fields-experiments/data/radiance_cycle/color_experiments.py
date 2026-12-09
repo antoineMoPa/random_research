@@ -431,7 +431,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                    image_backgrounds=False, image_pose=False, match_image_rotation=False,
                    expand_image_poses=False, deform_images=False, broad_deformation_waves=False,
                    deformation_replay_steps=None, patterned_backgrounds=False, short_prompts=False,
-                   normalize_framing=False, angle_growth_round=None):
+                   normalize_framing=False, angle_growth_round=None, multiview_mix=None):
     parent = number - 1 if parent is None else parent
     reuse_parent_recipe = preserve_dataset or (number >= ROAD_VAN_FIRST_EXPERIMENT and number not in RECIPES)
     support = root / 'radiance-fields-experiments/data'
@@ -458,6 +458,13 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         pose_recipe = angle_growth_recipe(angle_growth_round)
     image_pose = image_pose or match_image_rotation
     image_backgrounds = image_backgrounds or image_pose or patterned_backgrounds or normalize_framing
+    corruption = None
+    if multiview_mix is not None:
+        from .multiview_corruption import recipe as corruption_recipe
+
+        if not image_backgrounds or repair_steps:
+            raise ValueError('Multiview corruption requires an image-augmented continuation')
+        corruption = corruption_recipe(multiview_mix)
     background_recipe = PATTERNED_RECIPE if patterned_backgrounds else BACKGROUND_RECIPE
     if image_backgrounds and (not reuse_parent_recipe or field_side is not None or field_width is not None):
         raise ValueError('Image augmentation requires a continuation with the parent architecture')
@@ -598,6 +605,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             recipe['short_prompt_set'] = prompt_set
         if normalize_framing:
             recipe['framing'] = FRAMING_RECIPE
+        if corruption is not None:
+            recipe['multiview_corruption'] = corruption
         if recipe_path.exists() and read_json(recipe_path) != recipe:
             raise ValueError(f'Image augmentation recipe differs at {recipe_path}')
         if checkpoint.exists() and not recipe_path.exists():
@@ -633,6 +642,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             background_recipe, seed=background_recipe['seed'] + background_step_offset)
         if normalize_framing:
             training_data['framing_recipe'] = FRAMING_RECIPE
+        if corruption is not None:
+            training_data['multiview_corruption'] = corruption
     elif (run / 'image-background-recipe.json').exists():
         raise ValueError('Existing run uses image background augmentation')
     if checkpoint.exists():
@@ -806,6 +817,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         provenance['short_prompt_variations'] = True
     if normalize_framing:
         provenance['image_framing'] = FRAMING_RECIPE
+    if corruption is not None:
+        provenance['multiview_corruption'] = corruption
     if not require_per_object:
         provenance['quality_criterion'] = 'mean'
     with TemporaryDirectory(dir=out) as temporary:

@@ -1,4 +1,4 @@
-"""Increase source angle diversity from Experiment 58 until the frozen quality gate fails."""
+"""Sweep source angles or multiview corruption until the frozen quality gate fails."""
 import argparse
 import filecmp
 import hashlib
@@ -34,6 +34,7 @@ SUITES = (
 sys.path.insert(0, str(DATA))
 
 from radiance_cycle.image_pose import angle_growth_recipe
+from radiance_cycle.multiview_corruption import recipe as corruption_recipe
 
 
 def read(path):
@@ -54,25 +55,8 @@ def scores_ready(out, prefix):
         'image-to-3d-scores.json', 'image-to-3d-preview.webp', 'image-to-multiview-preview.webp'))
 
 
-def prepare_notebook(number, parent):
+def prepare_notebook(number, source, object_count):
     path = EXPERIMENTS / f'{number:06}.ipynb'
-    round_number = number - BASELINE
-    recipe = angle_growth_recipe(round_number)
-    previous = parent['image_pose']
-    source = (
-        f'# Experiment {number} · Broader camera angles\n\n'
-        f"Continue Experiment {number - 1} with {parent['object_count']} entries. "
-        f"Increase poses per object from {previous['perturbed_views_per_object']} to "
-        f"{recipe['perturbed_views_per_object']} and the angle bound from {previous['max_angle_degrees']:.3g}° "
-        f"to {recipe['max_angle_degrees']:.3g}° around the reference view. "
-        'Preserve earlier poses and append independent views farther from that view. '
-        'Extremely wide ranges stay within the camera’s valid yaw, pitch, and roll ranges.\n\n'
-        f"Train for {STEPS:,} steps at {parent['learning_rate']}. Keep the dataset, model size, "
-        'source backgrounds, framing examples, deformation settings, and short prompts.\n\n'
-        f'```bash\nscripts/run_radiance_gpu.sh {number} --parent {number - 1} --steps {STEPS} '
-        f"--learning-rate {parent['learning_rate']} {' '.join(FLAGS)} "
-        f'--angle-growth-round {round_number}\n```'
-    )
     if path.exists():
         notebook = nb.read(path, 4)
         if notebook.metadata.radiance_experiment.get('number') != number:
@@ -81,18 +65,28 @@ def prepare_notebook(number, parent):
         notebook = nb.read(EXPERIMENTS / f'{number - 1:06}.ipynb', 4)
     notebook.cells = [nb.v4.new_markdown_cell(source)]
     notebook.metadata.radiance_experiment = dict(
-        number=number, object_count=parent['object_count'], status='draft', locked=False, quality_criterion='mean')
+        number=number, object_count=object_count, status='draft', locked=False, quality_criterion='mean')
     nb.write(notebook, path)
 
 
-def save_report(number):
+def pipeline_table_cell(number, object_count):
+    return nb.v4.new_markdown_cell(
+        f'## Full radiance pipeline\n\n'
+        f'[Open the full-resolution report](data/{number}/pipeline-preview.html)\n\n'
+        f'<img src="data/{number}/pipeline-preview.webp" alt="Full radiance pipeline table for all {object_count} training entries.">',
+        metadata={'tags': ['full-pipeline-preview']},
+    )
+
+
+def save_report(number, object_count):
     out = DATA / str(number)
     gate = read(out / 'quality-gate.json')
     comparison = read(out / 'relative-quality-gate.json')['mean_rmse_delta']
     angle = read(out / 'varied-angles-image-to-3d-scores.json')
     path = EXPERIMENTS / f'{number:06}.ipynb'
     notebook = nb.read(path, 4)
-    notebook.metadata.radiance_experiment.update(status='complete', locked=True, quality_accepted=gate['passed'])
+    notebook.metadata.radiance_experiment.update(status='complete', locked=True,
+                                                object_count=object_count, quality_accepted=gate['passed'])
     rows = [
         '## Quality gate', '', f"**{'Passed' if gate['passed'] else 'Failed'}**", '',
         '| Prompt group | Mean RGB error | Limit | Change from parent |', '| --- | ---: | ---: | ---: |',
@@ -120,7 +114,20 @@ def save_report(number):
     ]
     rows.extend(['', ' · '.join(f'[{label}](data/{number}/{name})' for label, name in links), '',
                  f'<img src="data/{number}/varied-angles-image-to-3d-preview.webp" alt="Held-out views with varied angles.">'])
-    notebook.cells = [notebook.cells[0], nb.v4.new_markdown_cell('\n'.join(rows))]
+    corruption_path = out / 'corrupted-multiview-scores.json'
+    if corruption_path.is_file():
+        results = read(corruption_path)['summary']
+        rows.extend(['', '## Field reconstruction from held-out six-view inputs', '',
+                     'The parent and candidate receive identical atlas tiles. Lower RGB error and higher silhouette overlap are better.', '',
+                     '| Input | Novel-view RGB error | Silhouette overlap |', '| --- | ---: | ---: |'])
+        for condition, label in (('clean', 'Clean'), ('wrong_camera', 'Wrong camera'),
+                                 ('mixed_object', 'Mixed objects'), ('noise', 'Noisy tiles')):
+            old, new = (results[str(n)][condition] for n in (number - 1, number))
+            rows.append(f"| {label} | {old['novel_rgb_rmse']:.4f} → {new['novel_rgb_rmse']:.4f} | "
+                        f"{old['novel_silhouette_iou']:.4f} → {new['novel_silhouette_iou']:.4f} |")
+        rows.extend(['', f'[Per-object scores](data/{number}/corrupted-multiview-scores.json)'])
+    notebook.cells = [notebook.cells[0], nb.v4.new_markdown_cell('\n'.join(rows)),
+                      pipeline_table_cell(number, object_count)]
     nb.validate(notebook)
     nb.write(notebook, path)
     run('scripts/build_notebooks.py', '--only', f'radiance-fields-experiments/{number:06}.ipynb')
@@ -198,12 +205,43 @@ def launch_flags(source, deadline):
     return ('--launch-deadline', str(deadline))
 
 
-def main(launch_deadline=None):
-    for number in count(BASELINE + 1):
+def main(launch_deadline=None, *, multiview_sweep=False):
+    baseline = 62 if multiview_sweep else BASELINE
+    steps = 650 if multiview_sweep else STEPS
+    for number in count(baseline + 1):
         out = DATA / str(number)
         parent = read(artifact(number - 1, 'provenance.json'))
         provenance = out / 'provenance.json'
-        recipe = angle_growth_recipe(number - BASELINE)
+        angle_round = 4 if multiview_sweep else number - baseline
+        pose_recipe = angle_growth_recipe(angle_round)
+        command = (
+            'scripts/run_radiance_gpu.py', str(number), '--parent', str(number - 1),
+            '--steps', str(steps), '--learning-rate', str(parent['learning_rate']),
+            *FLAGS, '--angle-growth-round', str(angle_round),
+        )
+        if multiview_sweep:
+            percent = 5 * (number - baseline)
+            if percent > 100:
+                print('Multiview mix reached 100%. Stopping the sweep.', flush=True)
+                return
+            corruption = corruption_recipe(percent)
+            command += ('--multiview-mix', str(percent))
+            title = 'Robustness to corrupted multiview inputs'
+            change = (
+                f'Corrupt {percent}% of six-view inputs to the field decoder during training. '
+                'Randomly select one or two camera tiles in each chosen input and substitute tiles from the wrong camera, '
+                'mix in a different object, or add pixel noise. The field target still matches the original object. '
+                'Keep the parent’s camera-angle recipe.'
+            )
+        else:
+            previous = parent['image_pose']
+            title = 'Broader camera angles'
+            change = (
+                f"Increase poses per object from {previous['perturbed_views_per_object']} to "
+                f"{pose_recipe['perturbed_views_per_object']} and the angle bound from "
+                f"{previous['max_angle_degrees']:.3g}° to {pose_recipe['max_angle_degrees']:.3g}° around the reference view. "
+                'Keep earlier poses and add independent views farther from the reference view, within valid camera limits.'
+            )
         if not provenance.is_file():
             source = out / 'runs' / f"width{parent['config']['width']}" / 'source.json'
             try:
@@ -211,12 +249,14 @@ def main(launch_deadline=None):
             except TimeoutError:
                 print(f'Launch cutoff reached before Experiment {number}. Stopping the sweep.', flush=True)
                 return
-            prepare_notebook(number, parent)
-            command = (
-                'scripts/run_radiance_gpu.py', str(number), '--parent', str(number - 1),
-                '--steps', str(STEPS), '--learning-rate', str(parent['learning_rate']),
-                *FLAGS, '--angle-growth-round', str(number - BASELINE),
+            notebook_source = (
+                f'# Experiment {number} · {title}\n\n'
+                f"Continue Experiment {number - 1} with {parent['object_count']} entries. {change}\n\n"
+                f"Train for {steps:,} steps at {parent['learning_rate']}. Keep the dataset, model size, "
+                'source backgrounds, framing examples, deformation settings, and short prompts.\n\n'
+                f"```bash\nscripts/run_radiance_gpu.sh {' '.join(command[1:])}\n```"
             )
+            prepare_notebook(number, notebook_source, parent['object_count'])
             for attempt in range(3):
                 try:
                     run(*command, *launch_flags(source, launch_deadline))
@@ -237,8 +277,10 @@ def main(launch_deadline=None):
                         raise
                     print(f'Resuming interrupted Experiment {number}.', flush=True)
         record = read(provenance)
-        if record['image_pose'] != recipe or record['parent_experiment'] != number - 1:
+        if record['image_pose'] != pose_recipe or record['parent_experiment'] != number - 1:
             raise ValueError(f'Experiment {number} belongs to a different continuation')
+        if multiview_sweep and record.get('multiview_corruption') != corruption:
+            raise ValueError(f'Experiment {number} has a different multiview recipe')
         gate = read(out / 'quality-gate.json')
         groups = gate['prompts']
         required = {'canonical', 'held_out_1', 'held_out_2', 'held_out_3'}
@@ -247,14 +289,18 @@ def main(launch_deadline=None):
                        for row in groups.values())
         if set(groups) != required or record['quality_accepted'] != gate['passed'] or gate['passed'] != measured:
             raise ValueError(f'Experiment {number} has inconsistent quality evidence')
-        complete = (out / 'index.html').is_file() and all(scores_ready(out, prefix) for prefix, _ in SUITES)
+        corruption_ready = (out / 'corrupted-multiview-scores.json').is_file()
+        complete = ((out / 'index.html').is_file() and all(scores_ready(out, prefix) for prefix, _ in SUITES)
+                    and (not multiview_sweep or corruption_ready))
         if not complete:
             if not all((out / f'pipeline-preview.{ext}').is_file() for ext in ('html', 'webp')):
                 recover_pipeline(number, record)
             for prefix, flag in SUITES:
                 if not scores_ready(out, prefix):
                     run('-m', 'radiance_cycle.pose_evaluation', str(number), '--device', 'cuda', flag)
-            save_report(number)
+            if multiview_sweep and not corruption_ready:
+                run('-m', 'radiance_cycle.pose_evaluation', str(number), '--device', 'cuda', '--corrupted-multiview')
+            save_report(number, record['object_count'])
         if record['quality_accepted'] and artifact(number, record['checkpoint']).is_file():
             later = artifact(number + 1, 'provenance.json').is_file()
             if not later:
@@ -269,4 +315,6 @@ def main(launch_deadline=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--launch-deadline', type=int, help='UTC epoch seconds for the new experiment cutoff')
-    main(parser.parse_args().launch_deadline)
+    parser.add_argument('--multiview-sweep', action='store_true', help='Increase the field decoder corruption mix from Experiment 62')
+    args = parser.parse_args()
+    main(args.launch_deadline, multiview_sweep=args.multiview_sweep)
