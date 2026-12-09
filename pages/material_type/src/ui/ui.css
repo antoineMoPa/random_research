@@ -1,0 +1,80 @@
+#ui { position: fixed; inset: 0; pointer-events: none; font: 12px/1.3 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif; color: #e9e9ec; }
+#ui > * { pointer-events: auto; }
+
+/* Rail */
+.rail { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 7px; width: 38px; border-radius: 26px; background: rgba(22, 24, 32, 0.62); border: 1px solid rgba(255, 255, 255, 0.09); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); }
+.rail-button { width: 38px; height: 38px; border-radius: 19px; border: 0; background: transparent; color: #f1f1f3; font: 600 13px/1 inherit; font-family: inherit; display: grid; place-items: center; cursor: pointer; transition: background 0.12s; }
+.rail-button:hover { background: rgba(255, 255, 255, 0.08); }
+.rail-button.on { background: rgba(255, 255, 255, 0.16); }
+.rail-sep { width: 20px; height: 1px; background: rgba(255, 255, 255, 0.14); margin: 2px 0; }
+.rail.idle .rail-button:not(.add):not(.export):not(.backdrop) { opacity: 0.35; pointer-events: none; }
+.backdrop-dot { width: 18px; height: 18px; border-radius: 5px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8); }
+.material-dot { width: 20px; height: 20px; border-radius: 50%; background-size: 260%; background-position: center; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8); }
+.contour-ring { width: 13px; height: 13px; border-radius: 50%; border: 3px solid; }
+.contour-ring.none { border-style: dashed; border-width: 1.5px; width: 15px; height: 15px; }
+
+/* Popover */
+.popover { position: absolute; right: 70px; width: 248px; padding: 14px; border-radius: 16px; background: rgba(22, 24, 32, 0.72); border: 1px solid rgba(255, 255, 255, 0.09); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); opacity: 0; transform: translateX(6px); pointer-events: none; transition: opacity 0.12s, transform 0.12s; }
+.popover.open { opacity: 1; transform: none; pointer-events: auto; }
+.panel .label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #9a9ca7; margin: 12px 0 7px; }
+.panel .label:first-child { margin-top: 0; }
+.panel button { font-family: inherit; color: inherit; cursor: pointer; }
+
+.segment { display: flex; background: rgba(255, 255, 255, 0.07); border-radius: 9px; padding: 3px; gap: 2px; }
+.segment button { flex: 1; border: 0; background: transparent; padding: 6px 0; border-radius: 7px; font-size: 12px; font-weight: 500; color: #c9cad0; }
+.segment button.on { background: rgba(255, 255, 255, 0.17); color: #fff; }
+.segment.disabled, .dots.disabled { opacity: 0.35; pointer-events: none; }
+.rail-button[hidden] { display: none; }
+
+.dots { display: flex; flex-wrap: wrap; gap: 8px; }
+.dot { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.dot.on { box-shadow: 0 0 0 2px rgba(22, 24, 32, 0.9), 0 0 0 3.5px #fff; }
+input.dot.custom { appearance: none; -webkit-appearance: none; background: conic-gradient(#f44, #fd4, #4d6, #4cf, #64f, #f4c, #f44); cursor: pointer; }
+input.dot.custom::-webkit-color-swatch-wrapper { padding: 0; }
+input.dot.custom::-webkit-color-swatch { border: 0; border-radius: 50%; opacity: 0; }
+
+.font-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.font-grid .font { border: 0; background: rgba(255, 255, 255, 0.05); border-radius: 8px; padding: 7px 8px; font-size: 15px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.font-grid .font.on { background: rgba(255, 255, 255, 0.2); }
+.size-row { display: flex; align-items: center; gap: 10px; }
+.size { flex: 1; accent-color: #fff; }
+.size-value { width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: #c9cad0; }
+
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tile { border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.tile .swatch { width: 100%; aspect-ratio: 1; border-radius: 9px; background: #2a2d38 center / cover; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.tile.on .swatch { box-shadow: 0 0 0 2px #fff; }
+.tile-label { font-size: 10px; color: #b9bac1; }
+
+/* Selection frame */
+body.light-backdrop .frame { border-color: rgba(0, 0, 0, 0.45); }
+.frame { position: absolute; display: none; border: 1px dashed rgba(255, 255, 255, 0.55); border-radius: 4px; pointer-events: none !important; box-sizing: border-box; }
+.frame-edge { position: absolute; pointer-events: auto; cursor: move; }
+.frame-edge.top, .frame-edge.bottom { left: 0; right: 0; height: 12px; }
+.frame-edge.top { top: -7px; }
+.frame-edge.bottom { bottom: -7px; }
+.frame-edge.left, .frame-edge.right { top: 0; bottom: 0; width: 12px; }
+.frame-edge.left { left: -7px; }
+.frame-edge.right { right: -7px; }
+.frame-handle { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); pointer-events: auto; }
+.frame-handle.nw { left: -5px; top: -5px; cursor: nwse-resize; }
+.frame-handle.ne { right: -5px; top: -5px; cursor: nesw-resize; }
+.frame-handle.se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.frame-handle.sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+
+.panel [hidden] { display: none !important; }
+.size-row.disabled { opacity: 0.35; pointer-events: none; }
+.check-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: #d6d7dc; cursor: pointer; }
+.check-row input { accent-color: #fff; margin: 0; }
+.panel .primary { width: 100%; border: 0; border-radius: 9px; padding: 8px 0; background: #f1f1f3; color: #16181f; font-weight: 600; font-size: 12px; }
+.panel .primary:hover { background: #fff; }
+
+/* While a box is dragged or scaled, the cursor says so everywhere. */
+body.dragging, body.dragging * { cursor: grabbing !important; }
+body.scaling, body.scaling * { cursor: nwse-resize !important; }
+
+/* Material groups (Solid, Light, Signs) and a locked font */
+.tile-groups .group-label { font-size: 10px; color: #7d7f8a; margin: 8px 0 5px; }
+.tile-groups .group-label:first-child { margin-top: 0; }
+.font-grid.disabled { opacity: 0.35; pointer-events: none; }
+.font-note { font-size: 11px; color: #9a9ca7; margin-top: 6px; }
