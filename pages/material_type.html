@@ -6,7 +6,7 @@
 <title>Material Type</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Anton&family=Barlow+Condensed:wght@600&family=Bebas+Neue&family=Bungee&family=Fredoka:wght@700&family=Graduate&family=Lobster&family=Oswald:wght@700&family=Pacifico&family=Rye&family=Staatliches&display=block" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Anton&family=Barlow+Condensed:wght@600&family=Bebas+Neue&family=Bungee&family=Comfortaa:wght@700&family=Fredoka:wght@700&family=Graduate&family=Lobster&family=Oswald:wght@700&family=Pacifico&family=Rye&family=Sacramento&family=Staatliches&display=block" />
   <script type="module">var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -47,95 +47,6 @@ var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "sy
     fetch(link.href, fetchOpts);
   }
 })();
-const LAYER_PROFILES = {
-  brick: { label: "Brick", thicknessMm: 2.6, rollMm: 0.25, puff: 0, edgeSoftMm: 0.08, fuzzMm: 0.07, wobbleMm: 0.02, wobbleWavelengthMm: 30, sheen: 0.04 },
-  wood: { label: "Wood", thicknessMm: 2.4, rollMm: 1.1, puff: 0.06, edgeSoftMm: 0.08, fuzzMm: 0.02, wobbleMm: 0.01, wobbleWavelengthMm: 30, sheen: 0.3 },
-  metal: { label: "Metal", thicknessMm: 1.8, rollMm: 0.8, puff: 0.04, edgeSoftMm: 0.05, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
-  glass: { label: "Glass", thicknessMm: 3.2, rollMm: 1.5, puff: 0.12, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
-  mirror: { label: "Mirror", thicknessMm: 1.4, rollMm: 1, puff: 0, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 }
-};
-const MATERIAL_KINDS = ["brick", "wood", "metal", "glass", "mirror"];
-const LAYER_SHADER_INDEX = { brick: 5, wood: 6, metal: 7, glass: 9, mirror: 10 };
-const MATERIAL_COLORS = {
-  brick: [{ label: "Red clay", color: "#82301f" }, { label: "Buff", color: "#b98b5c" }, { label: "Brown", color: "#5b3326" }, { label: "Grey", color: "#6e6a66" }],
-  wood: [{ label: "Maple", color: "#d6ac70" }, { label: "Oak", color: "#bf8a53" }, { label: "Cherry", color: "#a35f3a" }, { label: "Walnut", color: "#5e3d2a" }],
-  // Metal colours are F0 reflectance (from the metal exploration's presets).
-  metal: [{ label: "Gold", color: "#ffc356" }, { label: "Silver", color: "#f8f5e9" }, { label: "Copper", color: "#f3a389" }, { label: "Steel", color: "#8f9194" }, { label: "Bronze", color: "#b27538" }],
-  // Glass colours are the tint seen through it; mirror colours are the silvering's F0.
-  glass: [{ label: "Clear", color: "#dfeeee" }, { label: "Bottle", color: "#2f8a5a" }, { label: "Cobalt", color: "#2a5bd7" }, { label: "Amber", color: "#d08a2a" }, { label: "Smoke", color: "#5a5e66" }],
-  mirror: [{ label: "Silver", color: "#f2f2ef" }, { label: "Gold", color: "#ffd890" }, { label: "Rose", color: "#f4bfae" }, { label: "Smoke", color: "#7a7e86" }]
-};
-const TILE_COLORS = { brick: "#82301f", wood: "#bf8a53", metal: "#f8f5e9", glass: "#2a5bd7", mirror: "#f2f2ef" };
-function listContourKinds(material) {
-  return material === "brick" ? ["none"] : ["none", "plate"];
-}
-function listContourColors(material) {
-  return MATERIAL_COLORS[material];
-}
-const BACKDROP_COLORS = [{ label: "Dark", color: "#23252b" }, { label: "Light", color: "#e4e0d8" }, { label: "White", color: "#f4f2ee" }];
-const PLATE_OFFSET_RANGE_MM = [2, 24];
-const CONTOUR_LABELS = { none: "None", plate: "Plate" };
-function parseHexColor(hex) {
-  const h = hex.replace("#", "");
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-}
-function growRect(r, by) {
-  return { x0: r.x0 - by, y0: r.y0 - by, x1: r.x1 + by, y1: r.y1 + by };
-}
-function uniteRects(a, b) {
-  return a ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : b;
-}
-function clipRect(r, width, height) {
-  const c = { x0: Math.max(0, r.x0), y0: Math.max(0, r.y0), x1: Math.min(width, r.x1), y1: Math.min(height, r.y1) };
-  return c.x1 > c.x0 && c.y1 > c.y0 ? c : null;
-}
-function countCommonPrefix(a, b) {
-  let i = 0;
-  while (i < a.length && i < b.length && a[i] === b[i]) i++;
-  return i;
-}
-function measureLineInkFrom(layout, line, from) {
-  const cap = layout.capPx, start = line.x + layout.measure(line.text.slice(0, from));
-  const ink = layout.measureInk(line.text.slice(from) || " ");
-  return {
-    x0: Math.min(start, start - ink.left) - 2,
-    y0: line.baseline - cap * 1.5,
-    x1: Math.max(start + layout.measure(line.text.slice(from)), start + ink.right) + 2,
-    y1: line.baseline + cap * 0.75
-  };
-}
-const GLYPHS_BEFORE_EDIT = 2;
-function findChangedArea(before, after) {
-  if (!before || before.font !== after.font || before.capPx !== after.capPx) return { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
-  let dirty = null;
-  for (let i = 0; i < Math.max(before.lines.length, after.lines.length); i++) {
-    const a = before.lines[i], b = after.lines[i];
-    if (a && b && a.text === b.text && a.x === b.x && a.baseline === b.baseline) continue;
-    const sameSpot = a && b && a.x === b.x && a.baseline === b.baseline;
-    const prefix = sameSpot ? countCommonPrefix(a.text, b.text) : 0;
-    const from = (s) => Math.max(0, Math.min(prefix, s.length) - GLYPHS_BEFORE_EDIT);
-    if (a) dirty = uniteRects(dirty, measureLineInkFrom(before, a, from(a.text)));
-    if (b) dirty = uniteRects(dirty, measureLineInkFrom(after, b, from(b.text)));
-  }
-  return dirty;
-}
-function measureLayoutInk(layout) {
-  let ink = null;
-  for (const line of layout.lines) if (line.text.trim()) ink = uniteRects(ink, measureLineInkFrom(layout, line, 0));
-  if (ink) return ink;
-  const first = layout.lines[0];
-  return { x0: first.x - layout.capPx * 0.4, y0: first.baseline - layout.capPx * 1.5, x1: first.x + layout.capPx * 0.4, y1: first.baseline + layout.capPx * 0.75 };
-}
-function measureLayoutLetters(layout) {
-  let r = null;
-  for (const line of layout.lines) {
-    const ink = layout.measureInk(line.text || " ");
-    const w = layout.measure(line.text.trimEnd());
-    const ascent = line.text.trim() ? ink.ascent : layout.capPx, descent = line.text.trim() ? Math.max(0, ink.descent) : 0;
-    r = uniteRects(r, { x0: line.x - Math.max(0, ink.left), y0: line.baseline - ascent, x1: Math.max(line.x + w, line.x + ink.right), y1: line.baseline + descent });
-  }
-  return r;
-}
 const probe = document.createElement("canvas").getContext("2d");
 function measureFontSizeForCap(family, weight, capPx) {
   probe.font = `${weight} 100px "${family}"`;
@@ -232,6 +143,412 @@ function hitTestLayout(layout, x, y) {
   const topOfFirst = first.baseline - (layout.lineHeight + layout.capPx) / 2;
   const line = Math.floor((y - topOfFirst) / layout.lineHeight);
   return findIndexOnLineAt(layout, line, x);
+}
+const LETTERBOARD = {
+  /** Letter cap height over rail pitch: letters sit between two rails. */
+  capPerPitch: 0.83,
+  /** Rail height. */
+  railBand: 0.075,
+  /** Tile margin on each side of a glyph. */
+  tilePad: 0.06,
+  /** Flute panel past the outermost letters, left and right. */
+  sideMargin: 0.45,
+  /** Flute panel above the first rail and below the last one. */
+  endMargin: 0.3,
+  /** Aluminium frame around the panel. */
+  frame: 0.12,
+  /** How far its drop shadow reaches on the backdrop. */
+  shadowReach: 0.35,
+  /** Pitch of a real 8 in letterboard track (mm): sets the scale of grime, scratches and peel. */
+  realPitchMm: 230
+};
+const MAX_TILES_PER_ROW = 255;
+const LETTERBOARD_COLORS = [
+  { label: "Black", color: "#16171a" },
+  { label: "Red", color: "#a3141a" },
+  { label: "Blue", color: "#1b3f9e" }
+];
+const LETTER_COLOURS = {
+  "#16171a": { albedo: [0.05, 0.05, 0.06], wall: [0.2, 0.21, 0.24], glow: [0.01, 0.01, 0.01] },
+  "#a3141a": { albedo: [0.6, 0.06, 0.06], wall: [0.4, 0.07, 0.07], glow: [0.9, 0.09, 0.054] },
+  "#1b3f9e": { albedo: [0.05, 0.12, 0.46], wall: [0.09, 0.14, 0.34], glow: [0.06, 0.22, 0.95] }
+};
+function parseHexChannels(hex) {
+  const h = hex.replace("#", "");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+}
+function describeLetterColour(hex) {
+  const known = LETTER_COLOURS[hex.toLowerCase()];
+  if (known) return known;
+  const c = parseHexChannels(hex).map((v) => v * v);
+  return { albedo: c, wall: c.map((v) => 0.12 + 0.6 * v), glow: c.map((v) => Math.min(1, v * 1.3)) };
+}
+function layoutLetterboardText(req) {
+  const pitch = req.capPx / LETTERBOARD.capPerPitch;
+  const base = layoutText({ ...req, letterSpacingPx: 2 * LETTERBOARD.tilePad * pitch });
+  const top = req.centerY - base.lines.length * pitch / 2;
+  const lines = base.lines.map((l, i) => ({ ...l, baseline: Math.round(top + i * pitch + (pitch + req.capPx) / 2) }));
+  return { ...base, lineHeight: pitch, lines };
+}
+const inkProbe = document.createElement("canvas").getContext("2d");
+function measureGlyphInks(layout, line) {
+  inkProbe.font = layout.font;
+  inkProbe.letterSpacing = "0px";
+  const out = [];
+  const chars = [...line.text];
+  let prefix = "";
+  for (const ch of chars) {
+    const pen = line.x + (prefix ? layout.measure(prefix) + layout.letterSpacingPx : 0);
+    prefix += ch;
+    if (!ch.trim()) continue;
+    const m = inkProbe.measureText(ch);
+    out.push({ x0: pen - m.actualBoundingBoxLeft, x1: pen + Math.max(m.actualBoundingBoxRight, m.width * 0.3) });
+  }
+  return out;
+}
+function measureLineTiles(layout, line, pad) {
+  const inks = measureGlyphInks(layout, line);
+  return inks.map((ink, i) => {
+    const prev = inks[i - 1], next = inks[i + 1];
+    const x0 = prev ? Math.max(ink.x0 - pad, (prev.x1 + ink.x0) / 2) : ink.x0 - pad;
+    const x1 = next ? Math.min(ink.x1 + pad, (ink.x1 + next.x0) / 2) : ink.x1 + pad;
+    return { x0, x1 };
+  });
+}
+function measureLetterboardGeometry(layout) {
+  const pitch = layout.lineHeight, pad = LETTERBOARD.tilePad * pitch;
+  const first = layout.lines[0];
+  const rail0 = first.baseline - layout.capPx / 2 - pitch / 2;
+  const rows = layout.lines.map((l) => measureLineTiles(layout, l, pad));
+  let x0 = Infinity, x1 = -Infinity;
+  for (const row of rows) for (const t of row) {
+    x0 = Math.min(x0, t.x0);
+    x1 = Math.max(x1, t.x1);
+  }
+  if (!Number.isFinite(x0)) {
+    x0 = first.x - pitch;
+    x1 = first.x + pitch;
+  }
+  const side = LETTERBOARD.sideMargin * pitch, end = LETTERBOARD.endMargin * pitch, frame2 = LETTERBOARD.frame * pitch;
+  const face = { x0: x0 - side, y0: rail0 - end, x1: x1 + side, y1: rail0 + layout.lines.length * pitch + end };
+  const slab = { x0: face.x0 - frame2, y0: face.y0 - frame2, x1: face.x1 + frame2, y1: face.y1 + frame2 };
+  return { face, slab, frame: frame2, pitch, rail0, rows, shadowReach: LETTERBOARD.shadowReach * pitch };
+}
+function packLetterboardTiles(geometry, dpr) {
+  const width = Math.min(MAX_TILES_PER_ROW, Math.max(1, ...geometry.rows.map((r) => r.length))) + 1;
+  const height = Math.max(1, geometry.rows.length);
+  const data = new Float32Array(width * height * 4);
+  geometry.rows.forEach((row, r) => {
+    const tiles = row.slice(0, width - 1);
+    data[r * width * 4] = tiles.length;
+    tiles.forEach((t, i) => {
+      const o = (r * width + i + 1) * 4;
+      data[o] = t.x0 * dpr;
+      data[o + 1] = t.x1 * dpr;
+      data[o + 2] = (r * 7919 + i * 104729) % 1e3 / 1e3;
+    });
+  });
+  return { width, height, data };
+}
+const DEPARTURE = {
+  /** Dark divider between character cells. */
+  cellGap: 2.3,
+  /** Bar between rows. */
+  rowGap: 3.6,
+  /** Matte board face around the cell table. */
+  margin: 4.5,
+  /** How far the board's drop shadow reaches on the backdrop. */
+  shadowReach: 5
+};
+const DEPARTURE_COLORS = [
+  { label: "Amber", color: "#ffe014" },
+  { label: "Red", color: "#ff290d" },
+  { label: "Green", color: "#73ff33" },
+  { label: "White", color: "#ebf0e6" }
+];
+const DEPARTURE_HUES = {
+  "#ffe014": [1, 0.88, 0.08],
+  "#ff290d": [1, 0.16, 0.05],
+  "#73ff33": [0.45, 1, 0.2],
+  "#ebf0e6": [0.92, 0.94, 0.9]
+};
+function describeDepartureHue(hex) {
+  return DEPARTURE_HUES[hex.toLowerCase()] ?? parseHexChannels(hex);
+}
+const FONT_5X7 = {
+  " ": [0, 0, 0, 0, 0],
+  "!": [0, 0, 95, 0, 0],
+  '"': [0, 7, 0, 7, 0],
+  "#": [20, 127, 20, 127, 20],
+  $: [36, 42, 127, 42, 18],
+  "%": [35, 19, 8, 100, 98],
+  "&": [54, 73, 85, 34, 80],
+  "'": [0, 5, 3, 0, 0],
+  "(": [0, 28, 34, 65, 0],
+  ")": [0, 65, 34, 28, 0],
+  "*": [8, 42, 28, 42, 8],
+  "+": [8, 8, 62, 8, 8],
+  ",": [0, 80, 48, 0, 0],
+  "-": [8, 8, 8, 8, 8],
+  ".": [0, 96, 96, 0, 0],
+  "/": [32, 16, 8, 4, 2],
+  "0": [62, 65, 65, 65, 62],
+  "1": [0, 66, 127, 64, 0],
+  "2": [66, 97, 81, 73, 70],
+  "3": [33, 65, 69, 75, 49],
+  "4": [24, 20, 18, 127, 16],
+  "5": [39, 69, 69, 69, 57],
+  "6": [60, 74, 73, 73, 48],
+  "7": [1, 113, 9, 5, 3],
+  "8": [54, 73, 73, 73, 54],
+  "9": [6, 73, 73, 41, 30],
+  ":": [0, 54, 54, 0, 0],
+  ";": [0, 86, 54, 0, 0],
+  "<": [0, 8, 20, 34, 65],
+  "=": [20, 20, 20, 20, 20],
+  ">": [65, 34, 20, 8, 0],
+  "?": [2, 1, 81, 9, 6],
+  "@": [50, 73, 121, 65, 62],
+  A: [126, 17, 17, 17, 126],
+  B: [127, 73, 73, 73, 54],
+  C: [62, 65, 65, 65, 34],
+  D: [127, 65, 65, 34, 28],
+  E: [127, 73, 73, 73, 65],
+  F: [127, 9, 9, 9, 1],
+  G: [62, 65, 73, 73, 122],
+  H: [127, 8, 8, 8, 127],
+  I: [0, 65, 127, 65, 0],
+  J: [32, 64, 65, 63, 1],
+  K: [127, 8, 20, 34, 65],
+  L: [127, 64, 64, 64, 64],
+  M: [127, 2, 12, 2, 127],
+  N: [127, 4, 8, 16, 127],
+  O: [62, 65, 65, 65, 62],
+  P: [127, 9, 9, 9, 6],
+  Q: [62, 65, 81, 33, 94],
+  R: [127, 9, 25, 41, 70],
+  S: [70, 73, 73, 73, 49],
+  T: [1, 1, 127, 1, 1],
+  U: [63, 64, 64, 64, 63],
+  V: [31, 32, 64, 32, 31],
+  W: [63, 64, 56, 64, 63],
+  X: [99, 20, 8, 20, 99],
+  Y: [7, 8, 112, 8, 7],
+  Z: [97, 81, 73, 69, 67],
+  "[": [0, 127, 65, 65, 0],
+  "]": [0, 65, 65, 127, 0],
+  _: [64, 64, 64, 64, 64],
+  "€": [20, 62, 85, 65, 34]
+};
+function findPixelGlyph(ch) {
+  var _a;
+  const plain = ((_a = ch.normalize("NFD")[0]) == null ? void 0 : _a.toUpperCase()) ?? " ";
+  return FONT_5X7[plain] ?? FONT_5X7[" "];
+}
+function countFittingColumns(maxWidth, pitch) {
+  return Math.max(4, Math.floor((maxWidth + DEPARTURE.cellGap * pitch) / ((5 + DEPARTURE.cellGap) * pitch)));
+}
+function wrapParagraphByColumns(text, offset, columns) {
+  const out = [];
+  let start = 0;
+  while (text.length - start > columns) {
+    const window2 = text.slice(start, start + columns + 1);
+    const space = window2.lastIndexOf(" ");
+    const end = space > 0 ? start + space + 1 : start + columns;
+    out.push([offset + start, offset + end]);
+    start = end;
+  }
+  out.push([offset + start, offset + text.length]);
+  return out;
+}
+function layoutDepartureText(req) {
+  const pitch = req.capPx / 7, stride = (5 + DEPARTURE.cellGap) * pitch, rowStride = (7 + DEPARTURE.rowGap) * pitch;
+  const columns = countFittingColumns(req.maxWidth, pitch);
+  const ranges = [];
+  let offset = 0;
+  for (const paragraph of req.text.split("\n")) {
+    ranges.push(...wrapParagraphByColumns(paragraph, offset, columns));
+    offset += paragraph.length + 1;
+  }
+  const cells = Math.max(1, ...ranges.map(([s, e]) => req.text.slice(s, e).trimEnd().length));
+  const x = Math.round(req.centerX - (cells * stride - DEPARTURE.cellGap * pitch) / 2);
+  const top = req.centerY - ranges.length * rowStride / 2;
+  const lines = ranges.map(([start, end], i) => ({ start, end, text: req.text.slice(start, end), x, baseline: top + i * rowStride + (rowStride + req.capPx) / 2 }));
+  const measure = (s) => s ? s.length * stride - 0.5 * DEPARTURE.cellGap * pitch : 0;
+  const measureInk = (s) => ({ left: 0, right: Math.max(0, s.length * stride - DEPARTURE.cellGap * pitch), ascent: req.capPx, descent: 0 });
+  return { font: `departure ${req.capPx}px`, letterSpacingPx: 0, capPx: req.capPx, lineHeight: rowStride, lines, measure, measureInk };
+}
+function measureDepartureGeometry(layout) {
+  const pitch = layout.capPx / 7, stride = (5 + DEPARTURE.cellGap) * pitch, rowStride = layout.lineHeight;
+  const first = layout.lines[0];
+  const columns = Math.max(1, ...layout.lines.map((l) => l.text.trimEnd().length));
+  const rows = layout.lines.length;
+  const originX = first.x, originY = first.baseline - layout.capPx;
+  const half = 0.5 * DEPARTURE.rowGap * pitch;
+  const table = { x0: originX - 0.55 * pitch, y0: originY - half, x1: originX + columns * stride - (DEPARTURE.cellGap - 0.55) * pitch, y1: originY + rows * rowStride - half };
+  const m = DEPARTURE.margin * pitch;
+  const slab = { x0: table.x0 - m, y0: table.y0 - m, x1: table.x1 + m, y1: table.y1 + m };
+  return { originX, originY, pitch, columns, rows, table, slab, shadowReach: DEPARTURE.shadowReach * pitch };
+}
+function packDeparturePixels(layout, geometry) {
+  const width = geometry.columns * 6, height = geometry.rows * 7;
+  const data = new Uint8Array(width * height);
+  layout.lines.forEach((line, row) => {
+    [...line.text].slice(0, geometry.columns).forEach((ch, cell) => {
+      const glyph = findPixelGlyph(ch);
+      let any = false;
+      glyph.forEach((bits, gx) => {
+        for (let gy = 0; gy < 7; gy++) {
+          if (!(bits & 1 << gy)) continue;
+          data[(row * 7 + gy) * width + cell * 6 + gx] = 255;
+          any = true;
+        }
+      });
+      if (any) for (let gy = 0; gy < 7; gy++) data[(row * 7 + gy) * width + cell * 6 + 5] = 255;
+    });
+  });
+  return { width, height, data };
+}
+function layoutSignText(kind, req) {
+  return kind === "letterboard" ? layoutLetterboardText(req) : layoutDepartureText(req);
+}
+function measureSignSlab(kind, layout) {
+  const g = kind === "letterboard" ? measureLetterboardGeometry(layout) : measureDepartureGeometry(layout);
+  return { slab: g.slab, shadowReach: g.shadowReach };
+}
+const LAYER_PROFILES = {
+  brick: { label: "Brick", thicknessMm: 2.6, rollMm: 0.25, puff: 0, edgeSoftMm: 0.08, fuzzMm: 0.07, wobbleMm: 0.02, wobbleWavelengthMm: 30, sheen: 0.04 },
+  wood: { label: "Wood", thicknessMm: 2.4, rollMm: 1.1, puff: 0.06, edgeSoftMm: 0.08, fuzzMm: 0.02, wobbleMm: 0.01, wobbleWavelengthMm: 30, sheen: 0.3 },
+  metal: { label: "Metal", thicknessMm: 1.8, rollMm: 0.8, puff: 0.04, edgeSoftMm: 0.05, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
+  glass: { label: "Glass", thicknessMm: 3.2, rollMm: 1.5, puff: 0.12, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
+  mirror: { label: "Mirror", thicknessMm: 1.4, rollMm: 1, puff: 0, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
+  // Light materials have their own shading (gl/shader-light.ts): only the label is used.
+  neon: { label: "Neon", thicknessMm: 0, rollMm: 1, puff: 0, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
+  ledflex: { label: "LED flex", thicknessMm: 0, rollMm: 1, puff: 0, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
+  // Signs have their own programs (gl/sign-renderer.ts): only the label is used.
+  letterboard: { label: "Letterboard", thicknessMm: 0, rollMm: 1, puff: 0, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 },
+  departure: { label: "Departure", thicknessMm: 0, rollMm: 1, puff: 0, edgeSoftMm: 0.04, fuzzMm: 0, wobbleMm: 0, wobbleWavelengthMm: 30, sheen: 0 }
+};
+const MATERIAL_GROUPS = [
+  { label: "Solid", kinds: ["brick", "wood", "metal", "glass", "mirror"] },
+  { label: "Light", kinds: ["neon", "ledflex"] },
+  { label: "Signs", kinds: ["letterboard", "departure"] }
+];
+const MATERIAL_KINDS = MATERIAL_GROUPS.flatMap((g) => g.kinds);
+const LAYER_SHADER_INDEX = { brick: 5, wood: 6, metal: 7, glass: 9, mirror: 10, neon: 11, ledflex: 12, letterboard: 13, departure: 14 };
+const MATERIAL_PANEL_RULES = {
+  brick: { letters: true, backlight: false, backPlate: false, woodCut: false },
+  wood: { letters: true, backlight: true, backPlate: true, woodCut: true },
+  metal: { letters: true, backlight: true, backPlate: true, woodCut: false },
+  glass: { letters: true, backlight: true, backPlate: true, woodCut: false },
+  mirror: { letters: true, backlight: true, backPlate: true, woodCut: false },
+  neon: { letters: false, backlight: false, backPlate: true, woodCut: false },
+  ledflex: { letters: false, backlight: false, backPlate: true, woodCut: false },
+  // Letterboard: Backlight lights the panel from inside (its night look), not the halo.
+  letterboard: { letters: false, backlight: true, backPlate: false, woodCut: false },
+  departure: { letters: false, backlight: false, backPlate: false, woodCut: false, lockedFontNote: "Departure board uses its own 5×7 pixel font." }
+};
+function isLightMaterial(kind) {
+  return kind === "neon" || kind === "ledflex";
+}
+function isSignMaterial(kind) {
+  return kind === "letterboard" || kind === "departure";
+}
+const MATERIAL_COLORS = {
+  brick: [{ label: "Red clay", color: "#82301f" }, { label: "Buff", color: "#b98b5c" }, { label: "Brown", color: "#5b3326" }, { label: "Grey", color: "#6e6a66" }],
+  wood: [{ label: "Maple", color: "#d6ac70" }, { label: "Oak", color: "#bf8a53" }, { label: "Cherry", color: "#a35f3a" }, { label: "Walnut", color: "#5e3d2a" }],
+  // Metal colours are F0 reflectance (from the metal exploration's presets).
+  metal: [{ label: "Gold", color: "#ffc356" }, { label: "Silver", color: "#f8f5e9" }, { label: "Copper", color: "#f3a389" }, { label: "Steel", color: "#8f9194" }, { label: "Bronze", color: "#b27538" }],
+  // Glass colours are the tint seen through it; mirror colours are the silvering's F0.
+  glass: [{ label: "Clear", color: "#dfeeee" }, { label: "Bottle", color: "#2f8a5a" }, { label: "Cobalt", color: "#2a5bd7" }, { label: "Amber", color: "#d08a2a" }, { label: "Smoke", color: "#5a5e66" }],
+  mirror: [{ label: "Silver", color: "#f2f2ef" }, { label: "Gold", color: "#ffd890" }, { label: "Rose", color: "#f4bfae" }, { label: "Smoke", color: "#7a7e86" }],
+  // Light colours are the emitted hue (display sRGB; the shader linearises them).
+  neon: listLightColors(),
+  ledflex: listLightColors(),
+  letterboard: LETTERBOARD_COLORS,
+  departure: DEPARTURE_COLORS
+};
+function listLightColors() {
+  return [
+    { label: "Pink", color: "#ff61c2" },
+    { label: "Orange", color: "#ff692b" },
+    { label: "Red", color: "#ff332b" },
+    { label: "Cyan", color: "#48daff" },
+    { label: "Green", color: "#59ff7a" },
+    { label: "Warm white", color: "#ffd6a1" }
+  ];
+}
+const ACRYLIC_COLORS = [{ label: "Clear acrylic", color: "#eef4f5" }];
+const TILE_COLORS = { brick: "#82301f", wood: "#bf8a53", metal: "#f8f5e9", glass: "#2a5bd7", mirror: "#f2f2ef", neon: "#ff61c2", ledflex: "#ff692b", letterboard: "#16171a", departure: "#ffe014" };
+function listContourKinds(material) {
+  return MATERIAL_PANEL_RULES[material].backPlate ? ["none", "plate"] : ["none"];
+}
+function listContourColors(material) {
+  return isLightMaterial(material) ? ACRYLIC_COLORS : MATERIAL_COLORS[material];
+}
+const BACKDROP_COLORS = [{ label: "Dark", color: "#23252b" }, { label: "Light", color: "#e4e0d8" }, { label: "White", color: "#f4f2ee" }];
+const PLATE_OFFSET_RANGE_MM = [2, 24];
+const CONTOUR_LABELS = { none: "None", plate: "Plate" };
+function parseHexColor(hex) {
+  const h = hex.replace("#", "");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+}
+function growRect(r, by) {
+  return { x0: r.x0 - by, y0: r.y0 - by, x1: r.x1 + by, y1: r.y1 + by };
+}
+function uniteRects(a, b) {
+  return a ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : b;
+}
+function clipRect(r, width, height) {
+  const c = { x0: Math.max(0, r.x0), y0: Math.max(0, r.y0), x1: Math.min(width, r.x1), y1: Math.min(height, r.y1) };
+  return c.x1 > c.x0 && c.y1 > c.y0 ? c : null;
+}
+function countCommonPrefix(a, b) {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return i;
+}
+function measureLineInkFrom(layout, line, from) {
+  const cap = layout.capPx, start = line.x + layout.measure(line.text.slice(0, from));
+  const ink = layout.measureInk(line.text.slice(from) || " ");
+  return {
+    x0: Math.min(start, start - ink.left) - 2,
+    y0: line.baseline - cap * 1.5,
+    x1: Math.max(start + layout.measure(line.text.slice(from)), start + ink.right) + 2,
+    y1: line.baseline + cap * 0.75
+  };
+}
+const GLYPHS_BEFORE_EDIT = 2;
+function findChangedArea(before, after) {
+  if (!before || before.font !== after.font || before.capPx !== after.capPx) return { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
+  let dirty = null;
+  for (let i = 0; i < Math.max(before.lines.length, after.lines.length); i++) {
+    const a = before.lines[i], b = after.lines[i];
+    if (a && b && a.text === b.text && a.x === b.x && a.baseline === b.baseline) continue;
+    const sameSpot = a && b && a.x === b.x && a.baseline === b.baseline;
+    const prefix = sameSpot ? countCommonPrefix(a.text, b.text) : 0;
+    const from = (s) => Math.max(0, Math.min(prefix, s.length) - GLYPHS_BEFORE_EDIT);
+    if (a) dirty = uniteRects(dirty, measureLineInkFrom(before, a, from(a.text)));
+    if (b) dirty = uniteRects(dirty, measureLineInkFrom(after, b, from(b.text)));
+  }
+  return dirty;
+}
+function measureLayoutInk(layout) {
+  let ink = null;
+  for (const line of layout.lines) if (line.text.trim()) ink = uniteRects(ink, measureLineInkFrom(layout, line, 0));
+  if (ink) return ink;
+  const first = layout.lines[0];
+  return { x0: first.x - layout.capPx * 0.4, y0: first.baseline - layout.capPx * 1.5, x1: first.x + layout.capPx * 0.4, y1: first.baseline + layout.capPx * 0.75 };
+}
+function measureLayoutLetters(layout) {
+  let r = null;
+  for (const line of layout.lines) {
+    const ink = layout.measureInk(line.text || " ");
+    const w = layout.measure(line.text.trimEnd());
+    const ascent = line.text.trim() ? ink.ascent : layout.capPx, descent = line.text.trim() ? Math.max(0, ink.descent) : 0;
+    r = uniteRects(r, { x0: line.x - Math.max(0, ink.left), y0: line.baseline - ascent, x1: Math.max(line.x + w, line.x + ink.right), y1: line.baseline + descent });
+  }
+  return r;
 }
 function attachSurfaceEditor(surface2, hooks) {
   const { onTextChange, onSelectionChange, getLayout } = hooks;
@@ -352,6 +669,26 @@ function attachSurfaceEditor(surface2, hooks) {
   }
   return { input, showCaretAndSelection, replaceEditedText };
 }
+const LIGHT_MODE_CODE = { none: 0, ledflex: 1, neon: 2, backlight: 3 };
+const MOCKUP_CAP_MM = 60;
+const VIEW_DISTANCE_MM = 900;
+const NO_LIGHT = { mode: "none", glowMm: 0, reachMm: 0, tubeMm: 0, depthMm: 0, standoffMm: 0 };
+function measureLightLook(kind, sizeMm, backlight, reversed) {
+  const s = Math.max(0.2, Math.min(2.5, sizeMm / MOCKUP_CAP_MM));
+  if (kind === "ledflex") return { ...NO_LIGHT, mode: "ledflex", glowMm: 11 * s, reachMm: 40 * s, depthMm: 16 * s };
+  if (kind === "neon") return { ...NO_LIGHT, mode: "neon", glowMm: 16 * s, reachMm: 45 * s, tubeMm: Math.max(4, Math.min(14, 0.12 * sizeMm)) };
+  if (backlight && !reversed && MATERIAL_PANEL_RULES[kind].backlight && !isSignMaterial(kind)) {
+    const standoffMm = 30 * s;
+    return { ...NO_LIGHT, mode: "backlight", glowMm: 18 * s, reachMm: 50 * s + 0.45 * standoffMm, standoffMm };
+  }
+  return NO_LIGHT;
+}
+function measureGlowReachMm(kind, sizeMm, backlight, reversed) {
+  return measureLightLook(kind, sizeMm, backlight, reversed).reachMm;
+}
+function needsSkeletonField(kind) {
+  return kind === "neon";
+}
 const WOOD_CUTS = ["straight", "cathedral", "knotty"];
 const FONTS = [
   { id: "graduate", label: "Graduate", family: "Graduate", weight: 400 },
@@ -365,10 +702,13 @@ const FONTS = [
   { id: "pacifico", label: "Pacifico", family: "Pacifico", weight: 400 },
   { id: "lobster", label: "Lobster", family: "Lobster", weight: 400 },
   { id: "fredoka", label: "Fredoka", family: "Fredoka", weight: 700 },
-  { id: "anton", label: "Anton", family: "Anton", weight: 400 }
+  { id: "anton", label: "Anton", family: "Anton", weight: 400 },
+  // Monoline faces: one stroke width throughout, so glass neon follows them cleanly.
+  { id: "sacramento", label: "Sacramento", family: "Sacramento", weight: 400 },
+  { id: "comfortaa", label: "Comfortaa", family: "Comfortaa", weight: 700 }
 ];
 function findFontById(id) {
-  return FONTS.find((f) => f.id === id) ?? FONTS[0];
+  return FONTS.find((f2) => f2.id === id) ?? FONTS[0];
 }
 function stackBoxLayers(box) {
   const main = { kind: box.material, color: box.color, offsetMm: 0 };
@@ -379,6 +719,9 @@ function stackBoxLayers(box) {
 function measureOutsetMm(box) {
   if (box.reversed) return measureSlabMarginMm(box);
   return box.contour.kind === "plate" ? box.contour.widthMm : 0;
+}
+function measureBoxGlowReachMm(box) {
+  return measureGlowReachMm(box.material, box.sizeMm, !!box.backlight, !!box.reversed);
 }
 function measureSlabMarginMm(box) {
   return Math.max(6, Math.round(box.sizeMm * 0.3));
@@ -426,7 +769,11 @@ const sameColor = (a, b) => a.toLowerCase() === b.toLowerCase();
 function changeBoxMaterial(box, kind) {
   const palette = MATERIAL_COLORS[kind];
   if (!palette.some((s) => sameColor(s.color, box.color))) box.color = palette[0].color;
+  const wasLight = isLightMaterial(box.material);
   box.material = kind;
+  if (!MATERIAL_PANEL_RULES[kind].letters) box.reversed = false;
+  if (kind === "letterboard" && box.fontId === "graduate") box.fontId = "oswald";
+  if (isLightMaterial(kind) && !wasLight) box.contour = { ...box.contour, kind: "plate", color: ACRYLIC_COLORS[0].color, plateShape: "cutout", widthMm: Math.max(box.contour.widthMm, 10) };
   fitContourToMaterial(box);
 }
 function fitContourToMaterial(box, keepColor = false) {
@@ -437,6 +784,476 @@ function fitContourToMaterial(box, keepColor = false) {
   c.widthMm = Math.max(PLATE_OFFSET_RANGE_MM[0], Math.min(PLATE_OFFSET_RANGE_MM[1], c.widthMm));
   c.plateShape ?? (c.plateShape = "cutout");
 }
+function drawLayoutCoverage(layout, region, scale) {
+  const { width, height } = region;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  g.setTransform(scale, 0, 0, scale, -region.x, -region.y);
+  g.font = layout.font;
+  g.letterSpacing = `${layout.letterSpacingPx}px`;
+  g.fillStyle = "#fff";
+  for (const l of layout.lines) {
+    const top = (l.baseline - layout.capPx * 1.6) * scale, bottom = (l.baseline + layout.capPx) * scale;
+    if (l.text.trim() && bottom >= region.y && top <= region.y + height) g.fillText(l.text, l.x, l.baseline);
+  }
+  const rgba = g.getImageData(0, 0, width, height).data;
+  const data = new Float32Array(width * height);
+  for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4 + 3] / 255;
+  return { width, height, data };
+}
+const INF = 1e20;
+function transformLineSquaredDistance(f2, n, d, v, z) {
+  let k = 0;
+  v[0] = 0;
+  z[0] = -INF;
+  z[1] = INF;
+  for (let q = 1; q < n; q++) {
+    let s = (f2[q] + q * q - (f2[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) {
+      k--;
+      s = (f2[q] + q * q - (f2[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    }
+    k++;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = INF;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    d[q] = (q - v[k]) * (q - v[k]) + f2[v[k]];
+  }
+}
+function measureDistanceToSeeds(width, height, isSeed) {
+  const grid = new Float64Array(width * height);
+  for (let i = 0; i < grid.length; i++) grid[i] = isSeed(i) ? 0 : INF;
+  return measureDistanceFromSquaredSeeds(width, height, grid);
+}
+function measureDistanceFromSquaredSeeds(width, height, grid) {
+  const n = Math.max(width, height);
+  const f2 = new Float64Array(n), d = new Float64Array(n), z = new Float64Array(n + 1);
+  const v = new Int32Array(n);
+  for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height; y++) f2[y] = grid[y * width + x];
+    transformLineSquaredDistance(f2, height, d, v, z);
+    for (let y = 0; y < height; y++) grid[y * width + x] = d[y];
+  }
+  const out = new Float32Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) f2[x] = grid[y * width + x];
+    transformLineSquaredDistance(f2, width, d, v, z);
+    for (let x = 0; x < width; x++) out[y * width + x] = Math.sqrt(d[x]);
+  }
+  return out;
+}
+function computeSignedDistance(coverage) {
+  const { width, height, data } = coverage;
+  const toInside = measureDistanceToSeeds(width, height, (i) => data[i] >= 0.5);
+  const toOutside = measureDistanceToSeeds(width, height, (i) => data[i] < 0.5);
+  const out = new Float32Array(width * height);
+  for (let i = 0; i < out.length; i++) {
+    const a = data[i];
+    const s = a >= 0.5 ? toOutside[i] - 0.5 : 0.5 - toInside[i];
+    out[i] = Math.abs(s) < 1 ? a - 0.5 : s;
+  }
+  return { width, height, data: out };
+}
+function blurField(field, r, passes = 3) {
+  const { width, height } = field;
+  let src = Float32Array.from(field.data);
+  let tmp = new Float32Array(src.length);
+  const radius = Math.max(1, Math.round(r));
+  const norm = 1 / (2 * radius + 1);
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < height; y++) {
+      const row = y * width;
+      let acc = 0;
+      for (let x = -radius; x <= radius; x++) acc += src[row + Math.min(width - 1, Math.max(0, x))];
+      for (let x = 0; x < width; x++) {
+        tmp[row + x] = acc * norm;
+        acc += src[row + Math.min(width - 1, x + radius + 1)] - src[row + Math.max(0, x - radius)];
+      }
+    }
+    for (let x = 0; x < width; x++) {
+      let acc = 0;
+      for (let y = -radius; y <= radius; y++) acc += tmp[Math.min(height - 1, Math.max(0, y)) * width + x];
+      for (let y = 0; y < height; y++) {
+        src[y * width + x] = acc * norm;
+        acc += tmp[Math.min(height - 1, y + radius + 1) * width + x] - tmp[Math.max(0, y - radius) * width + x];
+      }
+    }
+  }
+  tmp = src;
+  return { width, height, data: tmp };
+}
+function blurDistanceField(field) {
+  const { width: w, height: h, data } = field;
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), k = [1, 4, 6, 4, 1];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let j = -2; j <= 2; j++) acc += k[j + 2] * data[y * w + Math.min(w - 1, Math.max(0, x + j))];
+    tmp[y * w + x] = acc / 16;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let j = -2; j <= 2; j++) acc += k[j + 2] * tmp[Math.min(h - 1, Math.max(0, y + j)) * w + x];
+    out[y * w + x] = acc / 16;
+  }
+  return { width: w, height: h, data: out };
+}
+function computeSkeletonDistanceField(sdf) {
+  const { width: w, height: h, data } = sdf;
+  const ridge = new Uint8Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    if (data[i] <= 0.5) continue;
+    const gx = (data[i + 1] - data[i - 1]) / 2, gy = (data[i + w] - data[i - w]) / 2;
+    if (gx * gx + gy * gy < 0.66 * 0.66) ridge[i] = 1;
+  }
+  return { width: w, height: h, data: measureDistanceToSeeds(w, h, (i) => ridge[i] === 1) };
+}
+const LIGHT_GLSL = (
+  /* glsl */
+  `
+// ---------- light: the wall the light falls on ----------
+vec3 gB;            // backdrop under the pixel, display
+vec3 gBlin;         // the same, linear
+vec3 gWallAlbedo;   // how the backdrop reflects added light, linear
+float gDay;         // 0 dark backdrop (the room is dark), 1 light backdrop (daylight)
+vec3 gEmit;         // light colour, linear, max channel 1
+float gIntensity;
+float gSolid;       // coverage of opaque parts (strip, tube): the least alpha of the pass
+
+const vec3 HALO_WARM_WHITE = vec3(1.0, 0.68, 0.36);
+
+vec3 mapTone(vec3 x) { return 1.0 - exp(-x); }
+float measureLuminance(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 convertToLinear(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
+vec3 convertToDisplay(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
+float measureMaxChannel(vec3 c) { return max(c.r, max(c.g, c.b)); }
+
+/** The backdrop pass's colour under p (without its faint relief and grain), and how it takes light. */
+void describeLightWall(vec2 p, vec2 m) {
+  vec2 rel = p / uResolution - 0.5;
+  float falloff = 1.0 + 0.05 * dot(rel, uToLight) * 2.0;
+  gB = pow(clamp(uBackdropColor * backdropPattern(m) * measureBackdropGradient(p) * falloff, 0.0, 1.0), vec3(1.0 / 1.05));
+  gBlin = convertToLinear(gB);
+  vec3 base = convertToLinear(uBackdropColor);
+  gWallAlbedo = 0.7 * base / max(measureMaxChannel(base), 1e-3);
+  gDay = smoothstep(0.3, 0.7, measureLuminance(uBackdropColor));
+}
+
+// ---------- SDF helpers ----------
+float axisAt(vec2 p) {  // distance to the letters' centre line, device px
+  vec2 uv = (p - uSdfOrigin) / uSdfSize;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 1e4;
+  return texture(uSdf, uv).g;
+}
+vec2 sdfGradientAt(vec2 p) {
+  vec2 g = vec2(sdfAt(p + vec2(1.0, 0.0)) - sdfAt(p - vec2(1.0, 0.0)), sdfAt(p + vec2(0.0, 1.0)) - sdfAt(p - vec2(0.0, 1.0)));
+  float l = length(g);
+  return l > 1e-4 ? g / l : vec2(0.0, -1.0);
+}
+// Local stroke half width (device px): the SDF on the ridge reached by walking up the gradient (binary search).
+float estimateStrokeHalfWidth(vec2 p, float s, float maxHalfPx) {
+  vec2 g = sdfGradientAt(p);
+  float lo = 0.0, hi = maxHalfPx + max(-s, 0.0);
+  for (int i = 0; i < 9; i++) {
+    float t = 0.5 * (lo + hi);
+    if (sdfAt(p + g * t) >= s + t - 0.9) lo = t; else hi = t;
+  }
+  return max(s + lo - 0.9, sdfAt(p + g * 0.5 * (lo + hi)));
+}
+// How much glyph surrounds p within ~rMm (0..1): two rings of 8 soft samples. Lights closed counters more than open wall.
+float gatherEmitterDensity(vec2 p, float rMm) {
+  float acc = 0.0;
+  float jitter = fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715))));
+  for (int j = 0; j < 2; j++) {
+    float R = rMm * uK * (j == 0 ? 0.6 : 1.4);
+    float w = j == 0 ? 0.6 : 0.4;
+    for (int i = 0; i < 8; i++) {
+      float a = (float(i) + 0.5 * float(j) + jitter) * PI / 4.0;
+      float s = sdfAt(p + R * vec2(cos(a), sin(a)));
+      acc += w * clamp(0.5 + s / (0.8 * R), 0.0, 1.0);
+    }
+  }
+  return acc / 8.0;
+}
+// The glow fades to nothing at the reach the box pass paints, so it never clips at the pass bounds.
+float fadeGlowAtReach(float dMm) {
+  float t = 1.0 - smoothstep(0.25 * uGlowReachMm, uGlowReachMm, dMm);
+  return t * t;
+}
+
+// ---------- composition ----------
+float stuccoHeight(vec2 m) { return 0.06 * valueNoise(m / 1.6, 13) + 0.02 * valueNoise(m / 0.6, 14) + 0.25 * smoothNoise(m / 8.0, 15); }
+// Grazing light from the sign (arriving along toLight, in the wall plane) brightens bump sides facing it.
+float shadeStuccoRelief(vec2 m, vec2 toLight, float strength) {
+  float e = 0.3, h = stuccoHeight(m);
+  vec2 slope = vec2(stuccoHeight(m + vec2(e, 0.0)) - h, stuccoHeight(m + vec2(0.0, e)) - h) / e;
+  return clamp(1.0 + strength * dot(slope, toLight), 0.4, 1.6);
+}
+// Light G falling on the wall, premultiplied over the backdrop (linear): mix(B, C, a) equals the lit wall exactly.
+vec4 composeAddedLightOverBackdrop(vec3 G) {
+  vec3 B = gBlin;
+  vec3 target = 1.0 - (1.0 - B) * exp(-gWallAlbedo * G);
+  vec3 ac = clamp((target - B) / max(1.0 - B, 1e-3), 0.0, 1.0);
+  float a = measureMaxChannel(ac);
+  if (a < 1e-4) return vec4(0.0);
+  return vec4(clamp(B + (target - B) / a, 0.0, 1.0) * a, a);
+}
+// Light bounced off the wall saturates with distance: near the source it keeps its hue, far away it is the hue squared.
+vec3 computeWallGlowColor(vec3 c, float dMm) { return mix(pow(c, vec3(1.8)), pow(c, vec3(1.1)), exp(-dMm / (0.6 * uGlowMm))); }
+vec4 overPremul(vec4 acc, vec3 c, float a) { return vec4(c * a + acc.rgb * (1.0 - a), a + acc.a * (1.0 - a)); }
+// Where a layer depthMm above the wall lands on screen, relative to its base: a camera above the screen centre.
+vec2 computePerspectiveOffset(vec2 p, float depthMm) { return (0.5 * uResolution - p) * depthMm / uViewDistMm; }
+// Writes the target (premultiplied linear over the backdrop) for the pass's blend.
+// Additive (on screen, premultiplied ONE / ONE_MINUS_SRC_ALPHA): alpha only where it darkens or is opaque, the rest
+// adds, so over the backdrop the result is exactly T and over another glow the two sum.
+// Straight (transparent export, SRC_ALPHA): the least alpha whose blend over the backdrop gives T, at least the
+// opaque parts' coverage.
+vec4 encodeLightOverBackdrop(vec4 acc, vec2 p) {
+  vec3 T = convertToDisplay(acc.rgb + gBlin * (1.0 - acc.a));
+  vec3 B = gB;
+  if (measureMaxChannel(abs(T - B)) > 2.0 / 255.0) T += (hash2(ivec2(p), 7) - 0.5) / 255.0;
+  if (uLightAdditive == 1) {
+    float a = clamp(max(measureMaxChannel((B - T) / max(B, 1e-3)), gSolid), 0.0, 1.0);
+    return vec4(max(T - B * (1.0 - a), 0.0), a);
+  }
+  vec3 need = max((T - B) / max(1.0 - B, 1e-3), (B - T) / max(B, 1e-3));
+  float a = clamp(max(measureMaxChannel(need), gSolid), 0.0, 1.0);
+  if (a < 1.0 / 512.0) return vec4(0.0);
+  return vec4(clamp(B + (T - B) / a, 0.0, 1.0), a);
+}
+
+// ---------- clear acrylic back plate (layer 0 under a light material) ----------
+float measurePlateSigned(vec2 p) { return uRectLayer == 0 ? rectSigned(p) : sdfAt(p) + uLayerOffset[0] * uK; }
+// Layered cut edges (front, refracted back edge, chamfer) lit by the glow, a Fresnel sheen, dust and fine scratches.
+vec4 shadeAcrylicPlate(vec4 acc, vec2 p, vec2 m, vec3 G) {
+  if (uMainLayer == 0) return acc;
+  float ps = measurePlateSigned(p);
+  vec2 back = computePerspectiveOffset(p, 5.0) + vec2(0.0, 0.5 * uK);
+  float ps2 = measurePlateSigned(p + back);
+  float inside = clamp(ps + 0.5, 0.0, 1.0);
+  float glowLum = measureLuminance(G);
+  vec3 tint = convertToLinear(uLayerColor[0]);
+  tint /= max(measureMaxChannel(tint), 1e-3);
+  // Daylight: the plate's soft shadow on the wall.
+  float sh = smoothstep(-3.0 * uK, 0.5 * uK, measurePlateSigned(p - vec2(0.8, 2.0) * uK)) * (1.0 - inside);
+  acc = overPremul(acc, vec3(0.0), 0.12 * sh * gDay);
+  // Fresnel: the face reflects the room more toward the edges of the view.
+  vec2 off = (p - 0.5 * uResolution) / uViewDistMm / uK;
+  float fres = 0.04 + 0.5 * pow(clamp(length(off) * 1.6, 0.0, 1.0), 5.0);
+  acc = overPremul(acc, vec3(1.0), inside * fres * mix(0.08, 1.0, gDay));
+  vec3 edgeLight = mapTone(G * 1.8 + vec3(mix(0.05, 1.2, gDay))) * tint;
+  float edgeA = clamp(0.35 + 1.0 * glowLum, 0.0, 0.95);
+  acc = overPremul(acc, edgeLight, edgeA * exp(-pow(ps / (0.28 * uK), 2.0)));
+  acc = overPremul(acc, edgeLight, 0.55 * edgeA * exp(-pow(ps2 / (0.3 * uK), 2.0)));
+  acc = overPremul(acc, edgeLight, 0.3 * edgeA * exp(-pow((ps - 1.4 * uK) / (0.35 * uK), 2.0)));  // chamfer seen through the face
+  acc = overPremul(acc, vec3(0.25), 0.25 * gDay * exp(-pow((ps - 0.45 * uK) / (0.2 * uK), 2.0)));
+  vec2 cell = floor(m / 0.8);
+  vec2 f = fract(m / 0.8) - 0.5 - 0.3 * (vec2(hash2(ivec2(cell), 21), hash2(ivec2(cell), 22)) - 0.5);
+  float dust = step(0.97, hash2(ivec2(cell), 23)) * (1.0 - smoothstep(0.03, 0.09, length(f)));
+  vec2 sg = m / 25.0, sc = floor(sg);
+  float a = 6.28 * hash2(ivec2(sc), 24);
+  vec2 dir = vec2(cos(a), sin(a)), d = (fract(sg) - 0.5) * 25.0;
+  float scratch = step(0.6, hash2(ivec2(sc), 25)) * (1.0 - smoothstep(0.02, 0.06, abs(dot(d, vec2(-dir.y, dir.x))))) * step(abs(dot(d, dir)), 7.0);
+  float scatter = clamp(0.15 + 1.2 * glowLum, 0.0, 1.0) * mix(1.0, 0.6, gDay);
+  acc = overPremul(acc, mapTone(G * 2.0 + vec3(0.6)), inside * scatter * (0.5 * dust + 0.18 * scratch));
+  return acc;
+}
+
+// ---------- LED neon flex: a frosted silicone strip whose face is the filled glyph ----------
+vec4 shadeLedNeonFlex(vec2 p, vec2 m) {
+  float s = sdfAt(p);
+  // Side wall: the face swept back to the backer, toward the view centre, plus a small camera tilt.
+  vec2 v = computePerspectiveOffset(p, uDepthMm) + vec2(-0.12, 0.06) * uDepthMm * uK;
+  float wallS = -1e4, wallT = 0.0;
+  for (int i = 1; i <= 4; i++) {
+    float w = sdfAt(p - v * float(i) / 4.0);
+    if (w > wallS) { wallS = w; wallT = float(i) / 4.0; }
+  }
+  float base = max(s, wallS);
+  // Halo on the wall: a hot band, a wide spill weighted by how much strip is near, a far fill, a pool lower down.
+  vec3 G = vec3(0.0);
+  if (base < 1.0) {
+    float d = max(-base, 0.0) / uK;
+    float density = gatherEmitterDensity(p, uGlowMm);
+    float dUp = max(-sdfAt(p - vec2(0.0, 0.5 * uGlowMm * uK)), 0.0) / uK;
+    float I = 3.5 * exp(-d / (0.25 * uGlowMm)) + (0.6 + 5.5 * density) * exp(-d / (1.3 * uGlowMm))
+            + 0.45 * exp(-d / (4.0 * uGlowMm)) + 0.6 * exp(-dUp / (0.7 * uGlowMm));
+    float relief = shadeStuccoRelief(m, sdfGradientAt(p), 0.9 * exp(-d / (1.5 * uGlowMm)));
+    G = computeWallGlowColor(gEmit, d) * gIntensity * I * relief * fadeGlowAtReach(d);
+  }
+  vec4 acc = composeAddedLightOverBackdrop(G);
+  acc = shadeAcrylicPlate(acc, p, m, G);
+  // Daylight: the strip's soft shadow on the backer.
+  float sh = sdfAt(p - vec2(1.2, 3.5) * uK);
+  acc = overPremul(acc, vec3(0.0), 0.28 * gDay * smoothstep(-3.0 * uK, 1.0 * uK, sh) * clamp(-s, 0.0, 1.0));
+  // Side wall: diffuse silicone, deeper and darker toward the backer.
+  if (wallS > -1.0) {
+    vec3 E = gEmit * gIntensity * mix(1.7, 0.8, wallT) * (1.0 + 0.04 * valueNoise(m * 3.0, 35)) + vec3(0.25 * gDay);
+    float a = clamp(wallS + 0.5, 0.0, 1.0) * clamp(0.5 - s, 0.0, 1.0);
+    acc = overPremul(acc, mapTone(E), a);
+    gSolid = max(gSolid, a);
+  }
+  // Face: hot centre, saturating to deep colour at the sides and the rounded ends.
+  if (s > -1.0) {
+    float H = estimateStrokeHalfWidth(p, max(s, 0.0), 20.0 * uK);
+    float u = clamp(s / max(H, 1.0), 0.0, 1.0);
+    float prof = smoothstep(0.05, 0.85, u);
+    float roll = smoothstep(0.0, 0.9 * uK, s);
+    float grain = 0.045 * valueNoise(m * 2.5, 31) + 0.03 * valueNoise(m * 7.0, 34) + 0.03 * (hash2(ivec2(floor(m / 0.12)), 32) - 0.5);
+    float swell = 0.06 * smoothNoise(m / 12.0, 33);
+    float I = gIntensity * mix(2.2, 3.3, prof) * (0.75 + 0.25 * roll) * (1.0 + grain + swell * prof);
+    // Light piped through the silicone wall exits at the moulded arris, ~1 mm inside the edge.
+    I *= 1.0 + 0.6 * exp(-pow((s / uK - 0.9) / 0.6, 2.0));
+    vec3 E = gEmit * I + vec3(1.0, 0.92, 0.85) * 0.025 * I * prof * prof;
+    vec2 g = sdfGradientAt(p);
+    vec3 n = normalize(vec3(-g * (1.0 - roll) * 0.8, 1.0));
+    vec3 Lr = normalize(vec3(uToLight * 0.8, 0.6));
+    float sheen = pow(max(dot(n, normalize(Lr + vec3(0.0, 0.0, 1.0))), 0.0), 10.0);
+    E += vec3(mix(0.03, 0.35, gDay)) * sheen;
+    float a = clamp(s + 0.5, 0.0, 1.0);
+    acc = overPremul(acc, mapTone(E), a);
+    gSolid = max(gSolid, a);
+  }
+  return acc;
+}
+
+// ---------- glass neon: a thin round tube along the centre line, near-white core, saturated body, wide glow ----------
+vec4 shadeGlassNeon(vec2 p, vec2 m) {
+  float r = 0.5 * uTubeMm;
+  vec2 g = sdfGradientAt(p);
+  // Distance to the glyph's skeleton (the texture's G channel): continuous across junctions, ends and gaps.
+  float dT = axisAt(p) / uK;
+  vec2 ga = vec2(axisAt(p + vec2(1.0, 0.0)) - axisAt(p - vec2(1.0, 0.0)), axisAt(p + vec2(0.0, 1.0)) - axisAt(p - vec2(0.0, 1.0)));
+  float side = clamp(dT / (0.3 * r), 0.0, 1.0) * clamp(2.0 * dot(ga, uToLight), -1.0, 1.0);
+  float dd = max(dT - r, 0.0);
+  // Glow: tight colour bloom, a dip where the tube's glass wall meets the backer, then the wide spill.
+  float dip = 1.0 - 0.75 * exp(-pow((dd - 0.35 * r) / (0.25 * r), 2.0));
+  float relief = shadeStuccoRelief(m, g, 1.2 * exp(-dd / (1.5 * uGlowMm)));
+  vec3 G = gIntensity * (gEmit * dip * 3.0 * exp(-dd / (0.6 * r)) + computeWallGlowColor(gEmit, dd) * 1.8 * exp(-dd / uGlowMm) * relief);
+  G *= fadeGlowAtReach(dd);
+  vec4 acc = composeAddedLightOverBackdrop(G);
+  acc = shadeAcrylicPlate(acc, p, m, G);
+  acc = overPremul(acc, vec3(0.0), 0.22 * gDay * exp(-pow((dT - 1.6 * r) / (0.6 * r), 2.0)));
+  float x = dT / r;
+  float cover = clamp((r - dT) * uK + 0.5, 0.0, 1.0);
+  if (cover > 0.0) {
+    float body = sqrt(max(0.0, 1.0 - x * x));
+    float core = exp(-pow(x / 0.4, 2.0));
+    vec3 E = gEmit * gIntensity * (1.2 + 2.2 * body + 9.0 * core) + vec3(1.0) * gIntensity * 2.5 * core * core;
+    // Glass wall: darker just inside it, a thin bright rim where it is seen edge-on.
+    E *= mix(1.0, 0.7, smoothstep(0.7, 0.88, x)) * (1.0 + 0.9 * exp(-pow((x - 0.94) / 0.04, 2.0)));
+    // Room light: a sharp specular line on the side facing the light, a faint one opposite (refraction).
+    float xs = x * side;
+    float spec = exp(-pow((xs - 0.55) / 0.08, 2.0)) + 0.3 * exp(-pow((xs + 0.75) / 0.06, 2.0));
+    E += vec3(mix(0.12, 0.9, gDay)) * spec;
+    acc = overPremul(acc, mapTone(E), cover);
+    gSolid = max(gSolid, cover);
+  }
+  return acc;
+}
+
+/** A box pass of a light material (uLightMode 1 LED flex, 2 glass neon). */
+vec4 shadeLightPass(vec2 p, vec2 m) {
+  describeLightWall(p, m);
+  vec3 c = convertToLinear(uLayerColor[uMainLayer]);
+  gEmit = c / max(measureMaxChannel(c), 1e-3);
+  // Whites are dimmer (the mockup's white panels), daylight a little brighter.
+  float whiteness = min(gEmit.r, min(gEmit.g, gEmit.b));
+  gIntensity = (uLightMode == 2 ? 0.9 : 1.0) * mix(1.0, 0.55, whiteness) * mix(1.0, 1.2, gDay);
+  gSolid = 0.0;
+  vec4 acc = uLightMode == 1 ? shadeLedNeonFlex(p, m) : shadeGlassNeon(p, m);
+  return encodeLightOverBackdrop(acc, p);
+}
+
+// ---------- backlight: LEDs behind solid letters wash the wall with a warm-white halo ----------
+float measureHaloIntensity() { return 1.4 * mix(1.0, 1.15, gDay); }
+// The halo's footprint: the letters' outline on the wall, shifted by the stand-off's perspective.
+vec2 computeBacklitFootprintShift(vec2 p) {
+  return computePerspectiveOffset(p, uStandoffMm) + vec2(0.02, 0.05) * uStandoffMm * uK;
+}
+// Brightest at the footprint's edge, filling closed counters, falling off over uGlowMm.
+vec3 computeBacklitHalo(vec2 p, vec2 m) {
+  vec2 shift = computeBacklitFootprintShift(p);
+  float sh = sdfAt(p - shift);
+  float d = max(-sh, 0.0) / uK;
+  float density = gatherEmitterDensity(p - shift, 0.6 * uGlowMm);
+  float edge = 1.6 * exp(-d / (0.18 * uGlowMm));
+  float spill = (0.55 + 2.6 * density) * exp(-d / uGlowMm);
+  float relief = shadeStuccoRelief(m, sdfGradientAt(p - shift), 1.3 * exp(-d / uGlowMm));
+  return mix(pow(HALO_WARM_WHITE, vec3(1.6)), HALO_WARM_WHITE, exp(-d / (0.5 * uGlowMm))) * measureHaloIntensity() * (edge + spill) * relief
+       * smoothstep(-0.5 * uK, 0.6 * uK, -sh + 0.6 * uK) * fadeGlowAtReach(d + 0.45 * uStandoffMm);
+}
+// The letters' own colour for their sides (linear): metal and mirror F0, wood grain, glass tint.
+vec3 measureBacklitReturnAlbedo(vec2 m) {
+  int kind = uLayerKind[uMainLayer];
+  vec3 col = uLayerColor[uMainLayer];
+  if (kind == 6) return convertToLinear(woodAlbedo(m, col));
+  if (kind == 9) return convertToLinear(col) * 0.35;
+  return col * 0.55;
+}
+// The return: the letters' sides swept back toward the wall, lit by the halo, brightest at the wall end. Premultiplied linear.
+vec4 traceBacklitReturn(vec2 p, vec2 m) {
+  float s = sdfAt(p);
+  vec2 back = 0.6 * computeBacklitFootprintShift(p);
+  float ret = -1e4, retT = 0.0;
+  for (int i = 1; i <= 6; i++) {
+    float w = sdfAt(p - back * float(i) / 6.0);
+    if (w > ret) { ret = w; retT = float(i) / 6.0; }
+  }
+  if (ret <= -1.0) return vec4(0.0);
+  vec3 albedo = measureBacklitReturnAlbedo(m);
+  float env = mix(0.045, 1.0, gDay);
+  vec3 spillOnReturn = HALO_WARM_WHITE * measureHaloIntensity() * (0.05 + 0.35 * retT * retT);
+  vec3 c = mapTone(albedo * (env * 0.45 + spillOnReturn));
+  c += mapTone(HALO_WARM_WHITE * measureHaloIntensity() * albedo) * 0.5 * exp(-pow(ret / (0.25 * uK), 2.0)) * retT;
+  float a = clamp(ret + 0.5, 0.0, 1.0) * clamp(0.5 - s, 0.0, 1.0);
+  return vec4(c * a, a);
+}
+/** Backlight, around the letters: the halo on the wall, the letters' returns, and (in daylight only) their shadow. */
+vec4 shadeBacklitSurroundings(vec2 p, vec2 m, float shadowAlpha) {
+  describeLightWall(p, m);
+  vec4 acc = composeAddedLightOverBackdrop(computeBacklitHalo(p, m));
+  acc = overPremul(acc, vec3(0.0), shadowAlpha * gDay);
+  vec4 ret = traceBacklitReturn(p, m);
+  acc = vec4(ret.rgb + acc.rgb * (1.0 - ret.a), ret.a + acc.a * (1.0 - ret.a));
+  gSolid = ret.a;
+  return encodeLightOverBackdrop(acc, p);
+}
+/**
+ * Backlight, on the box's pieces (display colour c): the letters' faces go dark in a dark room and their arris
+ * mirrors the halo; a back plate under them takes the halo; the returns show over the plate.
+ */
+vec3 lightBacklitPieces(vec3 c, vec2 p, vec2 m, float mainCover) {
+  describeLightWall(p, m);
+  float s = sdfAt(p);
+  int kind = uLayerKind[uMainLayer];
+  float env = mix(0.045, 1.0, gDay);
+  float I = measureHaloIntensity();
+  vec3 lin = convertToLinear(c);
+  // Face: a small rounded arris whose normal tilts toward the lit wall mirrors the halo as a thin line.
+  float bevel = 1.0 - smoothstep(0.0, 0.7 * uK, s);
+  vec3 f0 = uLayerColor[uMainLayer];
+  vec3 rim = kind == 6 ? convertToLinear(woodAlbedo(m, f0)) * 0.5 : kind == 9 ? convertToLinear(f0) * 0.8 : f0 * 2.2;
+  vec3 G = computeBacklitHalo(p, m);
+  vec3 face = lin * env + rim * HALO_WARM_WHITE * I * bevel * bevel;
+  // Glass lets the halo behind it through.
+  if (kind == 9) face += convertToLinear(f0) * mapTone(G) * 0.35;
+  // Under the letters' edge: a back plate lit by the halo, or the lit wall. The returns stand on it.
+  vec3 plate;
+  if (uMainLayer > 0) plate = lin * (env + gWallAlbedo * G * 0.6);
+  else { vec4 wall = composeAddedLightOverBackdrop(G); plate = wall.rgb + gBlin * (1.0 - wall.a); }
+  vec4 ret = traceBacklitReturn(p, m);
+  plate = ret.rgb + plate * (1.0 - ret.a);
+  return convertToDisplay(mix(plate, face, mainCover));
+}
+`
+);
 const MATERIALS_GLSL = (
   /* glsl */
   `
@@ -545,9 +1362,10 @@ vec3 brickAlbedo(vec2 m, vec3 clayColor) {
 // ---------- wood (a board, grain along x; port of the wood explorer) ----------
 // uWoodCut: 0 straight (quarter-sawn lines), 1 cathedral (flat-sawn arches), 2 knotty (cathedral with knots).
 struct Wood { float late; float pore; float fibre; float knot; float tone; };
-Wood woodAt(vec2 m) {
-  // Board coordinates: centred on the box, shifted per box so two boxes are cut from different parts of the board.
-  m = m - uWoodOrigin / uK + vec2(uWoodSeed * 211.0, uWoodSeed * 7.0);
+// Board coordinates: centred on the box, shifted per box so two boxes are cut from different parts of the board.
+vec2 convertToBoardCoordinates(vec2 m) { return m - uWoodOrigin / uK + vec2(uWoodSeed * 211.0, uWoodSeed * 7.0); }
+// Growth-ring phase (one unit per year) at board point m; knot (0..1) is the dark core of the nearest knot.
+float measureRingPhase(vec2 m, out float knot) {
   const float RING_MM = 3.4;
   float wander = 5.0 * smoothNoise(vec2(m.x / 160.0, 1.3), 81);
   float phase;
@@ -560,7 +1378,7 @@ Wood woodAt(vec2 m) {
     float r = sqrt(dy * dy + depth * depth) + 0.09 * m.x + 2.0 * smoothNoise(m * vec2(0.006, 0.035), 84);
     phase = r / RING_MM;
   }
-  float knot = 0.0;
+  knot = 0.0;
   if (uWoodCut == 2) {
     vec2 cellSize = vec2(85.0, 55.0), cell = floor(m / cellSize);
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -577,14 +1395,31 @@ Wood woodAt(vec2 m) {
       knot = max(knot, 1.0 - smoothstep(R * 0.45, R * 0.85, r));
     }
   }
+  return phase;
+}
+// Rings per device pixel at m, by finite differences one pixel apart (derivatives are unsafe in the shaders' branches).
+// The swerve around knots packs rings far tighter than the straight board does.
+float measureRingsPerPixel(vec2 m, float phase) {
+  float e = 1.0 / uK, unused;
+  vec2 g = vec2(measureRingPhase(m + vec2(e, 0.0), unused), measureRingPhase(m + vec2(0.0, e), unused)) - phase;
+  return length(g);
+}
+Wood woodAt(vec2 m) {
+  m = convertToBoardCoordinates(m);
+  float knot;
+  float phase = measureRingPhase(m, knot);
+  // Band limit: as the rings approach one per two pixels, they fade to their mean instead of aliasing into moiré.
+  float detail = 1.0 - smoothstep(0.2, 0.45, measureRingsPerPixel(m, phase));
   float year = floor(phase);
   float shift = 0.12 * sin(year * 2.37);
   Wood w;
-  w.late = smoothstep(0.34 + shift, 0.83 + shift, cos(phase * 2.0 * PI));
+  // Mean of the late-wood band over a year: about the share of the cycle above the band's midpoint.
+  float lateMean = acos(clamp(0.585 + shift, -1.0, 1.0)) / PI;
+  w.late = mix(lateMean, smoothstep(0.34 + shift, 0.83 + shift, cos(phase * 2.0 * PI)), detail);
   // Groups of years grow lighter or darker; single years vary a little.
   float group = phase / 12.0;
   w.tone = 0.6 * (mix(hash2(ivec2(int(floor(group)), 0), 92), hash2(ivec2(int(floor(group)) + 1, 0), 92), smoothstep(0.0, 1.0, fract(group))) - 0.5)
-         + 0.045 * sin(year * 2.17) + 0.018 * sin(year * 5.13);
+         + detail * (0.045 * sin(year * 2.17) + 0.018 * sin(year * 5.13));
   w.fibre = 0.55 * valueNoise(m * vec2(0.04, 0.44), 83) + 0.35 * valueNoise(m * vec2(0.18, 2.0), 84) + 0.2 * valueNoise(m * vec2(0.9, 9.0), 85)
           + 0.4 * smoothNoise(m * vec2(0.01, 0.06), 93);
   vec2 pg = m * vec2(0.9, 3.2), pl = fract(pg) - 0.5;
@@ -651,7 +1486,7 @@ float metalGrooves(vec2 m) {
 
 `
 );
-const VERTEX_SHADER = `#version 300 es
+const VERTEX_SHADER$1 = `#version 300 es
 in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
 `;
@@ -683,6 +1518,14 @@ uniform float uRectRadius;
 uniform int uWoodCut;          // 0 straight, 1 cathedral, 2 knotty
 uniform vec2 uWoodOrigin;      // box centre, device px
 uniform float uWoodSeed;
+uniform int uLightMode;        // 0 none, 1 LED flex, 2 glass neon, 3 backlight halo (light.ts)
+uniform float uGlowMm;         // glow or halo falloff
+uniform float uGlowReachMm;    // the glow has faded out this far past the letters
+uniform float uTubeMm;         // glass neon tube diameter
+uniform float uDepthMm;        // LED flex side wall depth
+uniform float uStandoffMm;     // backlight: letters' distance from the wall
+uniform float uViewDistMm;     // camera distance, for side walls and returns
+uniform int uLightAdditive;    // 1: a lit pass writes premultiplied colour and its light adds to what is under it
 out vec4 outColor;
 
 ${MATERIALS_GLSL}
@@ -697,6 +1540,15 @@ float rectSigned(vec2 p) {
   vec2 q = abs(p - uRect.xy) - (uRect.zw - uRectRadius);
   return -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRectRadius);
 }
+// A studio backdrop: a soft pool of key light above the middle, falling off gently toward the edges and corners.
+float measureBackdropGradient(vec2 p) {
+  vec2 screen = (p / uResolution - vec2(0.45, 0.38)) * vec2(uResolution.x / uResolution.y, 1.0);
+  float pool = exp(-dot(screen, screen) / 0.32);
+  return 0.9 + 0.16 * pool - 0.04 * (p.y / uResolution.y);
+}
+
+${LIGHT_GLSL}
+
 float layerSigned(int i, float sdf, vec2 m, bool detailed) {
   float s = i == uRectLayer ? rectSigned(m * uK) : sdf + uLayerOffset[i] * uK;
   if (i == uRectLayer && uReversed == 1) s = min(s, -sdf);  // the letters are holes in the slab
@@ -741,18 +1593,17 @@ void main() {
   vec2 p = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
   vec2 m = p / uK;
   float sdf = sdfAt(p);
+  // Light materials shade their own pass: glow on the wall, the strip or tube, the acrylic plate.
+  if (uLayerCount > 0 && (uLightMode == 1 || uLightMode == 2)) { outColor = shadeLightPass(p, m); return; }
   float reach = sdf + uMaxOutsetMm * uK;
   if (uRectLayer >= 0) reach = max(reach, rectSigned(p));
   bool near = reach > -6.0 * uK;
-  if (uLayerCount > 0 && !near) { outColor = vec4(0.0); return; }
+  if (uLayerCount > 0 && !near) { outColor = uLightMode == 3 ? shadeBacklitSurroundings(p, m, 0.0) : vec4(0.0); return; }
 
   // Albedo: backdrop, then each layer over it.
-  // A studio backdrop: a soft pool of key light above the middle, falling off gently toward the edges and corners.
-  vec2 screen = (p / uResolution - vec2(0.45, 0.38)) * vec2(uResolution.x / uResolution.y, 1.0);
-  float pool = exp(-dot(screen, screen) / 0.32);
-  float backdropGradient = 0.9 + 0.16 * pool - 0.04 * (p.y / uResolution.y);
+  float backdropGradient = measureBackdropGradient(p);
   vec3 col = uBackdropColor * backdropPattern(m) * backdropGradient;
-  float sheen = 0.0, metal = 0.0, mirror = 0.0, glass = 0.0, cover = 0.0;
+  float sheen = 0.0, metal = 0.0, mirror = 0.0, glass = 0.0, cover = 0.0, mainCover = 0.0;
   vec3 f0 = vec3(0.0), tint = vec3(1.0);
   if (near) {
     for (int i = 0; i < ${MAX_LAYERS}; i++) {
@@ -773,6 +1624,7 @@ void main() {
       if (kind == 7 || kind == 10) f0 = mix(f0, uLayerColor[i], c);
       if (kind == 9) tint = mix(tint, uLayerColor[i], c);
       cover = max(cover, c);
+      if (i == uMainLayer) mainCover = c;
     }
   }
 
@@ -804,6 +1656,7 @@ void main() {
   }
   // Around the letters a box pass only darkens what is under it (the backdrop or another box).
   if (uLayerCount > 0 && cover <= 0.002) {
+    if (uLightMode == 3) { outColor = shadeBacklitSurroundings(p, m, 1.0 - shade); return; }
     // Brick: a soft, wide drop shadow from the piece's outline (offset away from the light, blurred over ~4.5 mm)
     // instead of the crisp height-traced one.
     if (uLayerKind[uMainLayer] == 5) {
@@ -859,11 +1712,667 @@ void main() {
     c = mix(c, glassColor / max(glassAlpha, 0.05), glass);
     alpha *= mix(1.0, glassAlpha, glass);
   }
+  if (uLayerCount > 0 && uLightMode == 3) c = lightBacklitPieces(c, p, m, mainCover);
   float grain = (hash2(ivec2(p), 77) - 0.5) * 0.025;
   c = pow(clamp(c + grain, 0.0, 1.0), vec3(1.0 / 1.05));
   outColor = vec4(c, alpha);
+  if (uLightAdditive == 1) outColor.rgb *= alpha;
 }
 `;
+const f$1 = (v) => v.toFixed(4);
+const DEPARTURE_FRAGMENT_SHADER = (
+  /* glsl */
+  `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform sampler2D uPixels;         // R8: per cell six texel columns (five glyph columns, then "cell has ink"), seven rows per line
+uniform vec2 uResolution;
+uniform vec4 uBoard;               // board face, x0 y0 x1 y1 device px
+uniform vec4 uTable;               // table of cells, x0 y0 x1 y1 device px
+uniform vec2 uOrigin;              // top-left of pixel (0, 0) of cell 0, line 0, device px
+uniform float uPitch;              // pixel pitch, device px
+uniform int uColumns;
+uniform int uRows;
+uniform vec3 uHue;
+uniform vec2 uToLight;
+uniform float uShadowReach;        // device px
+out vec4 outColor;
+
+const float CELL_GAP = ${f$1(DEPARTURE.cellGap)}, ROW_GAP = ${f$1(DEPARTURE.rowGap)};
+const float PIXEL_SIZE = 1.0, CORNER = 0.03, SEAM = 0.06, GLOW = 0.7, GLOW_RADIUS = 0.32, SLATS = 1.0, REFLECTION = 1.0;
+
+float hashCell(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+float sampleSmoothNoise(vec2 x) {
+  vec2 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hashCell(i), hashCell(i + vec2(1, 0)), f.x), mix(hashCell(i + vec2(0, 1)), hashCell(i + vec2(1, 1)), f.x), f.y);
+}
+float measureRoundRect(vec2 p, vec4 r, float radius) {
+  vec2 c = 0.5 * (r.xy + r.zw), h = 0.5 * (r.zw - r.xy) - radius;
+  vec2 q = abs(p - c) - h;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
+// Board-relative position: 0..1 across and down the board.
+vec2 measureBoardUv(vec2 p) { return (p - uBoard.xy) / max(vec2(1.0), uBoard.zw - uBoard.xy); }
+
+// Is pixel q (0..4, 0..6) of a cell lit.
+float readPixelLit(float row, float cell, vec2 q) {
+  return texelFetch(uPixels, ivec2(int(cell) * 6 + int(q.x), int(row) * 7 + int(q.y)), 0).r;
+}
+float readCellInk(float row, float cell) {
+  if (cell < 0.0 || cell >= float(uColumns)) return 0.0;
+  return texelFetch(uPixels, ivec2(int(cell) * 6 + 5, int(row) * 7), 0).r;
+}
+
+// Light from one character cell's pixels at grid position g. The lit pixels are near-square boxes that touch, so a
+// stroke is their union: nearest keeps the smallest box distance (pixel units, negative inside) over the 3×3
+// neighbourhood, and the face and glow both follow that one distance (one band around the stroke, no per-pixel dots).
+void measureCellLight(float row, float cell, vec2 g, inout float nearest, inout float grain, inout float seam) {
+  if (cell < 0.0 || cell >= float(uColumns)) return;
+  float stride = 5.0 + CELL_GAP;
+  vec2 local = vec2(g.x - cell * stride, g.y);
+  vec2 pix = clamp(floor(local), vec2(-1.0), vec2(5.0, 7.0));
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      vec2 q = pix + vec2(dx, dy);
+      if (q.x < 0.0 || q.x > 4.0 || q.y < 0.0 || q.y > 6.0) continue;
+      if (readPixelLit(row, cell, q) < 0.5) continue;
+      // A square a hair wider than its pitch, so neighbours overlap and merge; corners rounded by 3% of a pixel.
+      vec2 d = abs(local - q - 0.5) - (0.5 * PIXEL_SIZE + 0.02 - CORNER);
+      float box = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - CORNER;
+      if (box < nearest) {
+        nearest = box;
+        grain = hashCell(q + vec2(cell * 7.0, row * 13.0));
+        // Seam: the diffuser is a touch darker on the line where two pixels meet (a faint line, not a gap).
+        vec2 f = abs(local - q - 0.5);
+        // Fades out on small boards, where it would alias into a grid.
+        seam = 1.0 - SEAM * smoothstep(4.0, 10.0, uPitch) * smoothstep(0.44, 0.5, max(f.x, f.y));
+      }
+    }
+  }
+}
+
+// The unlit window of one character cell: a colour filter over five vertical strips, lighter at the top, darker at its
+// edges, with fine plastic striations. Behind a lit character it reads dark brown.
+vec3 measureSlatColour(vec2 local, float cell, float row, vec2 p, out float window) {
+  vec2 lo = vec2(-0.55, -0.65), hi = vec2(5.55, 7.65);
+  float aa = 1.0 / uPitch;
+  vec2 inside2 = min(local - lo, hi - local);
+  float edge = min(inside2.x, inside2.y);
+  window = smoothstep(-aa, aa, edge);
+  if (window <= 0.0) return vec3(0.0);
+  float across = (p.x - uTable.x) / max(1.0, uTable.z - uTable.x);
+  float u = across + 0.18 * (sampleSmoothNoise(vec2(cell * 0.35, row * 1.7)) - 0.5);
+  vec3 olive = vec3(0.29, 0.32, 0.03), salmon = vec3(0.58, 0.39, 0.36);
+  vec3 tint = mix(olive, salmon, smoothstep(0.3, 0.75, u));
+  float t = clamp(local.y / 7.0, 0.0, 1.0);
+  float vertical = 1.15 - 0.4 * t;
+  float strip = fract(local.x);
+  float seam = 1.0 - 0.18 * smoothstep(0.09, 0.0, min(strip, 1.0 - strip)) * step(0.5, local.x) * step(local.x, 4.5);
+  float striation = 1.0 + 0.06 * (sampleSmoothNoise(vec2(local.x * 9.0 + cell * 13.0, 0.5)) - 0.5) + 0.04 * (hashCell(vec2(floor(local.x * 6.0), cell)) - 0.5);
+  float inner = mix(0.45, 1.0, smoothstep(0.0, 0.45, edge));
+  float falloff = 0.82 + 0.3 * sampleSmoothNoise(measureBoardUv(p) * vec2(4.0, 3.0) + 1.7);
+  vec3 c = tint * vertical * seam * striation * inner * falloff;
+  c += tint * 0.35 * smoothstep(0.12, 0.0, abs(local.y - lo.y - 0.08)) * step(lo.x + 0.1, local.x) * step(local.x, hi.x - 0.1);
+  c += vec3(0.06, 0.065, 0.07) * exp(-pow((t - 0.14) / 0.1, 2.0)) * inner;
+  float ink = readCellInk(row, cell);
+  c = mix(c, (0.35 * tint + vec3(0.07, 0.055, 0.035)) * vertical * seam * inner, 0.85 * ink);
+  return c * window;
+}
+
+// The frame between windows: dark slate dividers; the row bars are raised, lit along their top edge, shadowed below.
+vec3 measureDividerColour(vec2 local, float cell, vec2 p) {
+  vec3 slate = vec3(0.15, 0.18, 0.2);
+  float t = 0.5;
+  float bar = 0.0;
+  if (local.y > 7.65) { t = (local.y - 7.65) / (ROW_GAP - 1.3); bar = 1.0; }
+  if (local.y < -0.65) { t = (local.y + ROW_GAP - 0.65) / (ROW_GAP - 1.3); bar = 1.0; }
+  t = clamp(t, 0.0, 1.0);
+  vec3 c = slate * (0.9 + 0.2 * sampleSmoothNoise(p / (3.0 * uPitch)));
+  if (bar > 0.5) {
+    c *= 1.1 + 0.25 * (1.0 - t);
+    c += vec3(0.09, 0.1, 0.11) * smoothstep(0.12, 0.03, abs(t - 0.1));
+    c *= mix(1.0, 0.45, smoothstep(0.7, 1.0, t));
+  } else {
+    float x = local.x - 5.55;
+    float w = CELL_GAP - 1.1;
+    c *= 0.85 + 0.3 * smoothstep(0.0, 0.5 * w, x) * smoothstep(w, 0.5 * w, x);
+    if (mod(cell + 1.0, 4.0) < 0.5) c += vec3(0.05, 0.055, 0.06) * smoothstep(0.16, 0.04, abs(x - 0.5 * w));
+  }
+  return c;
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
+  float radius = 0.8 * uPitch;
+  float b = measureRoundRect(p, uBoard, radius);
+  float ds = measureRoundRect(p + uToLight * 0.15 * uShadowReach, uBoard, radius);
+  float soft = 1.0 - smoothstep(-0.2 * uShadowReach, uShadowReach, ds);
+  vec4 around = vec4(0.0, 0.0, 0.0, 0.5 * soft * soft);
+  float onBoard = smoothstep(0.75, -0.75, b);
+  if (onBoard <= 0.0) { outColor = around; return; }
+
+  // Matte black face: fine grain, a slight lift toward the lit top, a soft rim where the bezel turns.
+  vec2 uv = measureBoardUv(p);
+  vec3 col = vec3(0.02, 0.021, 0.023) * (1.15 - 0.3 * uv.y) + (hashCell(floor(p)) - 0.5) * 0.008;
+  col += vec3(0.05, 0.052, 0.056) * smoothstep(-0.9 * uPitch, -0.1 * uPitch, b) * (0.5 + 0.5 * max(0.0, -uToLight.y));
+  bool inTable = p.x >= uTable.x && p.x <= uTable.z && p.y >= uTable.y && p.y <= uTable.w;
+
+  float nearest = 1e4, grain = 0.5, seam = 1.0;
+  float rowStride = 7.0 + ROW_GAP, stride = 5.0 + CELL_GAP;
+  float row = floor(((p.y - uOrigin.y) / uPitch + 0.5 * ROW_GAP) / rowStride);
+  if (row >= 0.0 && row < float(uRows)) {
+    vec2 g = (p - uOrigin) / uPitch - vec2(0.0, row * rowStride);
+    float cell = floor(g.x / stride);
+    vec2 local = vec2(g.x - cell * stride, g.y);
+    if (inTable) {
+      float window;
+      vec3 slat = measureSlatColour(local, cell, row, p, window);
+      vec3 frame = measureDividerColour(local, cell, p);
+      col = mix(frame, slat * SLATS, window);
+    }
+    measureCellLight(row, cell, g, nearest, grain, seam);
+    float side = local.x < 0.5 * stride ? cell - 1.0 : cell + 1.0;
+    measureCellLight(row, side, g, nearest, grain, seam);
+  }
+  // Lit pixels: flat, matte light through a diffuser, faint per-pixel variation; a tight glow around the stroke as a
+  // whole, warmer as it fades.
+  float aa = 1.0 / uPitch;
+  float cover = smoothstep(aa, -aa, nearest);
+  float outside = max(nearest, 0.0);
+  float glow = exp(-outside * outside / (GLOW_RADIUS * GLOW_RADIUS));
+  float diffuser = 0.95 + 0.08 * grain + 0.05 * (sampleSmoothNoise(p / 2.2) - 0.5);
+  vec3 litFace = uHue * diffuser * seam;
+  vec3 warm = uHue * vec3(1.0, 0.62, 0.45);
+  col = mix(col, litFace, cover);
+  col += warm * GLOW * glow * (1.0 - cover) * 0.75;
+
+  // Front glass: fresnel rising toward the top, two ceiling lights stretched by the tilt, a faint blurry room.
+  float fres = 0.012 + 0.05 * pow(1.0 - clamp(uv.y, 0.0, 1.0), 3.0);
+  vec2 l1 = (uv - vec2(0.34, 0.16)) / vec2(0.2, 0.035), l2 = (uv - vec2(0.78, 0.3)) / vec2(0.16, 0.03);
+  float lights = 0.08 * exp(-dot(l1, l1)) + 0.06 * exp(-dot(l2, l2));
+  float room = 0.015 * sampleSmoothNoise(uv * vec2(3.0, 6.0) + 4.0);
+  col += vec3(0.85, 0.9, 0.95) * (fres + lights + room) * REFLECTION;
+  outColor = mix(around, vec4(clamp(col, 0.0, 1.0), 1.0), onBoard);
+}
+`
+);
+const f = (v) => v.toFixed(4);
+const LETTERBOARD_FRAGMENT_SHADER = (
+  /* glsl */
+  `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform sampler2D uSdf;            // the letters' signed distance field, device px, positive inside
+uniform vec2 uSdfOrigin;
+uniform vec2 uSdfSize;
+uniform highp sampler2D uTiles;    // RGBA32F: per rail row, texel 0 = tile count, texel i = (x0, x1, seed) device px
+uniform vec2 uResolution;
+uniform vec4 uFace;                // fluted face, x0 y0 x1 y1 device px
+uniform float uFrame;              // frame width around it, device px
+uniform float uPitch;              // rail pitch, device px
+uniform float uRail0;              // centre of the rail above the first row, device px (y down)
+uniform int uRowCount;
+uniform vec3 uLetterAlbedo;
+uniform vec3 uLetterWall;
+uniform vec3 uLetterGlow;          // light the letters let through when the panel is lit
+uniform int uNight;                // 1: the panel is lit from inside
+uniform vec2 uToLight;
+uniform float uShadowReach;        // device px
+out vec4 outColor;
+
+const float RIB_WIDTH = 0.34;      // flute width, in pitches
+const float RAIL_BAND = ${f(LETTERBOARD.railBand)};
+const float RIB = 1.0, SHADOW = 1.0, TILE_EDGE = 1.0, DIRT = 1.0, GLARE = 1.0, SUN_LEVEL = 1.0, BACKLIGHT = 1.0;
+
+float uK;                          // device px per mm of a real letterboard
+vec3 SUN;                          // toward the light: the app's light direction, in front (x right, y down, z out)
+
+float hashPoint(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float sampleValueNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hashPoint(i), hashPoint(i + vec2(1, 0)), u.x), mix(hashPoint(i + vec2(0, 1)), hashPoint(i + vec2(1, 1)), u.x), u.y);
+}
+float sampleFractalNoise(vec2 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 5; i++) { s += a * sampleValueNoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}
+
+float sampleLetterDistance(vec2 p) {
+  vec2 uv = (p - uSdfOrigin) / uSdfSize;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -1e4;
+  return texture(uSdf, uv).r;
+}
+vec2 measureLetterSlope(vec2 p) {
+  return vec2(sampleLetterDistance(p + vec2(1, 0)) - sampleLetterDistance(p - vec2(1, 0)), sampleLetterDistance(p + vec2(0, 1)) - sampleLetterDistance(p - vec2(0, 1))) * 0.5;
+}
+// Signed distance to a rectangle with rounded corners (positive outside).
+float measureRoundRect(vec2 p, vec4 r, float radius) {
+  vec2 c = 0.5 * (r.xy + r.zw), h = 0.5 * (r.zw - r.xy) - radius;
+  vec2 q = abs(p - c) - h;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
+// 0 at the face's left edge, 1 at its right: the glare field drifts across the sign.
+float measureAcrossFace(vec2 p) { return (p.x - uFace.x) / max(1.0, uFace.z - uFace.x); }
+
+// Distance below the rail centre above p (0..pitch) and the row index.
+vec2 measureRowCoordinate(vec2 p) { float t = (p.y - uRail0) / uPitch; return vec2(fract(t) * uPitch, floor(t)); }
+// Signed distance to the nearest rail centre (negative above it).
+float measureRailOffset(vec2 p) { float y = measureRowCoordinate(p).x; return y < 0.5 * uPitch ? y : y - uPitch; }
+
+// Seam valleys: x offset from the nearest seam (0 on it), device px.
+float measureSeamOffset(vec2 p) { float w = RIB_WIDTH * uPitch; return mod(p.x - uFace.x + 0.5 * w, w) - 0.5 * w; }
+// 1 right under a rail, where the seam opens into a dark V notch; fades down the flute.
+float measureRailNotch(vec2 p) {
+  float below = measureRailOffset(p) - 0.5 * RAIL_BAND * uPitch;
+  return below > 0.0 ? exp(-below / (0.07 * uPitch)) : 0.5 * exp(below / (0.02 * uPitch));
+}
+// Panel height: a gently barrelled flute, a soft valley at each seam with a thin weld ridge at its bottom, widening
+// and deepening into a notch under each rail.
+float measurePanelHeight(vec2 p) {
+  float w = RIB_WIDTH * uPitch;
+  float x = measureSeamOffset(p);
+  float notch = measureRailNotch(p);
+  float sigma = w * (0.11 + 0.10 * notch);
+  float valley = exp(-(x * x) / (sigma * sigma));
+  float rx = x - 0.3 * sigma;
+  float ridge = exp(-(rx * rx) / (0.04 * sigma * sigma));
+  float xn = x / (0.5 * w);
+  float crest = 1.0 - 0.35 * xn * xn;
+  return crest - valley * (0.8 + 1.4 * notch) + 0.4 * ridge * (1.0 - notch);
+}
+// Orange peel of extruded polycarbonate: a small random tilt of the normal, ~2 mm wavelength.
+vec2 measureOrangePeel(vec2 p) {
+  vec2 q = p / max(1.3, 2.0 * uK);
+  return vec2(sampleValueNoise(q) - 0.5, sampleValueNoise(q + 31.7) - 0.5);
+}
+vec3 measurePanelNormal(vec2 p) {
+  float depth = RIB_WIDTH * uPitch * 0.035 * RIB;
+  float hx = measurePanelHeight(p + vec2(1, 0)) - measurePanelHeight(p - vec2(1, 0));
+  float hy = measurePanelHeight(p + vec2(0, 1)) - measurePanelHeight(p - vec2(0, 1));
+  vec2 slope = clamp(vec2(hx, hy) * 0.5 * depth, -2.5, 2.5) + 0.07 * measureOrangePeel(p);
+  return normalize(vec3(-slope, 1.0));
+}
+// Fine wiping scratches, mostly horizontal: one per 60 mm cell, on about half the cells.
+float measureScratch(vec2 p) {
+  float cell = 60.0 * uK;
+  vec2 c = floor(p / cell);
+  float best = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 id = c + vec2(i, j);
+    if (hashPoint(id * 1.7 + 3.1) < 0.5) continue;
+    vec2 o = (id + vec2(hashPoint(id + 9.2), hashPoint(id + 4.4))) * cell;
+    float ang = (hashPoint(id + 7.7) - 0.5) * 0.5;
+    vec2 dir = vec2(cos(ang), sin(ang));
+    vec2 d = p - o;
+    float len = cell * (0.5 + 1.3 * hashPoint(id + 2.3));
+    float across = abs(dot(d, vec2(-dir.y, dir.x)));
+    float fade = 1.0 - smoothstep(0.3 * len, 0.5 * len, abs(dot(d, dir)));
+    best = max(best, (1.0 - smoothstep(0.2, 0.8, across)) * fade * (0.4 + 0.6 * hashPoint(id + 5.5)));
+  }
+  return best;
+}
+
+// The tile under p: its rectangle (device px) and seed. Tiles sit between two rails, sorted left to right.
+bool findTileAt(vec2 p, out vec4 rect, out float seed) {
+  float row = floor((p.y - uRail0) / uPitch);
+  if (row < 0.0 || row >= float(uRowCount)) return false;
+  float half_ = 0.5 * RAIL_BAND * uPitch;
+  float y0 = uRail0 + row * uPitch + half_, y1 = uRail0 + (row + 1.0) * uPitch - half_;
+  if (p.y < y0 || p.y >= y1) return false;
+  int r = int(row);
+  int count = int(texelFetch(uTiles, ivec2(0, r), 0).r);
+  for (int i = 0; i < ${MAX_TILES_PER_ROW}; i++) {
+    if (i >= count) break;
+    vec4 t = texelFetch(uTiles, ivec2(i + 1, r), 0);
+    if (p.x < t.x) break;
+    if (p.x < t.y) { rect = vec4(t.x, y0, t.y, y1); seed = t.z; return true; }
+  }
+  return false;
+}
+bool isOnTile(vec2 p) { vec4 r; float s; return findTileAt(p, r, s); }
+float measureTileEdgeDistance(vec2 p, vec4 t) { return min(min(p.x - t.x, t.z - p.x), min(p.y - t.y, t.w - p.y)); }
+
+// Soft shadow of the letters (raised ~5 mm off the panel) cast away from the sun.
+float measureLetterShadow(vec2 p) {
+  vec2 away = -normalize(SUN.xy) * 4.0 * uK;
+  float blur = 4.0 * uK + 1.0;
+  return clamp(sampleLetterDistance(p - away) / blur + 0.5, 0.0, 1.0);
+}
+// Small shadow of the tiles themselves (they stand ~2 mm off the flutes).
+float measureTileShadow(vec2 p) {
+  vec2 away = -normalize(SUN.xy) * 2.0 * uK;
+  return isOnTile(p - away) ? 1.0 : 0.0;
+}
+
+// Rail profile: .x = coverage, .y = vertical normal tilt, .z = dark line, .w = -1 lip .. 1 bottom.
+vec4 measureRailProfile(vec2 p) {
+  float half_ = 0.5 * RAIL_BAND * uPitch;
+  float dy = measureRailOffset(p);
+  float cover = 1.0 - smoothstep(half_ - 1.2, half_ + 1.2, abs(dy));
+  float t = dy / half_;
+  float tilt = -0.9 * (1.0 - smoothstep(-0.75, -0.35, t)) + 0.7 * smoothstep(0.45, 0.8, t);
+  float line = smoothstep(0.62, 0.8, t);
+  return vec4(cover, tilt, line, t);
+}
+
+// Blown-out glare blobs where the sun hits the rail lips: soft, stretched along the rail, spilling past it.
+float measureRailGlare(vec2 p) {
+  float w = RIB_WIDTH * uPitch;
+  float row = floor((p.y - uRail0) / uPitch + 0.5);
+  float yLip = uRail0 + row * uPitch - 0.15 * RAIL_BAND * uPitch;
+  float best = 0.0;
+  for (int i = -1; i <= 1; i++) {
+    float cell = floor((p.x - uFace.x) / (1.5 * w)) + float(i);
+    vec2 id = vec2(cell, row);
+    float cx = uFace.x + (cell + 0.2 + 0.6 * hashPoint(id + 1.3)) * 1.5 * w;
+    float chance = hashPoint(id + 8.1) * (0.35 + smoothstep(0.3, 1.0, measureAcrossFace(vec2(cx, 0.0))));
+    if (chance < 0.62) continue;
+    vec2 r = vec2(0.14 + 0.12 * hashPoint(id + 3.7), 0.065) * uPitch;
+    vec2 d = (p - vec2(cx, yLip)) / r;
+    best = max(best, exp(-2.5 * pow(dot(d, d), 1.4)) * (0.7 + 0.3 * hashPoint(id + 6.6)));
+  }
+  return best;
+}
+// Sun glare field: stronger toward the right, broken into blotches.
+float measureGlareField(vec2 p) {
+  return smoothstep(0.35, 1.05, measureAcrossFace(p)) * (0.4 + 0.9 * sampleFractalNoise(p / (uK * 220.0)));
+}
+
+vec3 shadeDaylightPanel(vec2 p, out float h) {
+  vec3 n = measurePanelNormal(p);
+  h = measurePanelHeight(p);
+  vec3 L = normalize(SUN), V = vec3(0, 0, 1), H = normalize(L + V);
+  float diffuse = max(dot(n, L), 0.0);
+  vec3 base = vec3(0.845, 0.865, 0.89);
+  float cavity = smoothstep(-1.2, 0.7, h);
+  vec3 col = base * (0.5 + 0.38 * diffuse * SUN_LEVEL) * mix(0.72, 1.0, cavity) + base * 0.08 * cavity;
+  float fres = pow(1.0 - max(n.z, 0.0), 3.0);
+  vec3 sky = vec3(0.80, 0.86, 0.95);
+  col += sky * (0.35 * fres) * cavity;
+  float w = RIB_WIDTH * uPitch, x = measureSeamOffset(p), notch = measureRailNotch(p);
+  float band = exp(-pow(x / (0.085 * w), 4.0));
+  float ridgeLine = exp(-pow((x + 0.02 * w) / (0.018 * w), 2.0));
+  float notchBlob = exp(-pow(x / (0.11 * w), 2.0)) * notch;
+  col *= 1.0 - min(RIB, 1.5) * (0.14 * band + 0.38 * notchBlob);
+  col += min(RIB, 1.5) * 0.06 * ridgeLine * (1.0 - notch);
+  float field = measureGlareField(p);
+  float sheen = pow(max(dot(n, H), 0.0), 6.0);
+  col += GLARE * vec3(0.06) * sheen * (0.4 + field);
+  float glint = pow(max(dot(n, H), 0.0), 160.0);
+  col += GLARE * glint * (0.15 + 1.6 * field) * smoothstep(0.45, 0.75, sampleFractalNoise(p / (uK * 25.0)));
+  col += GLARE * 0.08 * field;
+  col += 0.02 * measureScratch(p) * (0.2 + field);
+  return col;
+}
+
+vec3 shadeRail(vec4 rail, bool night) {
+  vec3 n = normalize(vec3(0.0, rail.y, 1.0));
+  float lit = max(dot(n, normalize(SUN)), 0.0);
+  if (night) return vec3(0.05, 0.055, 0.06) * (0.7 + 0.8 * max(-n.y, 0.0)) * (1.0 - 0.6 * rail.z);
+  vec3 col = vec3(0.78, 0.80, 0.83) * (0.74 + 0.26 * lit * SUN_LEVEL);
+  col *= 1.0 - 0.12 * exp(-pow((rail.w + 0.85) / 0.15, 2.0));
+  col = mix(col, vec3(0.55, 0.57, 0.6), rail.z * 0.6);
+  return col;
+}
+
+// Moulded letter: a crisp face with a thin rounded edge (~0.6 mm bevel), matte plastic with a soft sheen.
+vec3 shadeLetter(vec2 p, float s, bool night, float backlight, float tileSeed) {
+  vec2 g = measureLetterSlope(p);
+  float radius = 0.6 * uK + 0.8;
+  float a = clamp(s / radius, 0.0, 1.0);
+  float dh = (1.0 - a) / max(sqrt(1.0 - (1.0 - a) * (1.0 - a)), 0.25);
+  vec2 micro = vec2(hashPoint(floor(p)) - 0.5, hashPoint(floor(p) + 7.3) - 0.5) * 0.02;
+  vec3 n = normalize(vec3(-g * dh * 1.4 + micro, 1.0));
+  float mottle = sampleFractalNoise(p / (uK * 14.0));
+  vec3 albedo = uLetterAlbedo * (0.95 + 0.1 * mottle);
+  if (night) return uLetterGlow * backlight * (0.75 + 0.25 * a) + vec3(0.02) * (1.0 - a) * max(-n.y, 0.0);
+  vec3 L = normalize(SUN), H = normalize(L + vec3(0, 0, 1));
+  float diffuse = max(dot(n, L), 0.0);
+  float fres = 0.04 + 0.5 * pow(1.0 - max(n.z, 0.0), 4.0);
+  vec3 sky = vec3(0.55, 0.6, 0.72);
+  float sheen = pow(max(dot(n, H), 0.0), 9.0) * (0.6 + 0.5 * mottle);
+  float face = (0.4 + 0.6 * tileSeed) * (0.6 + 0.4 * smoothstep(1.0, 0.0, fract((p.y - uRail0) / uPitch)));
+  return albedo * (0.45 + 0.75 * diffuse * SUN_LEVEL) + sky * (fres * 0.32 + 0.035 * face) + vec3(0.05, 0.055, 0.065) * sheen * SUN_LEVEL;
+}
+
+// The aluminium frame around the face: a dark anodised extrusion, a lit bevel on the side facing the light.
+vec3 shadeFrame(vec2 p, float outside, bool night) {
+  float t = clamp(outside / uFrame, 0.0, 1.0);
+  vec3 c = vec3(0.07, 0.07, 0.075) + vec3(0.18) * (1.0 - smoothstep(0.0, 0.12, t)) + vec3(0.04) * smoothstep(0.5, 1.0, t);
+  vec2 centre = 0.5 * (uFace.xy + uFace.zw), half_ = 0.5 * (uFace.zw - uFace.xy);
+  vec2 q = p - centre, inset = half_ - abs(q);
+  vec2 outward = inset.x < inset.y ? vec2(sign(q.x), 0.0) : vec2(0.0, sign(q.y));
+  c += vec3(0.16) * max(0.0, dot(outward, uToLight)) * smoothstep(0.45, 0.85, t) * (1.0 - smoothstep(0.9, 1.0, t));
+  if (night) return c * 0.35 + vec3(0.25, 0.27, 0.3) * (1.0 - smoothstep(0.0, 0.25, t));
+  return c;
+}
+
+vec3 shadeFace(vec2 p, bool night) {
+  vec2 row = measureRowCoordinate(p);
+  float backlight = 0.0;
+  float h;
+  vec3 col;
+  if (night) {
+    // Fluorescent tubes behind the face, one per two rows; flutes lens the light into vertical bands.
+    h = measurePanelHeight(p);
+    float tubes = 0.8 + 0.2 * cos(6.28318 * (p.y - uRail0 - 0.5 * uPitch) / (2.0 * uPitch));
+    float inset = min(min(p.x - uFace.x, uFace.z - p.x), min(p.y - uFace.y, uFace.w - p.y));
+    float edge = smoothstep(0.0, 0.9 * uPitch, inset);
+    backlight = BACKLIGHT * tubes * (0.65 + 0.35 * edge);
+    float lens = clamp(0.8 + 0.2 * h, 0.35, 1.1);
+    col = vec3(0.92, 0.96, 1.0) * 1.6 * backlight * mix(1.0, lens, min(RIB, 1.5));
+  } else {
+    col = shadeDaylightPanel(p, h);
+  }
+
+  // Ageing: blotchy grime, dust settling on the bottom of each cell, a few specks.
+  float dirt = sampleFractalNoise(p / (uK * 70.0));
+  float settle = smoothstep(0.55, 0.95, row.x / uPitch) * sampleFractalNoise(p / (uK * 18.0) + 5.0);
+  float speck = step(0.9993, hashPoint(floor(p / max(1.0, 1.2 * uK))));
+  float below = measureRailOffset(p) - 0.5 * RAIL_BAND * uPitch;
+  float streak = below > 0.0 ? smoothstep(0.55, 0.85, sampleValueNoise(vec2(p.x / (uK * 10.0), p.y / (uK * 400.0)))) * exp(-below / (0.35 * uPitch)) : 0.0;
+  float grime = DIRT * (0.06 * dirt + 0.08 * settle + 0.18 * speck + 0.07 * streak);
+  col *= 1.0 - grime;
+  col = mix(col, col * vec3(1.02, 0.97, 0.88), clamp(DIRT * 0.35 * dirt, 0.0, 1.0));
+
+  // Rail band over the flutes, with a shadow line under it.
+  vec4 rail = measureRailProfile(p);
+  float dyRail = measureRailOffset(p);
+  float half_ = 0.5 * RAIL_BAND * uPitch;
+  float underRail = smoothstep(half_ + 3.5 * uK, half_, dyRail) * step(0.0, dyRail);
+  if (!night) col *= 1.0 - 0.22 * underRail * SUN_LEVEL;
+
+  vec4 t;
+  float seed;
+  bool onTile = findTileAt(p, t, seed);
+  float s = sampleLetterDistance(p);
+  if (onTile) {
+    float e = measureTileEdgeDistance(p, t);
+    if (night) {
+      col *= 0.88;
+      col *= 1.0 - TILE_EDGE * 0.22 * (1.0 - smoothstep(0.5, 1.8, e));
+      col *= 1.0 + TILE_EDGE * 0.10 * (1.0 - smoothstep(1.8, 4.0, e)) * smoothstep(1.0, 1.8, e);
+    } else {
+      // Clear 3 mm sheet: lifts the panel a little; its cut edge is a thin band, lit on the sun side, dark on the other.
+      col = mix(col, vec3(0.86, 0.875, 0.89) * (0.72 + 0.3 * SUN_LEVEL), 0.16);
+      float cut = 1.0 - smoothstep(1.2 * uK + 0.6, 1.8 * uK + 1.0, e);
+      vec2 toEdge = vec2(p.x - t.x < t.z - p.x ? -1.0 : 1.0, p.y - t.y < t.w - p.y ? -1.0 : 1.0);
+      bool vertical = min(p.x - t.x, t.z - p.x) < min(p.y - t.y, t.w - p.y);
+      float facing = dot(vertical ? vec2(toEdge.x, 0.0) : vec2(0.0, toEdge.y), normalize(SUN.xy));
+      col = mix(col, facing > 0.0 ? vec3(0.95, 0.96, 0.97) : col * 0.75, TILE_EDGE * cut * 0.2);
+    }
+  } else if (!night) {
+    col *= 1.0 - 0.12 * SHADOW * measureTileShadow(p);
+  }
+  float occlusion = smoothstep(-5.0 * uK - 2.0, 0.0, s);
+  float outsideLetter = 1.0 - clamp(s + 0.5, 0.0, 1.0);
+  if (!night) col *= 1.0 - outsideLetter * (1.0 - (1.0 - 0.30 * SHADOW * measureLetterShadow(p)) * (1.0 - 0.10 * SHADOW * occlusion));
+
+  // Rails sit in front of the panel and the tile clips.
+  if (rail.x > 0.0) col = mix(col, shadeRail(rail, night), rail.x);
+  if (!night) col = mix(col, vec3(1.0), clamp(GLARE * 1.8 * measureRailGlare(p), 0.0, 1.0));
+
+  // Letters, clipped to their tile. Each letter's 3 mm moulded side wall shows as a thin band on the side away from
+  // the light.
+  if (onTile) {
+    vec2 wallShift = normalize(SUN.xy) * (1.8 * uK + 0.5);
+    float wallS = sampleLetterDistance(p + vec2(-wallShift.x, 0.3 * uK));
+    float wall = clamp(wallS + 0.5, 0.0, 1.0) * (1.0 - clamp(s + 0.5, 0.0, 1.0)) * (1.0 - rail.x);
+    col = mix(col, night ? col * 0.15 : uLetterWall, wall * 0.9);
+    float cover = clamp(s + 0.5, 0.0, 1.0) * (1.0 - rail.x);
+    if (cover > 0.0) col = mix(col, shadeLetter(p, s, night, backlight, seed), cover);
+  }
+  return col;
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
+  uK = uPitch / ${f(LETTERBOARD.realPitchMm)};
+  SUN = normalize(vec3(0.75 * uToLight, 0.66));
+  bool night = uNight == 1;
+  vec4 slab = uFace + vec4(-uFrame, -uFrame, uFrame, uFrame);
+  float radius = 0.5 * uFrame;
+  float d = measureRoundRect(p, slab, radius);
+
+  // Around the slab: its soft drop shadow on what is under it, or, lit, a faint cool spill of light.
+  vec4 around;
+  if (night) {
+    float spill = exp(-max(d, 0.0) / (0.35 * uShadowReach));
+    around = vec4(0.85, 0.92, 1.0, 0.22 * spill);
+  } else {
+    float ds = measureRoundRect(p + uToLight * 0.12 * uShadowReach, slab, radius);
+    float soft = 1.0 - smoothstep(-0.2 * uShadowReach, uShadowReach, ds);
+    around = vec4(0.0, 0.0, 0.0, 0.42 * soft * soft);
+  }
+  float coverage = clamp(0.5 - d, 0.0, 1.0);
+  if (coverage <= 0.0) { outColor = around; return; }
+
+  float outside = measureRoundRect(p, uFace, 0.0);
+  vec3 col = outside > 0.0 ? shadeFrame(p, outside, night) : shadeFace(p, night);
+  if (night) col = vec3(1.0) - exp(-col * 1.7);
+  outColor = mix(around, vec4(col, 1.0), coverage);
+}
+`
+);
+const VERTEX_SHADER = `#version 300 es
+in vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+function compileSignShader(gl, type, source) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, source);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? "sign shader compile failed");
+  return s;
+}
+class SignProgram {
+  constructor(gl, fragment) {
+    __publicField(this, "program");
+    __publicField(this, "loc", /* @__PURE__ */ new Map());
+    this.gl = gl;
+    const program = gl.createProgram();
+    gl.attachShader(program, compileSignShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER));
+    gl.attachShader(program, compileSignShader(gl, gl.FRAGMENT_SHADER, fragment));
+    gl.bindAttribLocation(program, 0, "aPos");
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "sign link failed");
+    this.program = program;
+  }
+  findUniform(name) {
+    if (!this.loc.has(name)) this.loc.set(name, this.gl.getUniformLocation(this.program, name));
+    return this.loc.get(name);
+  }
+}
+function createDataTexture(gl) {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  return texture;
+}
+class SignRenderer {
+  constructor(gl) {
+    __publicField(this, "letterboard", null);
+    __publicField(this, "departure", null);
+    __publicField(this, "vertexArray");
+    __publicField(this, "tileTexture");
+    __publicField(this, "pixelTexture");
+    this.gl = gl;
+    this.vertexArray = gl.createVertexArray();
+    gl.bindVertexArray(this.vertexArray);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    this.tileTexture = createDataTexture(gl);
+    this.pixelTexture = createDataTexture(gl);
+  }
+  /** Programs compile on first use: scenes without signs never pay for them. */
+  findProgram(kind) {
+    if (kind === "letterboard") return this.letterboard ?? (this.letterboard = new SignProgram(this.gl, LETTERBOARD_FRAGMENT_SHADER));
+    return this.departure ?? (this.departure = new SignProgram(this.gl, DEPARTURE_FRAGMENT_SHADER));
+  }
+  /** Draws one sign pass over the current framebuffer; the caller's program must be bound again afterwards. */
+  drawSignPass(pass, toLight) {
+    const gl = this.gl, program = this.findProgram(pass.kind);
+    gl.useProgram(program.program);
+    gl.bindVertexArray(this.vertexArray);
+    const u = (n) => program.findUniform(n);
+    gl.uniform2f(u("uResolution"), gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.uniform2f(u("uToLight"), toLight.x, toLight.y);
+    if (pass.kind === "letterboard") this.bindLetterboardUniforms(program, pass);
+    else this.bindDepartureUniforms(program, pass);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  bindLetterboardUniforms(program, pass) {
+    const gl = this.gl, u = (n) => program.findUniform(n), d = pass.dpr, g = pass.geometry;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, pass.texture);
+    gl.uniform1i(u("uSdf"), 0);
+    gl.uniform2f(u("uSdfOrigin"), pass.placement.originX, pass.placement.originY);
+    gl.uniform2f(u("uSdfSize"), pass.placement.spanX, pass.placement.spanY);
+    const tiles = packLetterboardTiles(g, d);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.tileTexture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, tiles.width, tiles.height, 0, gl.RGBA, gl.FLOAT, tiles.data);
+    gl.uniform1i(u("uTiles"), 1);
+    gl.uniform4f(u("uFace"), g.face.x0 * d, g.face.y0 * d, g.face.x1 * d, g.face.y1 * d);
+    gl.uniform1f(u("uFrame"), g.frame * d);
+    gl.uniform1f(u("uPitch"), g.pitch * d);
+    gl.uniform1f(u("uRail0"), g.rail0 * d);
+    gl.uniform1i(u("uRowCount"), g.rows.length);
+    gl.uniform3fv(u("uLetterAlbedo"), pass.colour.albedo);
+    gl.uniform3fv(u("uLetterWall"), pass.colour.wall);
+    gl.uniform3fv(u("uLetterGlow"), pass.colour.glow);
+    gl.uniform1i(u("uNight"), pass.lit ? 1 : 0);
+    gl.uniform1f(u("uShadowReach"), g.shadowReach * d);
+  }
+  bindDepartureUniforms(program, pass) {
+    const gl = this.gl, u = (n) => program.findUniform(n), d = pass.dpr, g = pass.geometry;
+    const pixels = pass.pixels.width * pass.pixels.height > 0 ? pass.pixels : { width: 1, height: 1, data: new Uint8Array(1) };
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.pixelTexture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, pixels.width, pixels.height, 0, gl.RED, gl.UNSIGNED_BYTE, pixels.data);
+    gl.uniform1i(u("uPixels"), 1);
+    gl.uniform4f(u("uBoard"), g.slab.x0 * d, g.slab.y0 * d, g.slab.x1 * d, g.slab.y1 * d);
+    gl.uniform4f(u("uTable"), g.table.x0 * d, g.table.y0 * d, g.table.x1 * d, g.table.y1 * d);
+    gl.uniform2f(u("uOrigin"), g.originX * d, g.originY * d);
+    gl.uniform1f(u("uPitch"), g.pitch * d);
+    gl.uniform1i(u("uColumns"), g.columns);
+    gl.uniform1i(u("uRows"), g.rows);
+    gl.uniform3fv(u("uHue"), pass.hue);
+    gl.uniform1f(u("uShadowReach"), g.shadowReach * d);
+  }
+}
+const FAR_FROM_AXIS = 1e4;
 function compileShader(gl, type, source) {
   const s = gl.createShader(type);
   gl.shaderSource(s, source);
@@ -876,12 +2385,13 @@ class SurfaceRenderer {
     __publicField(this, "gl");
     __publicField(this, "program");
     __publicField(this, "loc", /* @__PURE__ */ new Map());
+    __publicField(this, "signs", null);
     this.canvas = canvas;
     const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error("WebGL2 is not available");
     this.gl = gl;
     const program = gl.createProgram();
-    gl.attachShader(program, compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER));
+    gl.attachShader(program, compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER$1));
     gl.attachShader(program, compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link failed");
@@ -897,24 +2407,33 @@ class SurfaceRenderer {
     if (!this.loc.has(name)) this.loc.set(name, this.gl.getUniformLocation(this.program, name));
     return this.loc.get(name);
   }
-  /** A distance-field texture of `width` × `height` texels, everything far outside the letters. */
+  /** A distance-field texture of `width` × `height` texels, everything far outside the letters and their centre line. */
   createSdfTexture(width, height) {
     const gl = this.gl, texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, width, height, 0, gl.RED, gl.FLOAT, new Float32Array(width * height).fill(-1e4));
+    const empty = new Float32Array(width * height * 2);
+    for (let i = 0; i < empty.length; i += 2) {
+      empty[i] = -1e4;
+      empty[i + 1] = FAR_FROM_AXIS;
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, width, height, 0, gl.RG, gl.FLOAT, empty);
     return texture;
   }
   deleteSdfTexture(texture) {
     this.gl.deleteTexture(texture);
   }
-  /** Replaces a texel window of a distance field (values in device px). */
-  updateSdfTexture(texture, data, x, y, width, height) {
-    const gl = this.gl;
+  /** Replaces a texel window of a distance field and, if given, of its centre-line distance (values in device px). */
+  updateSdfTexture(texture, sdf, axis, x, y, width, height) {
+    const gl = this.gl, data = new Float32Array(sdf.length * 2);
+    for (let i = 0; i < sdf.length; i++) {
+      data[2 * i] = sdf[i];
+      data[2 * i + 1] = axis ? Math.min(FAR_FROM_AXIS, axis[i]) : FAR_FROM_AXIS;
+    }
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RED, gl.FLOAT, data);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RG, gl.FLOAT, data);
   }
   /** Redraws `area` (device px): the backdrop, then every box pass over it. The rest of the canvas keeps its pixels. */
   drawSurfaceArea(look, passes, area, withBackdrop = true) {
@@ -938,12 +2457,23 @@ class SurfaceRenderer {
     }
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    for (const pass of passes) this.drawBoxPass(pass);
+    for (const pass of passes) {
+      if (pass.sign) this.drawSignBoxPass(pass.sign, look);
+      else this.drawBoxPass(pass, withBackdrop);
+    }
     gl.disable(gl.BLEND);
   }
-  drawBoxPass(pass) {
+  /**
+   * On screen, a lit pass (neon, LED flex, backlight) is premultiplied and its light adds to what is under it, so
+   * overlapping glows sum. A transparent export keeps straight alpha: a PNG cannot hold added light.
+   */
+  drawBoxPass(pass, onBackdrop) {
     var _a, _b, _c;
     const gl = this.gl, u = (n) => this.findUniform(n);
+    const additive = onBackdrop && !!pass.light && pass.light.mode !== "none";
+    if (additive) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1i(u("uLightAdditive"), additive ? 1 : 0);
     const layers = pass.layers.slice(-MAX_LAYERS);
     const pad = (xs, fill) => [...xs, ...Array(MAX_LAYERS - xs.length).fill(fill)];
     const profile = (l) => LAYER_PROFILES[l.kind];
@@ -973,12 +2503,54 @@ class SurfaceRenderer {
     gl.uniform1i(u("uWoodCut"), pass.woodCut ?? 1);
     gl.uniform2f(u("uWoodOrigin"), ((_a = pass.wood) == null ? void 0 : _a.x) ?? 0, ((_b = pass.wood) == null ? void 0 : _b.y) ?? 0);
     gl.uniform1f(u("uWoodSeed"), ((_c = pass.wood) == null ? void 0 : _c.seed) ?? 0);
+    const light = pass.light;
+    gl.uniform1i(u("uLightMode"), light ? LIGHT_MODE_CODE[light.mode] : 0);
+    gl.uniform1f(u("uGlowMm"), (light == null ? void 0 : light.glowMm) ?? 0);
+    gl.uniform1f(u("uGlowReachMm"), (light == null ? void 0 : light.reachMm) ?? 0);
+    gl.uniform1f(u("uTubeMm"), (light == null ? void 0 : light.tubeMm) ?? 0);
+    gl.uniform1f(u("uDepthMm"), (light == null ? void 0 : light.depthMm) ?? 0);
+    gl.uniform1f(u("uStandoffMm"), (light == null ? void 0 : light.standoffMm) ?? 0);
+    gl.uniform1f(u("uViewDistMm"), VIEW_DISTANCE_MM);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  /** A sign pass, straight alpha, with the sign programs; the surface program is bound again after it. */
+  drawSignBoxPass(sign, look) {
+    const gl = this.gl;
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.signs ?? (this.signs = new SignRenderer(gl));
+    this.signs.drawSignPass(sign, look.toLight);
+    gl.useProgram(this.program);
   }
   /** Blocks until the GPU has finished (for timing only). */
   waitForGpu() {
     this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4));
   }
+}
+const SWATCH_FONT = { family: "Oswald", weight: 700 };
+function isSignSwatchFontReady() {
+  return document.fonts.check(`${SWATCH_FONT.weight} 40px "${SWATCH_FONT.family}"`);
+}
+function loadSignSwatchFont() {
+  return document.fonts.load(`${SWATCH_FONT.weight} 40px "${SWATCH_FONT.family}"`).catch(() => null);
+}
+function describeSignSwatchPass(kind, color, size, inset, renderer, texture) {
+  const placement = { originX: 0, originY: 0, spanX: size, spanY: size };
+  const request = { family: SWATCH_FONT.family, weight: SWATCH_FONT.weight, letterSpacingPx: 0, maxWidth: size * 4, centerX: size / 2, centerY: size / 2 };
+  if (kind === "departure") {
+    const layout2 = layoutDepartureText({ ...request, text: "A1", capPx: 7 * 5 });
+    const geometry2 = measureDepartureGeometry(layout2);
+    const sign2 = { kind, geometry: geometry2, pixels: packDeparturePixels(layout2, geometry2), hue: describeDepartureHue(color), dpr: 1 };
+    return { texture, placement, layers: [], mainLayer: 0, sign: sign2 };
+  }
+  const layout = layoutLetterboardText({ ...request, text: "A", capPx: size * 0.36 });
+  const field = computeSignedDistance(drawLayoutCoverage(layout, { x: 0, y: 0, width: size, height: size }, 1));
+  renderer.updateSdfTexture(texture, field.data, null, 0, 0, size, size);
+  const g = measureLetterboardGeometry(layout);
+  const frame2 = g.frame * 0.6;
+  const face = { x0: inset + frame2, y0: inset + frame2, x1: size - inset - frame2, y1: size - inset - frame2 };
+  const geometry = { ...g, face, frame: frame2, slab: { x0: inset, y0: inset, x1: size - inset, y1: size - inset }, shadowReach: inset * 0.8 };
+  const sign = { kind, texture, placement, geometry, colour: describeLetterColour(color), lit: false, dpr: 1 };
+  return { texture, placement, layers: [], mainLayer: 0, sign };
 }
 const SIZE = 144;
 const INSET = 12;
@@ -997,24 +2569,65 @@ function computeRoundedSquareField() {
   }
   return data;
 }
+function computeLightWaveFields() {
+  const canvas = Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE });
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  g.strokeStyle = "#fff";
+  g.lineWidth = 15;
+  g.lineCap = "round";
+  g.beginPath();
+  g.moveTo(SIZE * 0.24, SIZE * 0.58);
+  g.bezierCurveTo(SIZE * 0.4, SIZE * 0.18, SIZE * 0.6, SIZE * 0.82, SIZE * 0.76, SIZE * 0.42);
+  g.stroke();
+  const rgba = g.getImageData(0, 0, SIZE, SIZE).data;
+  const coverage = { width: SIZE, height: SIZE, data: new Float32Array(SIZE * SIZE) };
+  for (let i = 0; i < SIZE * SIZE; i++) coverage.data[i] = rgba[i * 4 + 3] / 255;
+  const sdf = blurDistanceField(computeSignedDistance(coverage));
+  return { sdf: sdf.data, axis: computeSkeletonDistanceField(sdf).data };
+}
+const LIGHT_SWATCH_CAP_MM = 14;
 class SwatchRenderer {
   constructor() {
     __publicField(this, "canvas", Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE }));
     __publicField(this, "renderer", new SurfaceRenderer(this.canvas));
     __publicField(this, "texture");
+    __publicField(this, "waveTexture");
+    __publicField(this, "signTexture");
     __publicField(this, "cache", /* @__PURE__ */ new Map());
     this.texture = this.renderer.createSdfTexture(SIZE, SIZE);
-    this.renderer.updateSdfTexture(this.texture, computeRoundedSquareField(), 0, 0, SIZE, SIZE);
+    this.renderer.updateSdfTexture(this.texture, computeRoundedSquareField(), null, 0, 0, SIZE, SIZE);
+    this.waveTexture = this.renderer.createSdfTexture(SIZE, SIZE);
+    const wave = computeLightWaveFields();
+    this.renderer.updateSdfTexture(this.waveTexture, wave.sdf, wave.axis, 0, 0, SIZE, SIZE);
+    this.signTexture = this.renderer.createSdfTexture(SIZE, SIZE);
+    void loadSignSwatchFont();
   }
   /** A data URL of `kind` in `color` on the backdrop. */
   renderSwatch(kind, color, backdropColor) {
     const key = [kind, color, backdropColor].join("|");
     let url = this.cache.get(key);
     if (url) return url;
-    const a = 235 * Math.PI / 180;
+    const a = 235 * Math.PI / 180, lit = isLightMaterial(kind);
+    if (isSignMaterial(kind)) {
+      this.renderer.drawSurfaceArea(
+        { backdropColor, pxPerMm: 3.2, toLight: { x: Math.cos(a), y: Math.sin(a) } },
+        [describeSignSwatchPass(kind, color, SIZE, INSET, this.renderer, this.signTexture)],
+        { x0: 0, y0: 0, x1: SIZE, y1: SIZE }
+      );
+      url = this.canvas.toDataURL("image/png");
+      if (kind === "departure" || isSignSwatchFontReady()) this.cache.set(key, url);
+      return url;
+    }
     this.renderer.drawSurfaceArea(
       { backdropColor, pxPerMm: choosePxPerMm(kind), toLight: { x: Math.cos(a), y: Math.sin(a) } },
-      [{ texture: this.texture, placement: { originX: 0, originY: 0, spanX: SIZE, spanY: SIZE }, layers: [{ kind, color, offsetMm: 0 }], mainLayer: 0, wood: { x: SIZE / 2, y: SIZE / 2, seed: 3 } }],
+      [{
+        texture: lit ? this.waveTexture : this.texture,
+        placement: { originX: 0, originY: 0, spanX: SIZE, spanY: SIZE },
+        layers: [{ kind, color, offsetMm: 0 }],
+        mainLayer: 0,
+        wood: { x: SIZE / 2, y: SIZE / 2, seed: 3 },
+        light: lit ? measureLightLook(kind, LIGHT_SWATCH_CAP_MM, false, false) : void 0
+      }],
       { x0: 0, y0: 0, x1: SIZE, y1: SIZE }
     );
     url = this.canvas.toDataURL("image/png");
@@ -1022,106 +2635,307 @@ class SwatchRenderer {
     return url;
   }
 }
-function drawLayoutCoverage(layout, region, scale) {
-  const { width, height } = region;
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const g = canvas.getContext("2d", { willReadFrequently: true });
-  g.setTransform(scale, 0, 0, scale, -region.x, -region.y);
-  g.font = layout.font;
-  g.letterSpacing = `${layout.letterSpacingPx}px`;
-  g.fillStyle = "#fff";
-  for (const l of layout.lines) {
-    const top = (l.baseline - layout.capPx * 1.6) * scale, bottom = (l.baseline + layout.capPx) * scale;
-    if (l.text.trim() && bottom >= region.y && top <= region.y + height) g.fillText(l.text, l.x, l.baseline);
-  }
-  const rgba = g.getImageData(0, 0, width, height).data;
-  const data = new Float32Array(width * height);
-  for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4 + 3] / 255;
-  return { width, height, data };
+const SPUR_DISC_EXCESS = 0.45;
+const MIN_SPUR_PX = 3;
+const MIN_COMPONENT_PX = 4;
+const MIN_COMPONENT_HALF_WIDTH_PX = 2;
+const SMOOTH_RADIUS = 3;
+const SMOOTH_PASSES = 2;
+const NEAR_TEXELS = 3;
+const MAX_THIN_PIXELS = 12e6;
+const FAR = 1e4;
+function listNeighbourOffsets(w) {
+  return Int32Array.from([-w, -w + 1, 1, w + 1, w, w - 1, -1, -w - 1]);
 }
-const INF = 1e20;
-function transformLineSquaredDistance(f, n, d, v, z) {
-  let k = 0;
-  v[0] = 0;
-  z[0] = -INF;
-  z[1] = INF;
-  for (let q = 1; q < n; q++) {
-    let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
-    while (s <= z[k]) {
-      k--;
-      s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+function thinMaskToSkeleton(mask, w, h) {
+  const nb = listNeighbourOffsets(w);
+  const stamp = new Int32Array(w * h);
+  let round = 1;
+  let candidates = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    if (!mask[i]) continue;
+    for (let k = 0; k < 8; k += 2) if (!mask[i + nb[k]]) {
+      candidates.push(i);
+      break;
     }
-    k++;
-    v[k] = q;
-    z[k] = s;
-    z[k + 1] = INF;
   }
-  k = 0;
-  for (let q = 0; q < n; q++) {
-    while (z[k + 1] < q) k++;
-    d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+  const remove = [];
+  let quietSteps = 0;
+  for (let step = 0; quietSteps < 2; step++) {
+    const odd = step % 2 === 1;
+    remove.length = 0;
+    for (const i of candidates) {
+      if (!mask[i]) continue;
+      const p2 = mask[i + nb[0]], p3 = mask[i + nb[1]], p4 = mask[i + nb[2]], p5 = mask[i + nb[3]];
+      const p6 = mask[i + nb[4]], p7 = mask[i + nb[5]], p8 = mask[i + nb[6]], p9 = mask[i + nb[7]];
+      const b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+      if (b < 2 || b > 6) continue;
+      const a = +(!p2 && !!p3) + +(!p3 && !!p4) + +(!p4 && !!p5) + +(!p5 && !!p6) + +(!p6 && !!p7) + +(!p7 && !!p8) + +(!p8 && !!p9) + +(!p9 && !!p2);
+      if (a !== 1) continue;
+      if (!odd ? p2 * p4 * p6 === 0 && p4 * p6 * p8 === 0 : p2 * p4 * p8 === 0 && p2 * p6 * p8 === 0) remove.push(i);
+    }
+    for (const i of remove) mask[i] = 0;
+    quietSteps = remove.length ? 0 : quietSteps + 1;
+    round++;
+    const next = [];
+    for (const i of candidates) if (mask[i] && stamp[i] !== round) {
+      stamp[i] = round;
+      next.push(i);
+    }
+    for (const i of remove) for (let k = 0; k < 8; k++) {
+      const j = i + nb[k];
+      if (mask[j] && stamp[j] !== round) {
+        stamp[j] = round;
+        next.push(j);
+      }
+    }
+    candidates = next;
   }
 }
-function measureDistanceToSeeds(width, height, isSeed) {
-  const n = Math.max(width, height);
-  const f = new Float64Array(n), d = new Float64Array(n), z = new Float64Array(n + 1);
-  const v = new Int32Array(n);
-  const grid = new Float64Array(width * height);
-  for (let i = 0; i < grid.length; i++) grid[i] = isSeed(i) ? 0 : INF;
-  for (let x = 0; x < width; x++) {
-    for (let y = 0; y < height; y++) f[y] = grid[y * width + x];
-    transformLineSquaredDistance(f, height, d, v, z);
-    for (let y = 0; y < height; y++) grid[y * width + x] = d[y];
+function countSkeletonNeighbours(mask, i, nb) {
+  let n = 0;
+  for (let k = 0; k < 8; k++) n += mask[i + nb[k]];
+  return n;
+}
+function removeStaircaseCorners(mask, w, h) {
+  const nb = listNeighbourOffsets(w);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    if (!mask[i]) continue;
+    const n = mask[i + nb[0]], e = mask[i + nb[2]], s = mask[i + nb[4]], west = mask[i + nb[6]];
+    if (!(n && e || e && s || s && west || west && n)) continue;
+    const ring = [e, mask[i + nb[1]], n, mask[i + nb[7]], west, mask[i + nb[5]], s, mask[i + nb[3]]];
+    let c = 0;
+    for (let k = 0; k < 8; k += 2) {
+      const a = 1 - ring[k], b = 1 - ring[(k + 1) % 8], d = 1 - ring[(k + 2) % 8];
+      c += a - a * b * d;
+    }
+    if (c === 1) mask[i] = 0;
   }
-  const out = new Float32Array(width * height);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) f[x] = grid[y * width + x];
-    transformLineSquaredDistance(f, width, d, v, z);
-    for (let x = 0; x < width; x++) out[y * width + x] = Math.sqrt(d[x]);
+}
+function traceEndBranch(grid, start, nb) {
+  const { mask, w } = grid;
+  const path = [start];
+  let prev = -1, cur = start, length = 0;
+  for (; ; ) {
+    let next = -1;
+    for (let k = 0; k < 8; k++) {
+      const j = cur + nb[k];
+      if (mask[j] && j !== prev) {
+        next = j;
+        break;
+      }
+    }
+    if (next < 0) return { path, length, junction: -1 };
+    const dx = next % w - cur % w, dy = Math.floor(next / w) - Math.floor(cur / w);
+    if (countSkeletonNeighbours(mask, next, nb) >= 3) return { path, length: length + Math.hypot(dx, dy), junction: next };
+    length += Math.hypot(dx, dy);
+    prev = cur;
+    cur = next;
+    path.push(cur);
+    if (path.length > grid.w + grid.h) return { path, length, junction: -1 };
+  }
+}
+function pruneSkeletonSpurs(grid, minSpurPx) {
+  const { mask, w, h } = grid;
+  const nb = listNeighbourOffsets(w);
+  for (let round = 0; round < 3; round++) {
+    const ends = [];
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      if (mask[i] && countSkeletonNeighbours(mask, i, nb) === 1) ends.push(i);
+    }
+    const doomed = [];
+    for (const end of ends) {
+      const branch = traceEndBranch(grid, end, nb);
+      if (branch.junction < 0) continue;
+      const jx = branch.junction % w, jy = Math.floor(branch.junction / w), junctionHalf = grid.readHalfWidth(branch.junction);
+      let reach = 0;
+      for (const q of branch.path) reach = Math.max(reach, Math.hypot(q % w - jx, Math.floor(q / w) - jy) + grid.readHalfWidth(q));
+      if (branch.length < minSpurPx || reach - junctionHalf < SPUR_DISC_EXCESS * junctionHalf + minSpurPx / 3) doomed.push(branch.path);
+    }
+    if (!doomed.length) return;
+    for (const path of doomed) for (const i of path) mask[i] = 0;
+    removeStaircaseCorners(mask, w, h);
+  }
+}
+function removeTinySkeletonComponents(grid, minPx) {
+  const { mask, w, h } = grid;
+  const nb = listNeighbourOffsets(w);
+  const seen = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    if (!mask[i] || seen[i]) continue;
+    const members = [i];
+    seen[i] = 1;
+    for (let q = 0; q < members.length && members.length <= minPx; q++) {
+      for (let k = 0; k < 8; k++) {
+        const j = members[q] + nb[k];
+        if (mask[j] && !seen[j]) {
+          seen[j] = 1;
+          members.push(j);
+        }
+      }
+    }
+    if (members.length < minPx && grid.readHalfWidth(i) < MIN_COMPONENT_HALF_WIDTH_PX) for (const j of members) mask[j] = 0;
+  }
+}
+function traceSkeletonChains(mask, w, h) {
+  const nb = listNeighbourOffsets(w);
+  const degree = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) if (mask[i]) degree[i] = countSkeletonNeighbours(mask, i, nb);
+  const isNode = (i) => degree[i] !== 2;
+  const used = new Uint8Array(w * h);
+  const chains = [];
+  const walkChain = (from, first) => {
+    const chain = [from, first];
+    let prev = from, cur = first;
+    while (!isNode(cur) && !used[cur]) {
+      used[cur] = 1;
+      let next = -1;
+      for (let k = 0; k < 8; k++) {
+        const j = cur + nb[k];
+        if (mask[j] && j !== prev && (!used[j] || isNode(j))) {
+          next = j;
+          break;
+        }
+      }
+      if (next < 0) break;
+      chain.push(next);
+      prev = cur;
+      cur = next;
+      if (cur === from) break;
+    }
+    return chain;
+  };
+  for (let i = 0; i < w * h; i++) {
+    if (!mask[i] || !isNode(i)) continue;
+    if (degree[i] === 0) {
+      chains.push({ chain: [i], closed: false });
+      continue;
+    }
+    for (let k = 0; k < 8; k++) {
+      const j = i + nb[k];
+      if (!mask[j] || used[j] && !isNode(j)) continue;
+      if (isNode(j)) {
+        if (j > i) chains.push({ chain: [i, j], closed: false });
+        continue;
+      }
+      chains.push({ chain: walkChain(i, j), closed: false });
+    }
+  }
+  for (let i = 0; i < w * h; i++) {
+    if (!mask[i] || used[i] || isNode(i)) continue;
+    used[i] = 1;
+    let first = -1;
+    for (let k = 0; k < 8; k++) if (mask[i + nb[k]]) {
+      first = i + nb[k];
+      break;
+    }
+    if (first < 0) continue;
+    const chain = walkChain(i, first);
+    if (chain[chain.length - 1] === i) chain.pop();
+    chains.push({ chain, closed: true });
+  }
+  return chains;
+}
+function smoothChainPoints(xs, ys, closed) {
+  const n = xs.length;
+  if (n < 3) return;
+  for (let pass = 0; pass < SMOOTH_PASSES; pass++) {
+    const sx = Float64Array.from(xs), sy = Float64Array.from(ys);
+    for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) {
+      const r = closed ? Math.min(SMOOTH_RADIUS, Math.floor((n - 1) / 2)) : Math.min(SMOOTH_RADIUS, i, n - 1 - i);
+      let ax = 0, ay = 0;
+      for (let j = -r; j <= r; j++) {
+        const k = (i + j + n) % n;
+        ax += sx[k];
+        ay += sy[k];
+      }
+      xs[i] = ax / (2 * r + 1);
+      ys[i] = ay / (2 * r + 1);
+    }
+  }
+}
+function collectCentreLinePoints(mask, w, h) {
+  const out = { xs: [], ys: [] };
+  for (const { chain, closed } of traceSkeletonChains(mask, w, h)) {
+    const xs = Float64Array.from(chain, (i) => i % w + 0.5), ys = Float64Array.from(chain, (i) => Math.floor(i / w) + 0.5);
+    smoothChainPoints(xs, ys, closed);
+    const n = xs.length;
+    for (let i = 0; i < n; i++) {
+      out.xs.push(xs[i]);
+      out.ys.push(ys[i]);
+      const j = i + 1 < n ? i + 1 : closed ? 0 : -1;
+      if (j < 0) continue;
+      out.xs.push(0.5 * (xs[i] + xs[j]));
+      out.ys.push(0.5 * (ys[i] + ys[j]));
+    }
   }
   return out;
 }
-function computeSignedDistance(coverage) {
-  const { width, height, data } = coverage;
-  const toInside = measureDistanceToSeeds(width, height, (i) => data[i] >= 0.5);
-  const toOutside = measureDistanceToSeeds(width, height, (i) => data[i] < 0.5);
-  const out = new Float32Array(width * height);
-  for (let i = 0; i < out.length; i++) {
-    const a = data[i];
-    const s = a >= 0.5 ? toOutside[i] - 0.5 : 0.5 - toInside[i];
-    out[i] = Math.abs(s) < 1 ? a - 0.5 : s;
+function measureDistanceToPoints(w, h, xs, ys) {
+  const near = new Float32Array(w * h).fill(FAR);
+  for (let p = 0; p < xs.length; p++) {
+    const px = xs[p], py = ys[p];
+    const x0 = Math.max(0, Math.ceil(px - NEAR_TEXELS)), x1 = Math.min(w - 1, Math.floor(px + NEAR_TEXELS));
+    const y0 = Math.max(0, Math.ceil(py - NEAR_TEXELS)), y1 = Math.min(h - 1, Math.floor(py + NEAR_TEXELS));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = x - px, dy = y - py, d = Math.sqrt(dx * dx + dy * dy), i = y * w + x;
+      if (d < near[i]) near[i] = d;
+    }
   }
-  return { width, height, data: out };
+  const seeds = new Float64Array(w * h);
+  for (let i = 0; i < seeds.length; i++) seeds[i] = near[i] <= NEAR_TEXELS ? near[i] * near[i] : 1e20;
+  const far = measureDistanceFromSquaredSeeds(w, h, seeds);
+  for (let i = 0; i < far.length; i++) if (near[i] <= NEAR_TEXELS) far[i] = near[i];
+  return far;
 }
-function blurField(field, r, passes = 3) {
-  const { width, height } = field;
-  let src = Float32Array.from(field.data);
-  let tmp = new Float32Array(src.length);
-  const radius = Math.max(1, Math.round(r));
-  const norm = 1 / (2 * radius + 1);
-  for (let p = 0; p < passes; p++) {
-    for (let y = 0; y < height; y++) {
-      const row = y * width;
-      let acc = 0;
-      for (let x = -radius; x <= radius; x++) acc += src[row + Math.min(width - 1, Math.max(0, x))];
-      for (let x = 0; x < width; x++) {
-        tmp[row + x] = acc * norm;
-        acc += src[row + Math.min(width - 1, x + radius + 1)] - src[row + Math.max(0, x - radius)];
-      }
-    }
-    for (let x = 0; x < width; x++) {
-      let acc = 0;
-      for (let y = -radius; y <= radius; y++) acc += tmp[Math.min(height - 1, Math.max(0, y)) * width + x];
-      for (let y = 0; y < height; y++) {
-        src[y * width + x] = acc * norm;
-        acc += tmp[Math.min(height - 1, y + radius + 1) * width + x] - tmp[Math.max(0, y - radius) * width + x];
-      }
-    }
+function findInkBounds(sdf, pad) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let y = 0; y < sdf.height; y++) for (let x = 0; x < sdf.width; x++) {
+    if (sdf.data[y * sdf.width + x] <= -0.5) continue;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
   }
-  tmp = src;
-  return { width, height, data: tmp };
+  if (x1 < x0) return null;
+  return { x0: Math.max(0, x0 - pad), y0: Math.max(0, y0 - pad), x1: Math.min(sdf.width - 1, x1 + pad), y1: Math.min(sdf.height - 1, y1 + pad) };
+}
+function computeNeonAxisField(layout, compute, scale, deviceScale, sdf) {
+  const { width: w, height: h } = sdf;
+  const ink = findInkBounds(sdf, 2);
+  if (!ink) return { width: w, height: h, data: new Float32Array(w * h).fill(FAR) };
+  const inkTexels = (ink.x1 - ink.x0 + 1) * (ink.y1 - ink.y0 + 1);
+  const f2 = Math.min(Math.max(1, deviceScale / scale), Math.sqrt(MAX_THIN_PIXELS / inkTexels));
+  const region = {
+    x: Math.floor((compute.x + ink.x0) * f2),
+    y: Math.floor((compute.y + ink.y0) * f2),
+    width: Math.ceil((ink.x1 - ink.x0 + 1) * f2) + 2,
+    height: Math.ceil((ink.y1 - ink.y0 + 1) * f2) + 2
+  };
+  const coverage = drawLayoutCoverage(layout, region, scale * f2);
+  const gw = region.width, gh = region.height;
+  const mask = new Uint8Array(gw * gh);
+  for (let y = 1; y < gh - 1; y++) for (let x = 1; x < gw - 1; x++) mask[y * gw + x] = coverage.data[y * gw + x] >= 0.5 ? 1 : 0;
+  const toTexelX = (gx) => (gx + region.x) / f2 - compute.x - 0.5;
+  const toTexelY = (gy) => (gy + region.y) / f2 - compute.y - 0.5;
+  const readHalfWidth = (i) => {
+    const tx = Math.min(w - 1.001, Math.max(0, toTexelX(i % gw + 0.5))), ty = Math.min(h - 1.001, Math.max(0, toTexelY(Math.floor(i / gw) + 0.5)));
+    const x0 = Math.floor(tx), y0 = Math.floor(ty), fx = tx - x0, fy = ty - y0, d = sdf.data, k = y0 * w + x0;
+    const top = d[k] + (d[k + 1] - d[k]) * fx, bottom = d[k + w] + (d[k + w + 1] - d[k + w]) * fx;
+    return Math.max(0, top + (bottom - top) * fy) * f2;
+  };
+  const grid = { mask, w: gw, h: gh, readHalfWidth };
+  thinMaskToSkeleton(mask, gw, gh);
+  removeStaircaseCorners(mask, gw, gh);
+  pruneSkeletonSpurs(grid, MIN_SPUR_PX);
+  removeTinySkeletonComponents(grid, MIN_COMPONENT_PX);
+  const points = collectCentreLinePoints(mask, gw, gh);
+  const xs = Float32Array.from(points.xs, toTexelX), ys = Float32Array.from(points.ys, toTexelY);
+  if (!xs.length) return { width: w, height: h, data: new Float32Array(w * h).fill(FAR) };
+  return blurDistanceField({ width: w, height: h, data: measureDistanceToPoints(w, h, xs, ys) });
 }
 const SDF_RESOLUTION = 0.4;
 const SHADER_REACH_MM = 4;
@@ -1132,6 +2946,9 @@ const PERF = new URLSearchParams(location.search).has("perf");
 function convertRectToTexels(r, scale) {
   const x = Math.floor(r.x0 * scale), y = Math.floor(r.y0 * scale);
   return { x, y, width: Math.ceil(r.x1 * scale) - x, height: Math.ceil(r.y1 * scale) - y };
+}
+function measurePaintReachMm(box) {
+  return Math.max(measureOutsetMm(box) + 7, measureBoxGlowReachMm(box));
 }
 function intersectRects(a, b) {
   return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
@@ -1164,6 +2981,7 @@ class TypeSurface {
   measureBoxInk(boxId) {
     const view = this.views.get(boxId);
     if (!view) return null;
+    if (isSignMaterial(view.box.material)) return measureSignSlab(view.box.material, view.layout).slab;
     const letters = measureLayoutLetters(view.layout);
     return view.box.reversed ? growRect(letters, measureSlabMarginMm(view.box) * this.cssPxPerMm) : letters;
   }
@@ -1204,7 +3022,7 @@ class TypeSurface {
     const font = findFontById(box.fontId), k = this.cssPxPerMm;
     const cx = box.fx * innerWidth, cy = box.fy * innerHeight;
     const margin = (measureOutsetMm(box) + 10) * k;
-    return layoutText({
+    const request = {
       text: box.text,
       family: font.family,
       weight: font.weight,
@@ -1213,7 +3031,8 @@ class TypeSurface {
       maxWidth: Math.max(innerWidth * 0.3, 2 * Math.min(cx, innerWidth - cx) - 2 * margin),
       centerX: cx,
       centerY: cy
-    });
+    };
+    return isSignMaterial(box.material) ? layoutSignText(box.material, request) : layoutText(request);
   }
   /** Device-px rounded rectangle of a rectangular back plate, or of a reversed box's slab: the letters plus a margin. */
   measurePlateRect(view) {
@@ -1226,12 +3045,16 @@ class TypeSurface {
   }
   /** Letters plus everything the shader draws around them (CSS px). */
   measurePaintArea(view) {
-    const reach = (measureOutsetMm(view.box) + 7) * this.cssPxPerMm;
+    if (isSignMaterial(view.box.material)) {
+      const { slab, shadowReach } = measureSignSlab(view.box.material, view.layout);
+      return growRect(slab, shadowReach + 2);
+    }
+    const reach = measurePaintReachMm(view.box) * this.cssPxPerMm;
     return uniteRects(growRect(measureLayoutInk(view.layout), reach), growRect(measureLayoutLetters(view.layout), reach));
   }
   /** The text of a box changed: re-render only the glyphs that changed. */
   renderTextEdit(box) {
-    if (box.reversed || box.contour.kind === "plate" && box.contour.plateShape === "rectangle") return this.renderWholeBox(box);
+    if (box.reversed || isSignMaterial(box.material) || box.contour.kind === "plate" && box.contour.plateShape === "rectangle") return this.renderWholeBox(box);
     const view = this.views.get(box.id);
     if (!view) return this.renderWholeBox(box);
     view.layout = this.layoutBox(box);
@@ -1276,27 +3099,33 @@ class TypeSurface {
   }
   /** Computes the field for the pixels of `render` (CSS px), over the wider window it needs to be exact, and uploads the texels the shader reads. */
   computeFieldWindow(view, render) {
+    if (view.box.material === "departure") return;
     const k = this.cssPxPerMm, scale = this.dpr * SDF_RESOLUTION;
     const clipped = clipRect(growRect(render, SHADER_REACH_MM * k), innerWidth, innerHeight);
     if (!clipped) return;
     const upload = convertRectToTexels(clipped, scale);
     upload.width = Math.min(upload.width, this.texW - upload.x);
     upload.height = Math.min(upload.height, this.texH - upload.y);
-    const reach = (measureOutsetMm(view.box) + 6.5 + 3 * CORNER_RADIUS_MM) * k;
+    const reach = (measureOutsetMm(view.box) + 6.5 + 3 * CORNER_RADIUS_MM + measureBoxGlowReachMm(view.box)) * k;
     const compute = convertRectToTexels(growRect({ x0: upload.x / scale, y0: upload.y / scale, x1: (upload.x + upload.width) / scale, y1: (upload.y + upload.height) / scale }, reach), scale);
     const raw = computeSignedDistance(drawLayoutCoverage(view.layout, compute, scale));
     const sdf = blurField(raw, CORNER_RADIUS_MM * k * scale, 3);
+    const axis = needsSkeletonField(view.box.material) ? computeNeonAxisField(view.layout, compute, scale, this.dpr, raw) : null;
     const device = new Float32Array(upload.width * upload.height);
+    const deviceAxis = axis ? new Float32Array(upload.width * upload.height) : null;
     for (let y = 0; y < upload.height; y++) {
       const from = (y + upload.y - compute.y) * sdf.width + (upload.x - compute.x);
-      for (let x = 0; x < upload.width; x++) device[y * upload.width + x] = sdf.data[from + x] / SDF_RESOLUTION;
+      for (let x = 0; x < upload.width; x++) {
+        device[y * upload.width + x] = sdf.data[from + x] / SDF_RESOLUTION;
+        if (deviceAxis) deviceAxis[y * upload.width + x] = axis.data[from + x] / SDF_RESOLUTION;
+      }
     }
-    this.renderer.updateSdfTexture(view.texture, device, upload.x, upload.y, upload.width, upload.height);
+    this.renderer.updateSdfTexture(view.texture, device, deviceAxis, upload.x, upload.y, upload.width, upload.height);
   }
   /** Typing: new field for the changed glyphs, shading around them. */
   renderChangedGlyphs(view, changed) {
     const k = this.cssPxPerMm;
-    const render = clipRect(growRect(changed, (measureOutsetMm(view.box) + 7) * k), innerWidth, innerHeight);
+    const render = clipRect(growRect(changed, measurePaintReachMm(view.box) * k), innerWidth, innerHeight);
     if (!render) return;
     this.computeFieldWindow(view, render);
     this.drawMaterials(render);
@@ -1319,6 +3148,9 @@ class TypeSurface {
   }
   describePass(view) {
     const { layers, mainLayer } = stackBoxLayers(view.box);
+    const placement = { originX: 0, originY: 0, spanX: this.texW / SDF_RESOLUTION, spanY: this.texH / SDF_RESOLUTION };
+    const sign = this.describeSignPass(view, placement);
+    if (sign) return { texture: view.texture, layers, mainLayer, placement, sign };
     return {
       texture: view.texture,
       layers,
@@ -1327,8 +3159,21 @@ class TypeSurface {
       reversed: !!view.box.reversed,
       woodCut: WOOD_CUTS.indexOf(view.box.woodCut ?? "cathedral"),
       wood: { x: view.box.fx * this.glCanvas.width, y: view.box.fy * this.glCanvas.height, seed: view.box.id % 17 },
+      light: measureLightLook(view.box.material, view.box.sizeMm, !!view.box.backlight, !!view.box.reversed),
       placement: { originX: 0, originY: 0, spanX: this.texW / SDF_RESOLUTION, spanY: this.texH / SDF_RESOLUTION }
     };
+  }
+  /** The sign pass of a letterboard or departure board box, or null for any other material. */
+  describeSignPass(view, placement) {
+    const box = view.box, dpr = this.dpr;
+    if (box.material === "letterboard") {
+      return { kind: "letterboard", texture: view.texture, placement, geometry: measureLetterboardGeometry(view.layout), colour: describeLetterColour(box.color), lit: !!box.backlight, dpr };
+    }
+    if (box.material === "departure") {
+      const geometry = measureDepartureGeometry(view.layout);
+      return { kind: "departure", geometry, pixels: packDeparturePixels(view.layout, geometry), hue: describeDepartureHue(box.color), dpr };
+    }
+    return null;
   }
   /**
    * A PNG of the boxes, cropped to them: on the backdrop, or alone on a transparent background (letters, plates and
@@ -1496,13 +3341,13 @@ function mountRail(host, hooks) {
   let box = null;
   const textPanel = buildElement("div", "panel");
   const fontGrid = buildElement("div", "font-grid");
-  const fontButtons = FONTS.map((f) => {
-    const b = buildElement("button", "font", f.label);
-    b.style.fontFamily = `"${f.family}"`;
-    b.style.fontWeight = String(f.weight);
+  const fontButtons = FONTS.map((f2) => {
+    const b = buildElement("button", "font", f2.label);
+    b.style.fontFamily = `"${f2.family}"`;
+    b.style.fontWeight = String(f2.weight);
     keepFocusOnText(b);
     b.addEventListener("click", () => hooks.onBoxChange((x) => {
-      x.fontId = f.id;
+      x.fontId = f2.id;
     }));
     fontGrid.append(b);
     return b;
@@ -1518,18 +3363,25 @@ function mountRail(host, hooks) {
     });
   });
   sizeRow.append(size, sizeValue);
-  textPanel.append(buildElement("div", "label", "Font"), fontGrid, buildElement("div", "label", "Letter height"), sizeRow);
+  const fontNote = buildElement("div", "font-note");
+  textPanel.append(buildElement("div", "label", "Font"), fontGrid, fontNote, buildElement("div", "label", "Letter height"), sizeRow);
   const materialPanel = buildElement("div", "panel");
-  const tiles = buildElement("div", "tiles");
-  const tileButtons = MATERIAL_KINDS.map((kind) => {
-    const b = buildElement("button", "tile");
-    const swatch = buildElement("span", "swatch");
-    b.append(swatch, buildElement("span", "tile-label", LAYER_PROFILES[kind].label));
-    keepFocusOnText(b);
-    b.addEventListener("click", () => hooks.onBoxChange((x) => changeBoxMaterial(x, kind)));
-    tiles.append(b);
-    return b;
-  });
+  const tileGroups = buildElement("div", "tile-groups");
+  const tileButtons = /* @__PURE__ */ new Map();
+  for (const group of MATERIAL_GROUPS) {
+    const tiles = buildElement("div", "tiles");
+    for (const kind of group.kinds) {
+      const b = buildElement("button", "tile");
+      b.dataset.kind = kind;
+      const swatch = buildElement("span", "swatch");
+      b.append(swatch, buildElement("span", "tile-label", LAYER_PROFILES[kind].label));
+      keepFocusOnText(b);
+      b.addEventListener("click", () => hooks.onBoxChange((x) => changeBoxMaterial(x, kind)));
+      tiles.append(b);
+      tileButtons.set(kind, b);
+    }
+    tileGroups.append(buildElement("div", "group-label", group.label), tiles);
+  }
   const materialColors = buildColorDots((color) => hooks.onBoxChange((x) => {
     x.color = color;
   }));
@@ -1540,7 +3392,12 @@ function mountRail(host, hooks) {
   const letterMode = buildSegment((mode) => hooks.onBoxChange((x) => {
     x.reversed = mode === "reversed";
   }));
-  materialPanel.append(buildElement("div", "label", "Material"), tiles, buildElement("div", "label", "Letters"), letterMode.el, buildElement("div", "label", "Colour"), materialColors.el, woodCutLabel, woodCut.el);
+  const lettersLabel = buildElement("div", "label", "Letters");
+  const backlight = buildSegment((mode) => hooks.onBoxChange((x) => {
+    x.backlight = mode === "on";
+  }));
+  const backlightLabel = buildElement("div", "label", "Backlight");
+  materialPanel.append(buildElement("div", "label", "Material"), tileGroups, lettersLabel, letterMode.el, buildElement("div", "label", "Colour"), materialColors.el, backlightLabel, backlight.el, woodCutLabel, woodCut.el);
   const contourPanel = buildElement("div", "panel");
   const contourKind = buildSegment((kind) => hooks.onBoxChange((x) => {
     x.contour.kind = kind;
@@ -1612,8 +3469,8 @@ function mountRail(host, hooks) {
     popover.style.top = `${Math.max(12, Math.min(innerHeight - height - 12, b.top + b.height / 2 - height / 2))}px`;
   }
   function paintTiles() {
-    tileButtons.forEach((b, i) => {
-      const kind = MATERIAL_KINDS[i], swatch = b.firstElementChild;
+    tileButtons.forEach((b, kind) => {
+      const swatch = b.firstElementChild;
       if (!swatch.style.backgroundImage) swatch.style.backgroundImage = `url(${hooks.renderSwatch(kind, TILE_COLORS[kind])})`;
     });
   }
@@ -1637,19 +3494,25 @@ function mountRail(host, hooks) {
       return;
     }
     materialDot.style.backgroundImage = `url(${hooks.renderSwatch(box.material, box.color)})`;
-    const kinds = listContourKinds(box.material);
+    const kinds = listContourKinds(box.material), rules = MATERIAL_PANEL_RULES[box.material];
     contourButton.hidden = kinds.length < 2 || !!box.reversed;
     letterMode.showOptions([{ value: "raised", label: "Raised" }, { value: "reversed", label: "Cut out" }], box.reversed ? "reversed" : "raised");
     if (contourButton.hidden && open === "contour") openPopover(null);
     contourRing.style.borderColor = box.contour.kind === "none" ? "rgba(255,255,255,0.35)" : box.contour.color;
     contourRing.classList.toggle("none", box.contour.kind === "none");
     fontButtons.forEach((b, i) => b.classList.toggle("on", FONTS[i].id === box.fontId));
+    fontGrid.classList.toggle("disabled", !!rules.lockedFontNote);
+    fontNote.textContent = rules.lockedFontNote ?? "";
+    fontNote.hidden = !rules.lockedFontNote;
     if (document.activeElement !== size) size.value = String(box.sizeMm);
     sizeValue.textContent = `${box.sizeMm} mm`;
-    tileButtons.forEach((b, i) => b.classList.toggle("on", MATERIAL_KINDS[i] === box.material));
+    tileButtons.forEach((b, kind) => b.classList.toggle("on", kind === box.material));
+    lettersLabel.hidden = letterMode.el.hidden = !rules.letters;
+    backlight.showOptions([{ value: "off", label: "Off" }, { value: "on", label: "On" }], box.backlight ? "on" : "off");
+    backlightLabel.hidden = backlight.el.hidden = !rules.backlight || !!box.reversed;
     materialColors.showColors(MATERIAL_COLORS[box.material], box.color);
     woodCut.showOptions(WOOD_CUTS.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) })), box.woodCut ?? "cathedral");
-    woodCutLabel.hidden = woodCut.el.hidden = box.material !== "wood";
+    woodCutLabel.hidden = woodCut.el.hidden = !rules.woodCut;
     contourKind.showOptions(kinds.map((k) => ({ value: k, label: CONTOUR_LABELS[k] })), box.contour.kind);
     contourColors.showColors(listContourColors(box.material), box.contour.color);
     const plate = box.contour.kind === "plate";
@@ -1922,6 +3785,12 @@ body.light-backdrop .frame { border-color: rgba(0, 0, 0, 0.45); }
 /* While a box is dragged or scaled, the cursor says so everywhere. */
 body.dragging, body.dragging * { cursor: grabbing !important; }
 body.scaling, body.scaling * { cursor: nwse-resize !important; }
+
+/* Material groups (Solid, Light, Signs) and a locked font */
+.tile-groups .group-label { font-size: 10px; color: #7d7f8a; margin: 8px 0 5px; }
+.tile-groups .group-label:first-child { margin-top: 0; }
+.font-grid.disabled { opacity: 0.35; pointer-events: none; }
+.font-note { font-size: 11px; color: #9a9ca7; margin-top: 6px; }
 </style>
 </head>
 <body>
