@@ -14,9 +14,11 @@ from .backgrounds import (PATTERNED_RECIPE, RECIPE as BACKGROUND_RECIPE, evaluat
 from .color_variants import PALETTES, append_color_variants, default_color_variants, variant_names
 from .core import BACKGROUND, Config, Cycle, render_field
 from .data import embed_prompt_variations, expanded_prompt_variations, object_specs
+from .dataset_storage import restore_dataset
 from .experiment import CheckpointPolicy, continue_joint, noise_diagnostics
 from .deformation import LARGE_WAVE_RECIPE, RECIPE as DEFORMATION_RECIPE, field_heights
 from .framing import RECIPE as FRAMING_RECIPE
+from .image_field_training import RECIPE as IMAGE_FIELD_RECIPE, fit_image_field
 from .image_pose import (EXPANDED_RECIPE, MATCHED_TARGETS, RECIPE as POSE_RECIPE, angle_growth_recipe, matched_atlases,
                          pose_angles, pose_bank, pose_transforms, render_source)
 from .object_series import ERROR_KEY, physical_quality_gate
@@ -24,7 +26,9 @@ from .orientation import (SOURCE_FRONTS, VAN_FRONT, add_aligned_objects, aligned
                           finer_field_dataset)
 from .orbit_sources import RECIPE as ORBIT_RECIPE, orbit_bank, orbit_transforms
 from .reporting import save_prompt_set, write_json
+from .refiner_training import RECIPE as DENOISER_RECIPE, fit_denoisers
 from .short_prompts import short_prompt_groups
+from .silhouette import RECIPE as SILHOUETTE_RECIPE
 from .source_degradation import RECIPE as SOURCE_DEGRADATION_RECIPE
 
 CAMERAS = ((31, 17), (211, -23), (77, 52))
@@ -121,7 +125,10 @@ def read_json(path):
 
 def hash_file(path):
     with path.open('rb') as source:
-        return hashlib.file_digest(source, 'sha256').hexdigest()
+        digest = hashlib.file_digest(source, 'sha256').hexdigest()
+        if hasattr(os, 'posix_fadvise'):
+            os.posix_fadvise(source.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+        return digest
 
 
 def extend_dataset(root, config, parent_data, variants, path, *, new_objects=()):
@@ -136,13 +143,16 @@ def extend_dataset(root, config, parent_data, variants, path, *, new_objects=())
             staging = Path(temporary) / path.name
             torch.save(data, staging)
             staging.replace(path)
-    data = torch.load(path, weights_only=True, map_location='cpu')
+        del data
+    data = torch.load(path, weights_only=True, map_location='cpu', mmap=True)
     count = len(parent_data['specs'])
     if (data['extra_objects'] != [*parent_data['extra_objects'], *new_objects]
             or data['color_variants'] != [*parent_data['color_variants'], *variants]
             or len(data['specs']) != count + len(new_objects) + len(variants)
             or data['specs'][:count] != parent_data['specs']
-            or not all(torch.equal(data[key][:count], parent_data[key]) for key in TARGETS)):
+            or not all(torch.equal(data[key][start:min(start + 4, count)],
+                                   parent_data[key][start:min(start + 4, count)])
+                       for key in TARGETS for start in range(0, count, 4))):
         raise ValueError(f'{path} does not preserve the parent dataset and requested variants')
     return data
 
@@ -302,7 +312,7 @@ def color_diagnostics(model, library, groups, variants, preview=None, field_over
     rows = {}
     for group, embedding in groups:
         indices = [by_variant[variant] for variant in variants]
-        predictions = (model(embedding[indices])['multiview_to_field']
+        predictions = (torch.cat([model(batch)[model.field_key] for batch in embedding[indices].split(8)])
                        if field_override is None else field_override)
         renders = torch.stack([render_field(predictions, yaw, pitch, model.config.image_side)
                                for yaw, pitch in CAMERAS], dim=1)
@@ -381,7 +391,7 @@ def transfer_paint_fields(model, training, variants):
             color_changes = [training['field'][painted, ..., :3] - training['field'][base, ..., :3]
                              for painted, base in donor_pairs]
             anchor = trained_variants[body]
-            decoded = model(training['text'][anchor:anchor + 1])['multiview_to_field'][0].clone()
+            decoded = model(training['text'][anchor:anchor + 1])[model.field_key][0].clone()
             decoded[..., :3] = (decoded[..., :3] + torch.stack(color_changes).mean(0)).clamp(0, 1)
             fields.append(decoded)
             selected.append(variant)
@@ -404,7 +414,7 @@ def transfer_paint_fields(model, training, variants):
         color_delta = field[..., :3] - training['field'][source, ..., :3]
         strength = ((color_delta * trained_change).sum(-1) / trained_change.square().sum()).clamp(0, 1)
         target_color = torch.stack([swatch(color) for color in donors]).mean(0)
-        decoded = model(training['text'][anchor:anchor + 1])['multiview_to_field'][0].clone()
+        decoded = model(training['text'][anchor:anchor + 1])[model.field_key][0].clone()
         decoded[..., :3] = (decoded[..., :3] + strength[..., None] * (target_color - anchor_color)).clamp(0, 1)
         fields.append(decoded)
         selected.append(variant)
@@ -436,7 +446,9 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                    deformation_replay_steps=None, patterned_backgrounds=False, short_prompts=False,
                    normalize_framing=False, angle_growth_round=None, multiview_mix=None,
                    degrade_source_images=False, train_orbit_sources=False, orbit_source_percent=None,
-                   orbit_source_experiment=None):
+                   orbit_source_experiment=None, denoiser_only=False, denoiser_width=None,
+                   silhouette_cameras=None, strip_denoisers=False, image_field_mode=None,
+                   added_objects=(), batch_size=None, focus_new_meshes=False):
     parent = number - 1 if parent is None else parent
     reuse_parent_recipe = preserve_dataset or (number >= ROAD_VAN_FIRST_EXPERIMENT and number not in RECIPES)
     support = root / 'radiance-fields-experiments/data'
@@ -461,6 +473,20 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         raise ValueError('Orbit source options require orbit training')
     if orbit_source_percent is not None and not 0 < orbit_source_percent < 100:
         raise ValueError('Orbit source percentage must be between 1 and 99')
+    if denoiser_only and (not train_orbit_sources or not preserve_dataset or field_width is not None
+                          or field_side is not None or learning_rate is None):
+        raise ValueError('Denoiser fitting requires a fixed-dataset orbit run and explicit learning rate')
+    if denoiser_width is not None and (not denoiser_only or denoiser_width < 1):
+        raise ValueError('An explicit denoiser width must be positive and used with denoiser-only training')
+    if silhouette_cameras is not None and (silhouette_cameras < 0 or not deform_images or denoiser_only):
+        raise ValueError('Silhouette supervision requires a nonnegative camera count and matched deformation targets')
+    if strip_denoisers and (denoiser_only or field_width is not None or field_side is not None or learning_rate is None):
+        raise ValueError('Dropping denoisers requires fixed base dimensions and explicit learning rate')
+    silhouette = None if silhouette_cameras is None else dict(SILHOUETTE_RECIPE, cameras=silhouette_cameras)
+    if image_field_mode is not None and (image_field_mode not in ('skip', 'direct') or not train_orbit_sources
+            or not silhouette_cameras or not preserve_dataset or denoiser_only or strip_denoisers
+            or field_width is not None or field_side is not None or learning_rate is None):
+        raise ValueError('Image-field fitting requires matched orbit targets, silhouette supervision, and a fixed dataset')
     deformation_recipe = LARGE_WAVE_RECIPE if broad_deformation_waves else DEFORMATION_RECIPE
     if deformation_replay_steps is not None:
         if not deform_images or steps is None or not 0 < deformation_replay_steps < steps:
@@ -489,7 +515,11 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         orbit_recipe['training_percent'] = orbit_source_percent
     if orbit_source_experiment is not None:
         orbit_record = read_json(support / str(orbit_source_experiment) / 'provenance.json')
-        if (not orbit_record['quality_accepted'] or orbit_record['config'] != parent_record['config']
+        orbit_config = Config.from_dict(orbit_record['config'])
+        origin_config = Config.from_dict(parent_record['config'])
+        compatible = orbit_config == origin_config or (image_field_mode is not None
+            and replace(orbit_config, denoiser_width=0, image_field='') == replace(origin_config, denoiser_width=0, image_field=''))
+        if (not orbit_record['quality_accepted'] or not compatible
                 or orbit_record['dataset_sha256'] != parent_record['dataset_sha256']):
             raise ValueError('Frozen orbit generator must share the accepted parent architecture and dataset')
         orbit_recipe.update(source_experiment=orbit_source_experiment, source_checkpoint_sha256=orbit_record['checkpoint_sha256'])
@@ -513,18 +543,48 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         raise ValueError(f'Parent checkpoint hash mismatch for {source}')
     parent_config = Config.from_dict(parent_record['config'])
     config = parent_config if field_width is None else parent_config.with_field_width(field_width)
+    if image_field_mode is not None:
+        if parent_config.denoiser_width or (image_field_mode == 'skip' and parent_config.image_field):
+            raise ValueError('Image-field fitting requires a parent with the compatible frozen stages')
+        config = replace(parent_config, image_field=image_field_mode)
+        orbit_recipe['source_base_only'] = True
+    if strip_denoisers:
+        if not config.denoiser_width:
+            raise ValueError('The parent has no denoisers to remove')
+        config = replace(config, denoiser_width=0)
+        orbit_recipe['source_base_only'] = True
+    if denoiser_only:
+        width = denoiser_width or config.denoiser_width or DENOISER_RECIPE['width']
+        if width < config.denoiser_width:
+            raise ValueError('Denoiser-only training cannot shrink the parent denoisers')
+        denoiser_recipe = dict(DENOISER_RECIPE, width=width)
+        if config.denoiser_width:
+            denoiser_recipe['inherited_width'] = config.denoiser_width
+            orbit_recipe['source_base_only'] = True
+        config = replace(config, denoiser_width=width)
+    if train_orbit_sources and (denoiser_only or silhouette is not None):
+        benchmark = parent_record.get('orbit_sources', {})
+        orbit_recipe.update(
+            evaluation_source_experiment=benchmark.get('evaluation_source_experiment', benchmark.get('source_experiment', parent)),
+            evaluation_source_checkpoint_sha256=benchmark.get('evaluation_source_checkpoint_sha256',
+                benchmark.get('source_checkpoint_sha256', parent_record['checkpoint_sha256'])))
     if field_side is not None:
         if not preserve_dataset or field_width is not None or field_side != 2 * parent_config.field_side:
             raise ValueError('Voxel refinement requires preserving the dataset and doubling the field side')
         config = replace(config, field_side=field_side)
     source_dataset = base / 'runs' / f'width{parent_config.width}' / 'dataset.pt'
+    restore_dataset(source_dataset, parent_record.get('dataset_sha256'))
     if reuse_parent_recipe and hash_file(source_dataset) != parent_record['dataset_sha256']:
         raise ValueError(f'Parent dataset hash mismatch for {source_dataset}')
-    parent_data = torch.load(source_dataset, weights_only=True, map_location='cpu')
+    parent_data = torch.load(source_dataset, weights_only=True, map_location='cpu', mmap=True)
     new_objects = ('road_van',) if (number >= ROAD_VAN_FIRST_EXPERIMENT and not preserve_dataset
                                     and 'road_van' not in parent_data['extra_objects']) else ()
+    if added_objects and preserve_dataset:
+        raise ValueError('New objects require an expanded dataset')
+    if focus_new_meshes and (not added_objects or not batch_size or not train_orbit_sources):
+        raise ValueError('New-object mesh sampling requires added objects, a batch size, and recycled inputs')
     if not preserve_dataset:
-        new_objects += CONTINUATION_OBJECTS.get(number, ())
+        new_objects += (*CONTINUATION_OBJECTS.get(number, ()), *added_objects)
     if number >= 58 and new_objects:
         new_specs = object_specs(root, new_objects)[-len(new_objects):]
         variants = list(dict.fromkeys([*variants, *default_color_variants(new_specs)]))
@@ -615,6 +675,9 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                       repair_objects=sorted(set(failures + previous_failures)),
                       repair_source_sha256=hash_file(candidate_checkpoint))
     training_data = data
+    if focus_new_meshes:
+        training_data = dict(data, growth_new_start=len(parent_data['specs']))
+    parent_entry_count = len(parent_data['specs'])
     if image_backgrounds:
         recipe_path = run / 'image-background-recipe.json'
         recipe = dict(background_recipe, pose=pose_recipe) if image_pose else background_recipe
@@ -634,14 +697,27 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             recipe['source_degradation'] = SOURCE_DEGRADATION_RECIPE
         if train_orbit_sources:
             recipe['orbit_sources'] = orbit_recipe
+        if focus_new_meshes:
+            recipe['growth_sampling'] = dict(new_start=len(parent_data['specs']),
+                recycled_sources='previous_entries', mesh_batch_new_fraction=0.5)
+        if denoiser_only:
+            recipe['denoiser_training'] = denoiser_recipe
+        if silhouette is not None:
+            recipe['silhouette_training'] = silhouette
+        if strip_denoisers:
+            recipe['strip_denoisers'] = True
+        if image_field_mode is not None:
+            recipe['image_field_training'] = dict(IMAGE_FIELD_RECIPE, mode=image_field_mode)
         if recipe_path.exists() and read_json(recipe_path) != recipe:
             raise ValueError(f'Image augmentation recipe differs at {recipe_path}')
         if checkpoint.exists() and not recipe_path.exists():
             raise ValueError(f'Existing checkpoint has no image background recipe at {checkpoint}')
         write_json(recipe_path, recipe)
-        if deform_images:
+        if checkpoint.is_file() and image_pose:
+            pass  # The finished checkpoint does not need a training image bank.
+        elif deform_images:
             transforms = pose_transforms(pose_angles(len(data['specs']), pose_recipe))
-            training_data = dict(data, deformation_pose_transforms=transforms,
+            training_data = dict(training_data, deformation_pose_transforms=transforms,
                                  pose_shift_fraction=pose_recipe['max_shift_fraction'],
                                  deformation_recipe=deformation_recipe)
             if broad_deformation_waves:
@@ -671,6 +747,8 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             training_data['framing_recipe'] = FRAMING_RECIPE
         if corruption is not None:
             training_data['multiview_corruption'] = corruption
+        if silhouette is not None:
+            training_data['silhouette_training'] = silhouette
         if degrade_source_images:
             training_data['source_degradation'] = SOURCE_DEGRADATION_RECIPE
             if not checkpoint.is_file():
@@ -680,14 +758,21 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                 training_data['source_overlay_weights'] = torch.tensor(
                     [[left != right for right in subjects] for left in subjects], dtype=data['image'].dtype)
         if train_orbit_sources and not checkpoint.is_file():
-            model = Cycle(parent_config)
             orbit_source = source
+            generator_config = parent_config
             if orbit_source_experiment is not None:
                 orbit_source = support / str(orbit_source_experiment) / orbit_record['checkpoint']
+                generator_config = orbit_config
                 if orbit_source != source and hash_file(orbit_source) != orbit_record['checkpoint_sha256']:
                     raise ValueError('Frozen orbit generator checkpoint hash mismatch')
             state = torch.load(orbit_source, weights_only=True, mmap=True, map_location='cpu')
-            model.load_state_dict(state['state'])
+            if orbit_recipe.get('source_base_only'):
+                generator_config = replace(generator_config, denoiser_width=0, image_field='')
+            model = Cycle(generator_config)
+            weights = state['state']
+            if orbit_recipe.get('source_base_only'):
+                weights = {key: value for key, value in weights.items() if key.startswith('stages.')}
+            model.load_state_dict(weights)
             model.to(device).eval()
             short = embed_prompt_variations([prompts['training'][-3], prompts['training'][-1]], root)
             embeddings = torch.cat((data['text'][None], short), dim=0)
@@ -695,22 +780,29 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             training_data['orbit_source_bank'] = orbit_bank(model, embeddings, orbit_recipe['camera_offsets'],
                 supersampling=orbit_recipe['render_supersampling'])
             training_data['orbit_source_transforms'] = orbit_transforms(orbit_recipe['camera_offsets'])
-            del model, state
+            del model, state, weights
             print('Rendered three camera angles and three prompt groups per entry from the frozen parent.', flush=True)
     elif (run / 'image-background-recipe.json').exists():
         raise ValueError('Existing run uses image background augmentation')
     if checkpoint.exists():
         model = Cycle(config)
-        saved = torch.load(checkpoint, weights_only=True, map_location='cpu')
+        saved = torch.load(checkpoint, weights_only=True, map_location='cpu', mmap=True)
         if Config.from_dict(saved['config']) != config or (
                 learning_rate is not None
                 and any(group['lr'] != learning_rate for group in saved['optimizer']['param_groups'])):
             raise ValueError(f'Existing checkpoint recipe differs at {checkpoint}')
         model.load_state_dict(saved['state'])
+        del saved
     elif time.time() >= launch_deadline:
         raise TimeoutError('The experiment launch window has closed')
     elif device != 'cuda':
         raise RuntimeError('CUDA is required for new numbered color experiment training')
+    elif image_field_mode is not None:
+        model = fit_image_field(training_data, config, source, run, steps, learning_rate, device,
+            deadline=float(os.environ.get('RADIANCE_TRAINING_DEADLINE', 'inf')), launch_deadline=launch_deadline)
+    elif denoiser_only:
+        model = fit_denoisers(training_data, config, source, run, steps, learning_rate, device,
+            deadline=float(os.environ.get('RADIANCE_TRAINING_DEADLINE', 'inf')), launch_deadline=launch_deadline)
     elif repair_steps:
         model = train_repair(root, data, candidate_checkpoint, repair_run, failures,
                              config, repair_steps, device, dropout)
@@ -720,8 +812,13 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             deadline=float(os.environ.get('RADIANCE_TRAINING_DEADLINE', 'inf')),
             checkpoint_policy=(CheckpointPolicy.TRAINING_ONLY if image_backgrounds
                                else CheckpointPolicy.PHASE_ENDS), text_dropout=dropout,
-            learning_rate=learning_rate, launch_deadline=launch_deadline, resume=image_pose or normalize_framing)
+            learning_rate=learning_rate, launch_deadline=launch_deadline, resume=image_pose or normalize_framing,
+            strip_denoisers=strip_denoisers, batch_size=batch_size)
     model.cpu().eval()
+    if image_pose:
+        del training_data
+    if data is not parent_data:
+        del parent_data
 
     baseline = read_json(support / 'object-sweep-5/30/baseline.json')
     original_gate = read_json(support / '30/quality-gate.json')
@@ -733,6 +830,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         baseline['anchors'].setdefault(name, row['rmse'])
     gates, relative_gates = {}, {}
     require_per_object = number < 39
+    model.to(device)
     for label, embedding in groups:
         noise = noise_diagnostics(model, dict(data, text=embedding))
         gate = physical_quality_gate(
@@ -745,6 +843,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             relative_gates[label] = physical_quality_gate(reference, retained_noise, require_per_object=False)
         print(f"{label}: {'PASS' if gate['passed'] else 'FAIL'} at {gate['mean_rmse']:.4f} mean RMSE. "
               f"Individual entries above their reference band: {', '.join(gate['failed_objects']) or 'none'}.")
+    model.cpu()
     accepted = all(gate['passed'] for gate in gates.values())
     write_json(out / 'quality-gate.json', dict(passed=accepted, prompts=gates))
     if relative_gates:
@@ -769,6 +868,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             short_scores[label] = scores
             candidate.cpu()
         write_json(out / 'short-prompt-scores.json', dict(prompt_set=prompt_set, scores=short_scores))
+        del reference, candidate, short_data, short_embeddings
 
     preview = {}
     color = {'seen': color_diagnostics(model, data, groups, data['color_variants'],
@@ -787,7 +887,7 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
             raise ValueError('A composition target leaked into training')
         _, _, evaluation = prompt_groups(root, library, paraphrases, evaluation_only=True)
         parent_model = Cycle(parent_config)
-        parent_model.load_state_dict(torch.load(source, weights_only=True, map_location='cpu')['state'])
+        parent_model.load_state_dict(torch.load(source, weights_only=True, map_location='cpu', mmap=True)['state'])
         if reuse_parent_recipe and variants:
             color['added_parent'] = color_diagnostics(parent_model.eval(), data, groups, variants)
             color['added_parent_short'] = color_diagnostics(
@@ -850,6 +950,11 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
                                       source, weights_only=True, map_location='cpu')['state'].values()))
         provenance.update(learning_rate=learning_rate, parameters=parameter_count,
                           parent_parameters=parent_parameter_count)
+    if batch_size is not None:
+        provenance['training_batch_size'] = batch_size
+    if focus_new_meshes:
+        provenance['growth_sampling'] = dict(new_start=parent_entry_count,
+            recycled_sources='previous_entries', mesh_batch_new_fraction=0.5)
     if field_side is not None:
         provenance.update(source_field_side=parent_config.field_side, voxels=field_side ** 3,
                           source_dataset_sha256=parent_record['dataset_sha256'])
@@ -876,6 +981,16 @@ def run_experiment(root, number, *, parent=None, steps=None, repair_steps=0, pri
         provenance['source_degradation'] = SOURCE_DEGRADATION_RECIPE
     if train_orbit_sources:
         provenance['orbit_sources'] = orbit_recipe
+    if denoiser_only:
+        provenance['denoiser_training'] = dict(denoiser_recipe,
+            trained_parameters=sum(parameter.numel() for parameter in model.denoisers.parameters()))
+    if silhouette is not None:
+        provenance['silhouette_training'] = silhouette
+    if strip_denoisers:
+        provenance['strip_denoisers'] = True
+    if image_field_mode is not None:
+        provenance['image_field_training'] = dict(IMAGE_FIELD_RECIPE, mode=image_field_mode,
+            trained_parameters=sum(parameter.numel() for parameter in model.image_field.parameters()))
     if not require_per_object:
         provenance['quality_criterion'] = 'mean'
     with TemporaryDirectory(dir=out) as temporary:

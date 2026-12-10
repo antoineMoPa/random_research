@@ -1,5 +1,5 @@
 """Training, periodic intermediate artifacts, and honest representation diagnostics."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from enum import Enum
 from pathlib import Path
 import json
@@ -16,6 +16,7 @@ from .image_pose import MATCHED_TARGETS, RECIPE as POSE_RECIPE, posed_training_i
 from .multiview_corruption import corrupt_atlases
 from .orbit_sources import orbit_batch, training_orbit
 from .source_degradation import degrade_sources
+from .silhouette import sampled_silhouette_loss
 
 
 class CheckpointPolicy(Enum):
@@ -37,25 +38,28 @@ def cycle_losses(model, data, teacher=False, text_input=None, image_input=None, 
     values = targets(data)
     if text_input is None:
         text_input = values[0]
+    direct = model.config.image_field == 'direct'
     if teacher:
         if image_targets is not None:
             values = (*values[:2], *image_targets, values[-1])
         image_input = values[1] if image_input is None else image_input
-        atlas = values[2]
-        if multiview_corruption is not None:
-            atlas = corrupt_atlases(atlas, multiview_corruption)
-        text_image = model.stages['text_to_image'](text_input)
-        predicted_atlas = model.stages['image_to_multiview'](image_input)
-        if predicted_field_rows is not None:
-            atlas = torch.where(predicted_field_rows[:, None, None, None], predicted_atlas, atlas)
-        outputs = dict(text_to_image=text_image, image_to_multiview=predicted_atlas,
-                       multiview_to_field=model.stages['multiview_to_field'](atlas),
+        outputs = dict(text_to_image=model.stages['text_to_image'](text_input),
                        field_to_image=model.stages['field_to_image'](values[3]),
                        image_to_text=model.stages['image_to_text'](image_input if retrieval_input is None else retrieval_input))
+        if direct:
+            outputs[model.field_key] = model.infer_field(image_input)
+        else:
+            atlas = values[2] if multiview_corruption is None else corrupt_atlases(values[2], multiview_corruption)
+            predicted_atlas = model.stage('image_to_multiview', image_input)
+            if predicted_field_rows is not None:
+                atlas = torch.where(predicted_field_rows[:, None, None, None], predicted_atlas, atlas)
+            outputs['image_to_multiview'] = predicted_atlas
+            outputs[model.field_key] = model.stage(model.field_key, atlas, source=image_input)
     else:
         outputs = model(text_input)
+    stages = ('text_to_image', None, model.field_key, 'field_to_image', 'image_to_text') if direct else STAGES
     losses = {name:field_loss(outputs[name],values[i+1],block_size=field_block_size) if i==2 else F.mse_loss(outputs[name],values[i+1])
-              for i,name in enumerate(STAGES)}
+              for i,name in enumerate(stages) if name is not None}
     # Explicit reconstruction of the first *predicted* image, in addition to
     # supervising both images against the isometric mesh view.
     if not teacher:
@@ -74,7 +78,7 @@ def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, rep
                       (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr, deadline, checkpoint_policy, text_dropout)
 
 
-def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, resume=False, *, learning_rate=None, launch_deadline=None):
+def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, resume=False, *, learning_rate=None, launch_deadline=None, strip_denoisers=False, batch_size=None):
     """Continue a completed joint fit, optionally enlarging its field stage or grid.
 
     Writes only to a separate directory; step numbers in post_joint are additional
@@ -92,7 +96,9 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
     start_step = 0
     if resume and partial.is_file():
         source = json.loads((directory / 'source.json').read_text())
-        if Path(source['checkpoint']).resolve() != checkpoint or source['additional_steps'] != steps:
+        if (Path(source['checkpoint']).resolve() != checkpoint or source['additional_steps'] != steps
+                or source.get('batch_size') != batch_size
+                or (learning_rate is not None and any(rate != learning_rate for rate in source['learning_rates']))):
             raise ValueError('The interrupted continuation has a different source or step target')
         saved = torch.load(partial, map_location=device, weights_only=True)
         start_step = saved['step']
@@ -109,6 +115,10 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
     if source_config == config:
         model.load_state_dict(saved['state'])
         optimizer.load_state_dict(saved['optimizer'])
+    elif strip_denoisers:
+        if config != replace(source_config, denoiser_width=0):
+            raise ValueError('Discarding denoisers must preserve the rest of the source architecture')
+        model.load_state_dict({key: tensor for key, tensor in saved['state'].items() if key.startswith('stages.')})
     else:
         parent = Cycle(source_config).to(device)
         parent.load_state_dict(saved['state'])
@@ -132,10 +142,11 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
         raise TimeoutError('The experiment launch window has closed')
     directory.mkdir(parents=True, exist_ok=True)
     if not (resume and partial.is_file()):
+        metadata = dict(optimizer_restarted=True) if strip_denoisers else {}
         (directory / 'source.json').write_text(json.dumps(dict(checkpoint=str(checkpoint),
             source_phase=saved['phase'], source_step=saved['step'], additional_steps=steps,
             started_at_epoch=started, device=str(device),
-            learning_rates=[group['lr'] for group in optimizer.param_groups]), indent=2))
+            learning_rates=[group['lr'] for group in optimizer.param_groups], batch_size=batch_size, **metadata), indent=2))
     if start_step and 'cpu_rng' in saved:
         torch.set_rng_state(saved['cpu_rng'].cpu())
         if device == 'cuda' and saved.get('cuda_rng') is not None:
@@ -144,7 +155,7 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
     del saved
     return _fit_cycle(model, data, directory, optimizer, history,
                       (('post_joint', steps),), report_every, deadline=deadline,
-                      checkpoint_policy=checkpoint_policy, text_dropout=text_dropout, start_step=start_step)
+                      checkpoint_policy=checkpoint_policy, text_dropout=text_dropout, start_step=start_step, batch_size=batch_size)
 
 
 def _save_partial(model, optimizer, directory, phase, step, history):
@@ -157,7 +168,80 @@ def _save_partial(model, optimizer, directory, phase, step, history):
     staged.replace(directory / 'time-limit.pt')
 
 
-def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, start_step=0):
+def training_image_batch(data, step, xyz, *, aligned=False):
+    background_recipe = data.get('background_recipe', BACKGROUND_RECIPE)
+    framing_every = data['framing_recipe']['every_steps'] if 'framing_recipe' in data and not aligned else None
+    source_recipe = data.get('source_degradation')
+    orbit_recipe = data.get('orbit_sources')
+    image_input = None
+    image_targets = None
+    source_alpha = None
+    orbit_index, mesh_step = orbit_batch(step, framing_every, orbit_recipe)
+    orbit_step = orbit_index is not None
+    if orbit_step:
+        camera = (orbit_index - 1) % len(orbit_recipe['camera_offsets'])
+        image_input, source_alpha, image_targets = training_orbit(data, step, camera)
+    elif framing_every and mesh_step % framing_every == 0:
+        framed = framed_training_images(data, mesh_step, return_alpha=source_recipe is not None)
+        if source_recipe is not None:
+            image_input, source_alpha = framed
+        else:
+            image_input = framed
+    elif xyz is not None:
+        deformed = deformation_targets(data, step, xyz, return_alpha=source_recipe is not None, shift_source=not aligned)
+        image_input, image_targets = deformed[:2]
+        if source_recipe is not None:
+            source_alpha = deformed[2]
+    elif 'pose_target_atlases' in data:
+        image_input, pose_image, indices = sample_poses(
+            data['image'], data['source_pose_bank'], step,
+            canonical_probability=MATCHED_TARGETS['canonical_probability'],
+            max_shift_fraction=data.get('pose_shift_fraction', POSE_RECIPE['max_shift_fraction']),
+            background_recipe=background_recipe)
+        rows = torch.arange(len(indices), device=indices.device)
+        rotations = data['pose_target_transforms'][rows, indices]
+        pose_fields = torch.empty_like(data['field'])
+        for block in rows.split(8):
+            pose_fields[block] = rotate_fields(data['field'][block], rotations[block])
+        image_targets = (data['pose_target_atlases'][rows, indices], pose_fields, pose_image)
+    elif 'source_pose_bank' in data:
+        image_input = posed_training_images(data['image'], data['source_pose_bank'], step,
+                                            background_recipe=background_recipe)
+    elif 'source_transmittance' in data:
+        image_input = training_images(data['image'], data['source_transmittance'], step,
+                                      recipe=background_recipe)
+    return image_input, source_alpha, image_targets, orbit_step
+
+
+def subset_training_entries(data, rows):
+    """Slice entry-indexed inputs while retaining the full pool of overlay donors."""
+    batch = dict(data)
+    for key in ('text', 'image', 'multiview', 'field', 'heldout', 'deformation_pose_transforms',
+                'deformation_object_heights', 'source_transmittance', 'source_pose_bank',
+                'pose_target_atlases', 'pose_target_transforms', 'source_overlay_weights'):
+        if key in batch:
+            batch[key] = batch[key].index_select(0, rows)
+    if 'text_variants' in batch:
+        batch['text_variants'] = batch['text_variants'].index_select(1, rows)
+    if 'orbit_source_bank' in batch:
+        batch['orbit_source_bank'] = batch['orbit_source_bank'].index_select(2, rows)
+    return batch
+
+
+def growth_batch_rows(count, new_start, batch_size, orbit_step, device):
+    """Use real mesh sources for new objects, and old objects for recycled sources."""
+    if not 0 < new_start < count or batch_size < 2:
+        raise ValueError('Growth sampling requires old and new entries and a batch of at least two')
+    old = torch.randperm(new_start, device=device)
+    if orbit_step:
+        return old[:batch_size]
+    new = torch.randperm(count - new_start, device=device) + new_start
+    new_count = min((batch_size + 1) // 2, len(new))
+    old_count = min(batch_size - new_count, len(old))
+    return torch.cat((new[:new_count], old[:old_count]))
+
+
+def _fit_cycle(model, data, directory, optimizer, history, phases, report_every, lr=None, deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, start_step=0, batch_size=None):
     if not isinstance(checkpoint_policy,CheckpointPolicy):
         raise ValueError("Use an explicit CheckpointPolicy")
     config = model.config
@@ -167,12 +251,14 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
     if not 0 <= text_dropout < 1:
         raise ValueError('Text dropout must be in [0, 1)')
     high_resolution = config.field_side >= 64
+    if batch_size is not None and batch_size < 1:
+        raise ValueError('Batch size must be positive')
+    full_data = data
     xyz = coordinate_grid(data['field']) if 'deformation_pose_transforms' in data else None
-    background_recipe = data.get('background_recipe', BACKGROUND_RECIPE)
-    framing_every = data['framing_recipe']['every_steps'] if 'framing_recipe' in data else None
     source_recipe = data.get('source_degradation')
     orbit_recipe = data.get('orbit_sources')
     field_block_size = 8 if high_resolution and orbit_recipe and 'training_percent' in orbit_recipe else None
+    silhouette_recipe = data.get('silhouette_training')
     for phase,steps in phases:
         if phase=='joint':
             # Generated intermediates initially differ from teacher inputs.
@@ -184,6 +270,17 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 raise TimeoutError('Training time limit reached; partial state saved to time-limit.pt')
             model.train()
             optimizer.zero_grad(set_to_none=True)
+            if batch_size is not None:
+                count = len(full_data['text'])
+                if 'growth_new_start' in full_data:
+                    orbit_index, _ = orbit_batch(step, None if config.image_field else
+                        full_data.get('framing_recipe', {}).get('every_steps'), orbit_recipe)
+                    rows = growth_batch_rows(count, full_data['growth_new_start'], batch_size,
+                                             orbit_index is not None, full_data['text'].device)
+                else:
+                    rows = torch.randperm(count, device=full_data['text'].device)[:batch_size]
+                data = subset_training_entries(full_data, rows)
+                variants = data.get('text_variants')
             text_input = data['text']
             if variants is not None:
                 choices = torch.randint(len(variants) + 1, (len(text_input),), device=text_input.device)
@@ -191,43 +288,8 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 alternative = variants[(choices - 1).clamp_min(0), rows]
                 text_input = torch.where(choices[:, None] == 0, text_input, alternative)
             text_input = F.dropout(text_input, p=text_dropout, training=model.training)
-            image_input = None
-            image_targets = None
-            source_alpha = None
-            orbit_index, mesh_step = orbit_batch(step, framing_every, orbit_recipe)
-            orbit_step = orbit_index is not None
-            if orbit_step:
-                camera = (orbit_index - 1) % len(orbit_recipe['camera_offsets'])
-                image_input, source_alpha, image_targets = training_orbit(data, step, camera)
-            elif framing_every and mesh_step % framing_every == 0:
-                framed = framed_training_images(data, mesh_step, return_alpha=source_recipe is not None)
-                if source_recipe is not None:
-                    image_input, source_alpha = framed
-                else:
-                    image_input = framed
-            elif xyz is not None:
-                deformed = deformation_targets(data, step, xyz, return_alpha=source_recipe is not None)
-                image_input, image_targets = deformed[:2]
-                if source_recipe is not None:
-                    source_alpha = deformed[2]
-            elif 'pose_target_atlases' in data:
-                image_input, pose_image, indices = sample_poses(
-                    data['image'], data['source_pose_bank'], step,
-                    canonical_probability=MATCHED_TARGETS['canonical_probability'],
-                    max_shift_fraction=data.get('pose_shift_fraction', POSE_RECIPE['max_shift_fraction']),
-                    background_recipe=background_recipe)
-                rows = torch.arange(len(indices), device=indices.device)
-                rotations = data['pose_target_transforms'][rows, indices]
-                pose_fields = torch.empty_like(data['field'])
-                for block in rows.split(8):
-                    pose_fields[block] = rotate_fields(data['field'][block], rotations[block])
-                image_targets = (data['pose_target_atlases'][rows, indices], pose_fields, pose_image)
-            elif 'source_pose_bank' in data:
-                image_input = posed_training_images(data['image'], data['source_pose_bank'], step,
-                                                    background_recipe=background_recipe)
-            elif 'source_transmittance' in data:
-                image_input = training_images(data['image'], data['source_transmittance'], step,
-                                              recipe=background_recipe)
+            image_input, source_alpha, image_targets, orbit_step = training_image_batch(
+                data, step, xyz, aligned=bool(config.image_field))
             losses, outputs = cycle_losses(model, data, teacher=phase=='independent',
                                            text_input=text_input, image_input=image_input,
                                            image_targets=image_targets, field_block_size=field_block_size)
@@ -261,6 +323,17 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                     del outputs
                 else:
                     loss = loss + auxiliary
+                if silhouette_recipe and silhouette_recipe['cameras']:
+                    field = data['field'] if image_targets is None else image_targets[1]
+                    shape_loss = sampled_silhouette_loss(model, source, field, step, silhouette_recipe)
+                    if not torch.isfinite(shape_loss):
+                        raise RuntimeError('Non-finite silhouette loss')
+                    losses['silhouette'] = shape_loss
+                    shape_loss = shape_loss * silhouette_recipe['loss_weight']
+                    if high_resolution:
+                        shape_loss.backward()
+                    else:
+                        loss = loss + shape_loss
             if not high_resolution:
                 if not torch.isfinite(loss):
                     raise RuntimeError('Non-finite cycle loss')
@@ -271,7 +344,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 record=dict(phase=phase,step=step,**{k:float(v.detach()) for k,v in losses.items()})
                 history.append(record)
                 print(phase,step,' '.join(f'{k}={v:.5f}' for k,v in record.items() if isinstance(v,float)),flush=True)
-                if (xyz is not None or framing_every) and phase == 'post_joint' and step % report_every == 0 and step < steps:
+                if (xyz is not None or 'framing_recipe' in data) and phase == 'post_joint' and step % report_every == 0 and step < steps:
                     _save_partial(model, optimizer, directory, phase, step, history)
                 if checkpoint_policy is not CheckpointPolicy.REPORTS:
                     (directory/'progress.json').write_text(json.dumps(record,indent=2))
@@ -344,10 +417,15 @@ def preview(model,data,path):
     import matplotlib.pyplot as plt
     model.eval()
     outputs = model(data['text'])
-    fields = render_field(outputs['multiview_to_field'],side=model.config.image_side)
-    fig,axes=plt.subplots(len(data['text']),6,figsize=(15,2.7*len(data['text'])),squeeze=False)
-    panels = [data['image'],outputs['text_to_image'],data['multiview'],outputs['image_to_multiview'],fields,outputs['field_to_image']]
-    labels = ['Mesh target','Text → image','Six mesh views','Image → six views','Predicted field rendered','Field → image (learned)']
+    fields = render_field(outputs[model.field_key],side=model.config.image_side)
+    panels = [data['image'],outputs['text_to_image']]
+    labels = ['Mesh target','Text → image']
+    if 'image_to_multiview' in outputs:
+        panels.extend([data['multiview'],outputs['image_to_multiview']])
+        labels.extend(['Six mesh views','Image → six views'])
+    panels.extend([fields,outputs['field_to_image']])
+    labels.extend(['Predicted field rendered','Field → image (learned)'])
+    fig,axes=plt.subplots(len(data['text']),len(panels),figsize=(2.5*len(panels),2.7*len(data['text'])),squeeze=False)
     for row in range(len(data['text'])):
         for ax,panel,label in zip(axes[row],panels,labels):
             ax.imshow(panel[row].detach().cpu().clamp(0,1),origin='lower'); ax.set_title(label,fontsize=9); ax.axis('off')
@@ -363,7 +441,7 @@ def evaluate(model,data,direct_fields):
     report = {}
     for i,spec in enumerate(data['specs']):
         row = {}
-        for label,field in [('teacher',data['field']),('direct',direct_fields),('cycle',outputs['multiview_to_field'])]:
+        for label,field in [('teacher',data['field']),('direct',direct_fields),('cycle',outputs[model.field_key])]:
             row[label+'_iso_psnr'] = psnr(render_field(field[i:i+1],side=model.config.image_side),data['image'][i:i+1])
             images = torch.stack([render_field(field[i:i+1],yaw,pitch,model.config.image_side)[0] for yaw,pitch in ((31,17),(211,-23),(77,52))])
             row[label+'_novel_camera_psnr'] = psnr(images,data['heldout'][i])
@@ -411,23 +489,26 @@ def residual_scores(prediction, target, mask):
 def noise_diagnostics(model, data):
     """Use fixed mesh-derived foreground/background masks for both compared models."""
     model.eval()
-    outputs = model(data['text'])
     report = {}
     background = data['image'].new_tensor(BACKGROUND)
-    for i, spec in enumerate(data['specs']):
-        physical = torch.stack([render_field(outputs['multiview_to_field'][i:i+1], yaw, pitch,
-                                model.config.image_side)[0]
-                                for yaw, pitch in ((31,17), (211,-23), (77,52))])
-        row = {}
-        for label, prediction, target in (
-                ('text_image', outputs['text_to_image'][i], data['image'][i]),
-                ('learned_image', outputs['field_to_image'][i], data['image'][i]),
-                ('physical_novel', physical, data['heldout'][i])):
-            foreground = (target-background).abs().amax(-1) > 1e-5
-            for region, mask in (('foreground', foreground), ('background', ~foreground)):
-                scores = residual_scores(prediction, target, mask)
-                row.update({f'{label}_{region}_{key}': value for key,value in scores.items()})
-        report[spec['name']] = row
+    device = next(model.parameters()).device
+    for start in range(0, len(data['specs']), 8):
+        outputs = model(data['text'][start:start + 8].to(device))
+        for index, spec in enumerate(data['specs'][start:start + 8]):
+            i = start + index
+            physical = torch.stack([render_field(outputs[model.field_key][index:index+1], yaw, pitch,
+                                    model.config.image_side)[0]
+                                    for yaw, pitch in ((31,17), (211,-23), (77,52))]).to(data['image'].device)
+            row = {}
+            for label, prediction, target in (
+                    ('text_image', outputs['text_to_image'][index].to(data['image'].device), data['image'][i]),
+                    ('learned_image', outputs['field_to_image'][index].to(data['image'].device), data['image'][i]),
+                    ('physical_novel', physical, data['heldout'][i])):
+                foreground = (target-background).abs().amax(-1) > 1e-5
+                for region, mask in (('foreground', foreground), ('background', ~foreground)):
+                    scores = residual_scores(prediction, target, mask)
+                    row.update({f'{label}_{region}_{key}': value for key,value in scores.items()})
+            report[spec['name']] = row
     return report
 
 

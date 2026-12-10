@@ -8,7 +8,8 @@ from radiance_cycle.core import Config,Cycle,STAGES,FACES,render_field,ray_sampl
 
 from radiance_cycle.backgrounds import PATTERNED_RECIPE, backdrop, training_images
 from radiance_cycle.deformation import LARGE_WAVE_RECIPE, coordinate_grid, deformation_targets
-from radiance_cycle.experiment import train_cycle, continue_joint, residual_scores
+from radiance_cycle.experiment import (train_cycle, continue_joint, growth_batch_rows, noise_diagnostics,
+                                       residual_scores, subset_training_entries)
 from radiance_cycle.framing import RECIPE as FRAMING_RECIPE, draw_framing, scale_source
 from radiance_cycle.image_pose import EXPANDED_RECIPE, angle_growth_recipe, pose_angles, pose_transforms
 
@@ -17,6 +18,45 @@ class RadianceCycleTests(unittest.TestCase):
         torch.manual_seed(13)
         torch.set_num_threads(2)
         self.config=Config(text_dim=12,image_side=4,field_side=4,tokens=4,width=8,heads=2,blocks=1)
+
+    def test_entry_minibatch_preserves_independent_overlay_pool(self):
+        entries = torch.arange(5)
+        data = {'text': entries[:, None], 'field': entries[:, None],
+                'text_variants': entries[None, :, None],
+                'orbit_source_bank': entries[None, None, :, None],
+                'source_overlay_rgba': entries[:, None],
+                'source_overlay_weights': torch.eye(5)}
+        batch = subset_training_entries(data, torch.tensor([4, 1]))
+        self.assertEqual(batch['text'][:, 0].tolist(), [4, 1])
+        self.assertEqual(batch['text_variants'][0, :, 0].tolist(), [4, 1])
+        self.assertEqual(batch['orbit_source_bank'][0, 0, :, 0].tolist(), [4, 1])
+        self.assertEqual(batch['source_overlay_rgba'][:, 0].tolist(), list(range(5)))
+        self.assertEqual(tuple(batch['source_overlay_weights'].shape), (2, 5))
+
+    def test_new_objects_receive_mesh_sources_not_parent_generated_orbits(self):
+        for _ in range(5):
+            recycled = growth_batch_rows(110, 100, 8, True, 'cpu')
+            mesh = growth_batch_rows(110, 100, 8, False, 'cpu')
+            self.assertEqual(len(recycled), 8)
+            self.assertTrue((recycled < 100).all())
+            self.assertEqual(int((mesh >= 100).sum()), 4)
+            self.assertEqual(len(mesh.unique()), 8)
+
+    def test_quality_diagnostics_process_every_entry_in_bounded_batches(self):
+        model = Cycle(self.config).eval()
+        inputs = torch.randn(10, self.config.text_dim)
+        image = torch.tensor([0.068, 0.073, 0.101]).expand(10, 4, 4, 3).clone()
+        image[:, :2, :2] = 0.7
+        data = {'text': inputs, 'image': image, 'heldout': image[:, None].expand(-1, 3, -1, -1, -1),
+                'specs': [{'name': str(i)} for i in range(10)]}
+        calls = []
+        hook = model.register_forward_pre_hook(lambda _, args: calls.append(len(args[0])))
+        try:
+            report = noise_diagnostics(model, data)
+        finally:
+            hook.remove()
+        self.assertEqual(calls, [8, 2])
+        self.assertEqual(set(report), {str(i) for i in range(10)})
 
     def test_render_step_invariance_and_axis_parallel_misses(self):
         field=torch.zeros(1,4,4,4,4)

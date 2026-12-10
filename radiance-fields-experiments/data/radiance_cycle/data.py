@@ -11,6 +11,19 @@ from .mesh import load_object, render_mesh, surface_colors
 
 UPRIGHT = (-0.07358083873987198,0.08095066249370575,-0.20533037185668945,0.9725596308708192)
 
+
+def asset_catalog(root):
+    folder = Path(root) / 'radiance-fields-experiments/data/radiance_cycle'
+    assets = json.loads(Path(__file__).with_name('assets.json').read_text())['assets']
+    trellis = folder / 'trellis-assets.json'
+    if trellis.is_file():
+        additions = json.loads(trellis.read_text())['assets']
+        if assets.keys() & additions.keys():
+            raise ValueError('Duplicate object IDs in the TRELLIS catalog')
+        assets.update(additions)
+    return assets
+
+
 def object_specs(root, extra_objects=(), yaw_degrees=None):
     specs = [
         dict(name='Car',path=root/'pages/3d_games_and_rendering_research/models/flying-cars/hover-van.glb',
@@ -23,13 +36,15 @@ def object_specs(root, extra_objects=(), yaw_degrees=None):
 
     if len(set(extra_objects)) != len(extra_objects):
         raise ValueError('Extra objects must be unique')
-    assets = json.loads(Path(__file__).with_name('assets.json').read_text())['assets']
+    assets = asset_catalog(root)
     for key in extra_objects:
         if key not in assets:
             raise ValueError(f'Unknown extra object: {key}. Available: {tuple(assets)}')
         asset = assets[key]
         path = root / asset['path']
         if not path.exists():
+            if 'trellis' in asset:
+                raise FileNotFoundError(f'Missing {key}: {path}. Run python scripts/fetch_radiance_trellis.py --restore {key}')
             if 'source_url' not in asset:
                 raise FileNotFoundError(f'Missing {key}: {path}. This asset is stored in the repository.')
             raise FileNotFoundError(f'Missing {key}: {path}. Run PYTHONPATH=radiance-fields-experiments/data python -m radiance_cycle.fetch_assets')

@@ -1,4 +1,6 @@
 import { readExperimentWeights } from './weight-cache.js';
+import { denoise } from './denoiser.js';
+import { imageConditionedField } from './image-field.js';
 
 let tensors, width, fieldWidth, T, heads, blocks;
 let checkpointId;
@@ -79,11 +81,23 @@ self.onmessage = async ({ data: { embedding, image, manifest } }) => {
       self.postMessage({ status: 'Running text → image…' });
       image = stage(embedding, 'text_to_image', manifest.config.image_side ** 2 * 3);
     }
+    const {image_field: imageField, image_side: imageSide, field_side: fieldSide} = manifest.config;
+    if (imageField === 'direct') {
+      self.postMessage({ status: 'Running image → radiance field…' });
+      const field = imageConditionedField(image, null, {imageSide, fieldSide}, name => tensors[`image_field.${name}`]);
+      self.postMessage({image, field, fieldSide, fromImage}, [image.buffer, field.buffer]);
+      return;
+    }
     self.postMessage({ status: 'Running image → six views…' });
-    const views = stage(image, 'image_to_multiview', 6 * image.length);
+    const denoiserWidth = manifest.config.denoiser_width;
+    const rawViews = stage(image, 'image_to_multiview', 6 * image.length);
+    const views = denoise(rawViews, {side: manifest.config.image_side, channels: 3, atlas: true, width: denoiserWidth},
+      name => tensors[`denoisers.image_to_multiview.${name}`]);
     self.postMessage({ status: 'Running six views → radiance field…' });
-    const fieldSide = manifest.config.field_side;
-    const field = stage(views, 'multiview_to_field', fieldSide ** 3 * 4);
+    let rawField = stage(views, 'multiview_to_field', fieldSide ** 3 * 4);
+    if (imageField === 'skip') rawField = imageConditionedField(image, rawField, {imageSide, fieldSide}, name => tensors[`image_field.${name}`]);
+    const field = denoise(rawField, {side: fieldSide, channels: 4, atlas: false, width: denoiserWidth},
+      name => tensors[`denoisers.multiview_to_field.${name}`]);
     self.postMessage({ image, views, field, fieldSide, fromImage }, [image.buffer, views.buffer, field.buffer]);
   } catch (error) {
     self.postMessage({ error: error.message });

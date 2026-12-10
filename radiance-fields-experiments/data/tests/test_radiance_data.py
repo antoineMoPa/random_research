@@ -11,11 +11,27 @@ from PIL import Image
 
 from radiance_cycle.color_variants import default_color_variants
 from radiance_cycle.data import object_specs
+from radiance_cycle.dataset_storage import archive_dataset, restore_dataset
 from radiance_cycle.mesh import surface_colors
 from radiance_cycle.short_prompts import short_prompt_groups
 
 
 class ObjectSelectionTests(unittest.TestCase):
+    def test_dataset_archive_round_trip_and_hash_guard(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'dataset.pt'
+            content = b'voxel fixture' * 10000
+            digest = hashlib.sha256(content).hexdigest()
+            path.write_bytes(content)
+            with patch('radiance_cycle.dataset_storage.subprocess.run', return_value=SimpleNamespace(returncode=0)):
+                with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+                    archive_dataset(path, '0' * 64, root)
+                archive = archive_dataset(path, digest, root)
+            self.assertFalse(path.exists())
+            self.assertTrue(archive.is_file())
+            self.assertEqual(restore_dataset(path, digest).read_bytes(), content)
+
     def test_default_three_and_explicit_four(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

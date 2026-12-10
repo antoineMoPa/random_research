@@ -11,7 +11,7 @@ from PIL import Image
 import torch
 from torch.nn.functional import normalize
 
-from .core import render_field
+from .core import render_field, six_views
 from .reporting import unseen_field_rows
 
 
@@ -20,10 +20,16 @@ def _shape(tensor):
 
 
 @torch.no_grad()
-def final_preview(model, data, path, *, dpi=120):
+def final_preview(model, data, path, *, dpi=120, row_start=0, row_end=None):
     model.eval()
-    outputs = model(data["text"])
-    predicted_field = outputs["multiview_to_field"]
+    row_end = len(data['specs']) if row_end is None else row_end
+    if not 0 <= row_start < row_end <= len(data['specs']):
+        raise ValueError('Invalid preview row range')
+    batch_text = data['text'][row_start:row_end]
+    batches = [model(text) for text in batch_text.split(8)]
+    outputs = {name: torch.cat([batch[name] for batch in batches]) for name in batches[0]}
+    del batches
+    predicted_field = outputs[model.field_key]
     physical = torch.cat([
         render_field(batch, side=model.config.image_side)
         for batch in predicted_field.split(8)
@@ -31,11 +37,16 @@ def final_preview(model, data, path, *, dpi=120):
     similarities = normalize(outputs["image_to_text"]) @ normalize(data["text"]).T
     scores, matches = similarities.max(dim=1)
 
+    views = outputs.get('image_to_multiview')
+    view_title = 'Image → six views'
+    if views is None:
+        views = torch.cat([six_views(batch, model.config.image_side) for batch in predicted_field.split(4)])
+        view_title = 'Six renders from the field'
     image_columns = [
-        ("Mesh target", data["image"]),
+        ("Mesh target", data["image"][row_start:row_end]),
         ("Text → image", outputs["text_to_image"]),
-        ("Six mesh views", data["multiview"]),
-        ("Image → six views", outputs["image_to_multiview"]),
+        ("Six mesh views", data["multiview"][row_start:row_end]),
+        (view_title, views),
         ("Physical render", physical),
         ("Learned reconstruction", outputs["field_to_image"]),
     ]
@@ -46,7 +57,8 @@ def final_preview(model, data, path, *, dpi=120):
     ]
     headers[5] += f"\nField · {_shape(predicted_field)}"
 
-    specs = data["specs"]
+    all_specs = data["specs"]
+    specs = all_specs[row_start:row_end]
     fig, axes = plt.subplots(
         len(specs), len(headers), figsize=(22, 1.95 * len(specs) + 1.2),
         width_ratios=[1.65, 1, 1, 1.2, 1.2, 1.15, 1.1, 1.65], squeeze=False,
@@ -64,7 +76,7 @@ def final_preview(model, data, path, *, dpi=120):
         )
         for axis, (_, tensor) in zip(row[1:-1], image_columns):
             axis.imshow(tensor[i].cpu().clamp(0, 1), origin="lower")
-        match = specs[int(matches[i])]
+        match = all_specs[int(matches[i])]
         row[-1].text(
             0, 0.5,
             f"{match['name']} · cosine {float(scores[i]):.4f}\n\n{fill(match['description'], 31)}",
@@ -90,22 +102,31 @@ def standard_report_format(model, data, output, *, title="Radiance cycle · Full
 
     output.parent.mkdir(parents=True, exist_ok=True)
     figure_path = output.with_suffix(".webp")
-    figure_url = quote(figure_path.name)
     caption = f"Full radiance pipeline table for {count} training entries."
     with TemporaryDirectory(dir=output.parent) as temporary:
         staging = Path(temporary)
-        png = staging / "preview.png"
-        webp = staging / "preview.webp"
-        dpi = min(120, 16383 / max(22, 1.95 * count + 1.2))
         inputs = dict(data, text=data["text"].to(next(model.parameters()).device))
         was_training = model.training
+        figures = []
         try:
-            final_preview(model, inputs, png, dpi=dpi)
+            for start in range(0, count, 60):
+                end = min(start + 60, count)
+                number = start // 60 + 1
+                name = figure_path.name if number == 1 else f'{figure_path.stem}-{number:03d}.webp'
+                png, webp = staging / f'preview-{number}.png', staging / name
+                final_preview(model, inputs, png, dpi=120, row_start=start, row_end=end)
+                with Image.open(png) as image:
+                    width, height = image.size
+                    image.save(webp, lossless=True, exact=True)
+                png.unlink()
+                figures.append((name, start + 1, end, width, height))
         finally:
             model.train(was_training)
-        with Image.open(png) as image:
-            width, height = image.size
-            image.save(webp, lossless=True, exact=True)
+        figure_html = '\n'.join(
+            f'  <figure><img src="{quote(name)}" alt="{caption} Rows {start}–{end}." '
+            f'width="{width}" height="{height}"><figcaption>'
+            f'<a href="{quote(name)}">Open full-resolution rows {start}–{end}</a></figcaption></figure>'
+            for name, start, end, width, height in figures)
         page = staging / "report.html"
         page.write_text(f"""<!doctype html>
 <html lang="en">
@@ -125,16 +146,14 @@ def standard_report_format(model, data, output, *, title="Radiance cycle · Full
   <p>{count} training entries. Each row follows a source prompt through the mesh
      targets, generated image, six views, physical voxel render, learned reconstruction,
      and closest retrieved description.</p>
-  <figure>
-    <img src="{figure_url}" alt="{caption}" width="{width}" height="{height}">
-    <figcaption><a href="{figure_url}">Open the full-resolution image</a></figcaption>
-  </figure>
+{figure_html}
 {_unseen_field_section(output.parent)}
 </main>
 </body>
 </html>
 """, encoding="utf-8")
-        webp.replace(figure_path)
+        for name, *_ in figures:
+            (staging / name).replace(output.parent / name)
         page.replace(output)
     return output
 

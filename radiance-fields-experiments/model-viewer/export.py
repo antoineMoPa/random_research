@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 DATA = HERE.parent / 'data'
 STAGES = ('text_to_image', 'image_to_multiview', 'multiview_to_field')
+VIEWER_PREFIXES = (*[f'stages.{stage}.' for stage in STAGES], 'denoisers.', 'image_field.')
 
 
 def file_hash(path):
@@ -71,7 +72,7 @@ def export_latest(*, if_available=False, publish=False):
             offset = 0
             with (staging / 'weights.bin').open('wb') as out:
                 for name, tensor in data['state'].items():
-                    if not name.startswith(tuple(f'stages.{stage}.' for stage in STAGES)):
+                    if not name.startswith(VIEWER_PREFIXES):
                         continue
                     # Keep the full 64³ field projection within a single publishable file.
                     half = config['field_side'] == 64 and name == 'stages.multiview_to_field.output.weight'

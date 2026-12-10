@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Experiment 94 · Full radiance pipeline</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; margin: 1.5rem; color-scheme: light dark; }
+    figure { margin: 1rem 0; overflow-x: auto; }
+    img { display: block; width: 100%; min-width: 70rem; height: auto; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Experiment 94 · Full radiance pipeline</h1>
+  <p>198 training entries. Each row follows a source prompt through the mesh
+     targets, generated image, six views, physical voxel render, learned reconstruction,
+     and closest retrieved description.</p>
+  <figure><img src="pipeline-preview.webp" alt="Full radiance pipeline table for 198 training entries. Rows 1–60." width="2640" height="14184"><figcaption><a href="pipeline-preview.webp">Open full-resolution rows 1–60</a></figcaption></figure>
+  <figure><img src="pipeline-preview-002.webp" alt="Full radiance pipeline table for 198 training entries. Rows 61–120." width="2640" height="14184"><figcaption><a href="pipeline-preview-002.webp">Open full-resolution rows 61–120</a></figcaption></figure>
+  <figure><img src="pipeline-preview-003.webp" alt="Full radiance pipeline table for 198 training entries. Rows 121–180." width="2640" height="14184"><figcaption><a href="pipeline-preview-003.webp">Open full-resolution rows 121–180</a></figcaption></figure>
+  <figure><img src="pipeline-preview-004.webp" alt="Full radiance pipeline table for 198 training entries. Rows 181–198." width="2640" height="4356"><figcaption><a href="pipeline-preview-004.webp">Open full-resolution rows 181–198</a></figcaption></figure>
+  <section id="unseen-fields" aria-labelledby="unseen-fields-title">
+    <h2 id="unseen-fields-title">Unseen-object field reconstruction</h2>
+    <p>Both models receive the same single image for each held-out mesh. RGB error and silhouette overlap use three novel views. Surface voxel IoU compares the predicted field and mesh-derived surface grid at an opacity threshold of 0.1.</p>
+    <figure><img src="unseen-field-reconstruction.webp" alt="Source images, reference mesh views, and field renders for every held-out object"></figure>
+    <table>
+      <thead><tr><th>Object</th><th>Foreground RGB error ↓</th><th>Silhouette overlap ↑</th><th>Surface voxel IoU ↑</th></tr></thead>
+      <tbody><tr><th scope="row">Mean</th><td>0.2223 → 0.2114</td><td>0.4254 → 0.4578</td><td>0.1246 → 0.1562</td></tr>
+<tr><th scope="row">cathedral</th><td>0.1700 → 0.1745</td><td>0.7564 → 0.7695</td><td>0.2158 → 0.2342</td></tr>
+<tr><th scope="row">jet</th><td>0.5005 → 0.4197</td><td>0.2725 → 0.3233</td><td>0.0421 → 0.1117</td></tr>
+<tr><th scope="row">lift-chair</th><td>0.1553 → 0.1572</td><td>0.3722 → 0.3771</td><td>0.0705 → 0.0743</td></tr>
+<tr><th scope="row">orange-sign</th><td>0.2298 → 0.2367</td><td>0.2748 → 0.4271</td><td>0.1371 → 0.2449</td></tr>
+<tr><th scope="row">runabout</th><td>0.2410 → 0.2399</td><td>0.2788 → 0.3550</td><td>0.1244 → 0.1712</td></tr>
+<tr><th scope="row">spruce</th><td>0.1145 → 0.1090</td><td>0.3883 → 0.3788</td><td>0.1665 → 0.1688</td></tr>
+<tr><th scope="row">tram</th><td>0.2494 → 0.2519</td><td>0.2981 → 0.2731</td><td>0.0996 → 0.0558</td></tr>
+<tr><th scope="row">Synthetic tomato</th><td>0.1175 → 0.1022</td><td>0.7619 → 0.7589</td><td>0.1408 → 0.1886</td></tr></tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

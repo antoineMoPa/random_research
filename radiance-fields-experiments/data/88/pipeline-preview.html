@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Experiment 88 · Full radiance pipeline</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; margin: 1.5rem; color-scheme: light dark; }
+    figure { margin: 1rem 0; overflow-x: auto; }
+    img { display: block; width: 100%; min-width: 70rem; height: auto; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Experiment 88 · Full radiance pipeline</h1>
+  <p>123 training entries. Each row follows a source prompt through the mesh
+     targets, generated image, six views, physical voxel render, learned reconstruction,
+     and closest retrieved description.</p>
+  <figure>
+    <img src="pipeline-preview.webp" alt="Full radiance pipeline table for 123 training entries." width="1495" height="16383">
+    <figcaption><a href="pipeline-preview.webp">Open the full-resolution image</a></figcaption>
+  </figure>
+  <section id="unseen-fields" aria-labelledby="unseen-fields-title">
+    <h2 id="unseen-fields-title">Unseen-object field reconstruction</h2>
+    <p>Both models receive the same single image for each held-out mesh. RGB error and silhouette overlap use three novel views. Surface voxel IoU compares the predicted field and mesh-derived surface grid at an opacity threshold of 0.1.</p>
+    <figure><img src="unseen-field-reconstruction.webp" alt="Source images, reference mesh views, and field renders for every held-out object"></figure>
+    <table>
+      <thead><tr><th>Object</th><th>Foreground RGB error ↓</th><th>Silhouette overlap ↑</th><th>Surface voxel IoU ↑</th></tr></thead>
+      <tbody><tr><th scope="row">Mean</th><td>0.2344 → 0.2301</td><td>0.4249 → 0.3999</td><td>0.1276 → 0.1143</td></tr>
+<tr><th scope="row">cathedral</th><td>0.2081 → 0.1694</td><td>0.7124 → 0.7038</td><td>0.2110 → 0.2053</td></tr>
+<tr><th scope="row">jet</th><td>0.4577 → 0.4885</td><td>0.2919 → 0.2563</td><td>0.0621 → 0.0337</td></tr>
+<tr><th scope="row">lift-chair</th><td>0.1579 → 0.1601</td><td>0.3474 → 0.3328</td><td>0.0613 → 0.0580</td></tr>
+<tr><th scope="row">orange-sign</th><td>0.2482 → 0.2441</td><td>0.3934 → 0.3411</td><td>0.2310 → 0.1772</td></tr>
+<tr><th scope="row">runabout</th><td>0.2549 → 0.2904</td><td>0.3523 → 0.2799</td><td>0.1800 → 0.1118</td></tr>
+<tr><th scope="row">spruce</th><td>0.1325 → 0.1149</td><td>0.3387 → 0.3191</td><td>0.1258 → 0.1381</td></tr>
+<tr><th scope="row">tram</th><td>0.2826 → 0.2684</td><td>0.3173 → 0.2992</td><td>0.0617 → 0.0828</td></tr>
+<tr><th scope="row">Synthetic tomato</th><td>0.1333 → 0.1046</td><td>0.6460 → 0.6666</td><td>0.0878 → 0.1079</td></tr></tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

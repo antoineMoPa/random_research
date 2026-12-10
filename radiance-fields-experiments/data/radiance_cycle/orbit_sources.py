@@ -23,7 +23,8 @@ def orbit_bank(model, embeddings, offsets, *, supersampling, start='text_to_imag
     bank = embeddings.new_empty(len(offsets), len(embeddings), embeddings.shape[1], side, side, 4, device='cpu')
     for group, prompts in enumerate(embeddings):
         for begin in range(0, len(prompts), 4):
-            fields = model.run(prompts[begin:begin + 4].to(device), start=start, end='multiview_to_field')
+            value = prompts[begin:begin + 4].to(device)
+            fields = model.infer_field(value) if start == 'image_to_multiview' else model.run(value, start=start, end=model.field_key)
             for camera, (yaw, pitch) in enumerate(offsets):
                 rgb, opacity = render_field(fields, ISO[0] + yaw, ISO[1] + pitch,
                                             side=side * supersampling, return_alpha=True)

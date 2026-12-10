@@ -15,6 +15,10 @@ def main():
     parser.add_argument('--field-side', type=int, help='Double the parent voxel grid side')
     parser.add_argument('--learning-rate', type=float)
     parser.add_argument('--preserve-dataset', action='store_true')
+    parser.add_argument('--add-objects', nargs='+', default=(), help='Append these registered mesh IDs to the parent dataset')
+    parser.add_argument('--batch-size', type=int, help='Train on a random subset of entries per update')
+    parser.add_argument('--focus-new-meshes', action='store_true',
+                        help='Teach new entries from real meshes; recycle images only from prior entries')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--image-backgrounds', action='store_true', help='Vary source image backdrops during training')
     mode.add_argument('--image-pose', action='store_true', help='Vary source image angles and position with background augmentation')
@@ -38,6 +42,11 @@ def main():
                         help='Percentage of image batches sourced from model-rendered orbits')
     parser.add_argument('--orbit-source-experiment', type=int, help='Freeze this experiment as the orbit generator')
     parser.add_argument('--fit-only', action='store_true', help='Save the checkpoint and standard quality diagnostics')
+    parser.add_argument('--denoiser-only', action='store_true', help='Fit added residual denoisers with frozen base stages')
+    parser.add_argument('--denoiser-width', type=int, help='Set the hidden width of both denoisers')
+    parser.add_argument('--silhouette-cameras', type=int, help='Sample this many training cameras per update (zero for control)')
+    parser.add_argument('--strip-denoisers', action='store_true', help='Resume from the frozen base with new Adam state')
+    parser.add_argument('--image-field', choices=('skip', 'direct'), help='Fit a spatial image-to-field branch')
     parser.add_argument('--launch-deadline', type=int, help='UTC epoch seconds for the last training launch')
     parser.add_argument('--wait-for-parent', action='store_true')
     args = parser.parse_args()
@@ -86,7 +95,10 @@ def main():
             short_prompts=args.short_prompts, normalize_framing=args.normalize_framing,
             angle_growth_round=args.angle_growth_round, multiview_mix=args.multiview_mix,
             degrade_source_images=args.degrade_source_images, train_orbit_sources=args.train_orbit_sources,
-            orbit_source_percent=args.orbit_source_percent, orbit_source_experiment=args.orbit_source_experiment)
+            orbit_source_percent=args.orbit_source_percent, orbit_source_experiment=args.orbit_source_experiment,
+            denoiser_only=args.denoiser_only, denoiser_width=args.denoiser_width,
+            silhouette_cameras=args.silhouette_cameras, strip_denoisers=args.strip_denoisers, image_field_mode=args.image_field,
+            added_objects=args.add_objects, batch_size=args.batch_size, focus_new_meshes=args.focus_new_meshes)
         if args.fit_only:
             return
         out = root / 'radiance-fields-experiments/data' / str(args.number)
@@ -110,6 +122,9 @@ def main():
         if args.train_orbit_sources:
             from radiance_cycle.pose_evaluation import evaluate
             evaluate(root, args.number, device='cuda', model_orbits=True)
+        if args.denoiser_only:
+            from radiance_cycle.pose_evaluation import evaluate_denoisers
+            evaluate_denoisers(root, args.number, 'cuda')
 
 
 if __name__ == '__main__':

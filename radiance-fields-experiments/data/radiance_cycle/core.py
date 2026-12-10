@@ -12,6 +12,8 @@ import math
 import torch
 from torch import nn
 from torch.nn import functional as F
+from .refinement import ResidualDenoiser
+from .image_field import ImageField
 
 BACKGROUND = (0.068, 0.073, 0.101)
 FACES = (("-X", 270, 0), ("+X", 90, 0), ("-Y", 0, -90),
@@ -29,6 +31,8 @@ class Config:
     width: int = 48
     heads: int = 4
     blocks: int = 2
+    denoiser_width: int = 0
+    image_field: str = ''
 
     def __post_init__(self):
         if min(self.text_dim,self.tokens,self.width,self.heads,self.blocks)<1:
@@ -37,6 +41,10 @@ class Config:
             raise ValueError('Image and field sides must be at least 2')
         if self.width%self.heads:
             raise ValueError('width must be divisible by heads')
+        if self.denoiser_width < 0:
+            raise ValueError('denoiser_width must be nonnegative')
+        if self.image_field not in ('', 'skip', 'direct') or (self.image_field == 'direct' and self.denoiser_width):
+            raise ValueError('Invalid image field configuration')
 
     def shapes(self):
         s, n = self.image_side, self.field_side
@@ -107,25 +115,53 @@ class Cycle(nn.Module):
         super().__init__()
         self.config = config
         shapes = config.shapes()
+        self.field_key = 'image_to_field' if config.image_field == 'direct' else 'multiview_to_field'
+        self.sequence = ('text_to_image', 'image_to_field', 'field_to_image', 'image_to_text') if config.image_field == 'direct' else STAGES
         self.stages = nn.ModuleDict({name:DenseAttention(a,b,
             config.for_stage(name), bounded=i<4)
-            for i,(name,a,b) in enumerate(zip(STAGES,shapes,shapes[1:]))})
+            for i,(name,a,b) in enumerate(zip(STAGES,shapes,shapes[1:])) if name in self.sequence})
+        self.image_field = ImageField(config.field_side, direct=config.image_field == 'direct') if config.image_field else None
+        self.denoisers = nn.ModuleDict()
+        if config.denoiser_width:
+            self.denoisers['image_to_multiview'] = ResidualDenoiser(3, config.denoiser_width, atlas=True)
+            self.denoisers['multiview_to_field'] = ResidualDenoiser(4, config.denoiser_width)
 
-    def run(self, value, start="text_to_image", end="image_to_text"):
+    def stage(self, name, value, *, source=None):
+        if name == 'image_to_field' and self.config.image_field == 'direct':
+            return torch.cat([self.image_field(chunk) for chunk in value.split(4)])
+        result = self.stages[name](value)
+        if name == 'multiview_to_field' and self.config.image_field == 'skip' and source is not None:
+            result = torch.cat([self.image_field(image, field) for image, field in zip(source.split(4), result.split(4))])
+        if name not in self.denoisers:
+            return result
+        denoiser = self.denoisers[name]
+        if name == 'multiview_to_field':
+            block = max(1, 64 // self.config.denoiser_width)
+            if len(result) > block:
+                return torch.cat([denoiser(chunk) for chunk in result.split(block)])
+        return denoiser(result)
+
+    def run(self, value, start="text_to_image", end="image_to_text", *, source=None):
         """Run any contiguous subset, e.g. field -> image -> embedding."""
-        first,last = STAGES.index(start),STAGES.index(end)
+        first,last = self.sequence.index(start),self.sequence.index(end)
         if first>last:
             raise ValueError('end must follow start')
-        for name in STAGES[first:last+1]:
-            value = self.stages[name](value)
+        for name in self.sequence[first:last+1]:
+            if name == 'image_to_multiview':
+                source = value
+            value = self.stage(name, value, source=source)
         return value
 
     def forward(self, text):
         outputs = {}
-        for name in STAGES:
-            text = self.stages[name](text)
+        for name in self.sequence:
+            text = self.stage(name, text, source=outputs.get('text_to_image'))
             outputs[name] = text
         return outputs
+
+    def infer_field(self, image):
+        start = 'image_to_field' if self.config.image_field == 'direct' else 'image_to_multiview'
+        return self.run(image, start=start, end=self.field_key)
 
     @torch.no_grad()
     def load_finer_field(self, parent):
@@ -154,6 +190,7 @@ class Cycle(nn.Module):
                 # Account for that same opacity scaling in the incoming projection.
                 state['input.weight'][:, 3::4] *= (fine - 1) / (coarse - 1)
             new.load_state_dict(state)
+        self.denoisers.load_state_dict(parent.denoisers.state_dict())
 
     @torch.no_grad()
     def load_widened_field(self, parent):
@@ -168,6 +205,7 @@ class Cycle(nn.Module):
         for name in STAGES:
             if name != 'multiview_to_field':
                 self.stages[name].load_state_dict(parent.stages[name].state_dict())
+        self.denoisers.load_state_dict(parent.denoisers.state_dict())
         new.input.weight[:width].copy_(old.input.weight)
         new.input.bias[:width].copy_(old.input.bias)
         new.position[..., :width].copy_(old.position)

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Experiment 90 · Full radiance pipeline</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; margin: 1.5rem; color-scheme: light dark; }
+    figure { margin: 1rem 0; overflow-x: auto; }
+    img { display: block; width: 100%; min-width: 70rem; height: auto; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Experiment 90 · Full radiance pipeline</h1>
+  <p>144 training entries. Each row follows a source prompt through the mesh
+     targets, generated image, six views, physical voxel render, learned reconstruction,
+     and closest retrieved description.</p>
+  <figure><img src="pipeline-preview.webp" alt="Full radiance pipeline table for 144 training entries. Rows 1–60." width="2640" height="14184"><figcaption><a href="pipeline-preview.webp">Open full-resolution rows 1–60</a></figcaption></figure>
+  <figure><img src="pipeline-preview-002.webp" alt="Full radiance pipeline table for 144 training entries. Rows 61–120." width="2640" height="14184"><figcaption><a href="pipeline-preview-002.webp">Open full-resolution rows 61–120</a></figcaption></figure>
+  <figure><img src="pipeline-preview-003.webp" alt="Full radiance pipeline table for 144 training entries. Rows 121–144." width="2640" height="5760"><figcaption><a href="pipeline-preview-003.webp">Open full-resolution rows 121–144</a></figcaption></figure>
+  <section id="unseen-fields" aria-labelledby="unseen-fields-title">
+    <h2 id="unseen-fields-title">Unseen-object field reconstruction</h2>
+    <p>Both models receive the same single image for each held-out mesh. RGB error and silhouette overlap use three novel views. Surface voxel IoU compares the predicted field and mesh-derived surface grid at an opacity threshold of 0.1.</p>
+    <figure><img src="unseen-field-reconstruction.webp" alt="Source images, reference mesh views, and field renders for every held-out object"></figure>
+    <table>
+      <thead><tr><th>Object</th><th>Foreground RGB error ↓</th><th>Silhouette overlap ↑</th><th>Surface voxel IoU ↑</th></tr></thead>
+      <tbody><tr><th scope="row">Mean</th><td>0.2203 → 0.2117</td><td>0.4084 → 0.4186</td><td>0.1174 → 0.1255</td></tr>
+<tr><th scope="row">cathedral</th><td>0.1732 → 0.1719</td><td>0.7208 → 0.7009</td><td>0.2315 → 0.1957</td></tr>
+<tr><th scope="row">jet</th><td>0.4520 → 0.4656</td><td>0.2600 → 0.3341</td><td>0.0394 → 0.0769</td></tr>
+<tr><th scope="row">lift-chair</th><td>0.1717 → 0.1591</td><td>0.3523 → 0.3376</td><td>0.0631 → 0.0614</td></tr>
+<tr><th scope="row">orange-sign</th><td>0.2220 → 0.2301</td><td>0.3059 → 0.3085</td><td>0.1555 → 0.1471</td></tr>
+<tr><th scope="row">runabout</th><td>0.2766 → 0.2274</td><td>0.2645 → 0.3292</td><td>0.1130 → 0.1672</td></tr>
+<tr><th scope="row">spruce</th><td>0.1170 → 0.1196</td><td>0.3428 → 0.3283</td><td>0.1524 → 0.1309</td></tr>
+<tr><th scope="row">tram</th><td>0.2469 → 0.2063</td><td>0.3058 → 0.3396</td><td>0.0982 → 0.1229</td></tr>
+<tr><th scope="row">Synthetic tomato</th><td>0.1030 → 0.1138</td><td>0.7151 → 0.6702</td><td>0.0863 → 0.1018</td></tr></tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

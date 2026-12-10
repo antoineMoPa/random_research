@@ -76,7 +76,9 @@ if(gl){
    }
    $('#result-image-title').textContent = data.fromImage ? 'Image prompt' : 'First impression';
    paint($('#image'), data.image);
-   paint($('#views'), data.views, 64);
+   const views = $('#views');
+   views.closest('.panel').hidden = !data.views;
+   if (data.views) paint(views, data.views, 64);
    gl.bindTexture(gl.TEXTURE_3D, texture);
    // Half floats preserve the low opacities that round to zero in an 8-bit texture.
    const {fieldSide} = data;
@@ -120,6 +122,7 @@ let promptImage, previewUrl, imageSelection = 0;
 let experimentDownloadApproved = false;
 let encoderDownloadApproved = false;
 const modelManifest = loadModelManifest().then(model => {
+  $('#views').closest('.panel').hidden = model.config?.image_field === 'direct';
   if (model.experiment) {
     const label = `Experiment ${model.experiment}${model.tuned ? ' · regularized' : ''}`;
     $('#model-label').textContent = label;

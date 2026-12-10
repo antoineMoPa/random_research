@@ -71,10 +71,15 @@ def prepare_notebook(number, source, object_count):
 
 
 def pipeline_table_cell(number, object_count):
+    images = [artifact(number, 'pipeline-preview.webp'),
+              *sorted((DATA / str(number)).glob('pipeline-preview-[0-9][0-9][0-9].webp'))]
+    figures = '\n\n'.join(
+        f'<img src="data/{number}/{path.name}" alt="Full radiance pipeline table, part {index} of {len(images)}.">'
+        for index, path in enumerate(images, 1))
     return nb.v4.new_markdown_cell(
         f'## Full radiance pipeline\n\n'
         f'[Open the full-resolution report](data/{number}/pipeline-preview.html)\n\n'
-        f'<img src="data/{number}/pipeline-preview.webp" alt="Full radiance pipeline table for all {object_count} training entries.">',
+        f'{figures}',
         metadata={'tags': ['full-pipeline-preview']},
     )
 
@@ -163,6 +168,27 @@ def save_report(number, object_count):
                 rows.append('| ' + ' | '.join([cohort.replace('_', ' ').capitalize(), name, *values]) + ' |')
         rows.extend(['', f'[Per-object scores](data/{number}/{orbit_path.name})', '',
                      f'<img src="data/{number}/model-orbit-image-to-3d-preview.webp" alt="Field reconstruction from parent-generated source images.">'])
+    denoiser_path = out / 'denoiser-ablation-scores.json'
+    if denoiser_path.is_file():
+        ablation = read(denoiser_path)['summary']['unseen']
+        previous_path = DATA / str(parent) / denoiser_path.name
+        previous_ablation = read(previous_path)['summary']['unseen'] if previous_path.is_file() else None
+        rows.extend(['', '## Denoiser ablation on eight unseen objects', '',
+                     'Compare both learned residuals independently and together on identical image inputs.', '',
+                     *([f'Scores are shown as Experiment {parent} → Experiment {number}.', ''] if previous_ablation else []),
+                     '| Source | Denoisers | Six-view RGB error ↓ | Silhouette IoU ↑ | Surface voxel IoU ↑ | Background opacity ↓ |',
+                     '| --- | --- | ---: | ---: | ---: | ---: |'])
+        metrics = ('six_view_rgb_rmse', 'novel_silhouette_iou', 'surface_voxel_iou', 'background_opacity')
+        for condition, source in (('orbit', 'Recycled render'), ('clean', 'Clean image')):
+            for key, label in (('base', 'Off'), ('multiview', 'Multiview only'), ('voxel', 'Voxel only'), ('both', 'Both')):
+                scores = ablation[key][condition]
+                values = [f'{scores[metric]:.4f}' for metric in metrics]
+                if previous_ablation:
+                    before = previous_ablation[key][condition]
+                    values = [f'{before[metric]:.4f} → {value}' for metric, value in zip(metrics, values)]
+                rows.append('| ' + ' | '.join([source, label, *values]) + ' |')
+        rows.extend(['', f'[Known and unseen per-object scores](data/{number}/{denoiser_path.name})', '',
+                     f'<img src="data/{number}/denoiser-ablation-preview.webp" alt="Unseen-objects with each of the four denoiser settings.">'])
     notebook.cells = [notebook.cells[0], nb.v4.new_markdown_cell('\n'.join(rows)),
                       pipeline_table_cell(number, object_count)]
     held_out = unseen_field_rows(out)
@@ -182,6 +208,7 @@ def save_report(number, object_count):
 
 def recover_pipeline(number, record):
     from radiance_cycle.core import Config, Cycle
+    from radiance_cycle.dataset_storage import restore_dataset
     from radiance_cycle.final_preview import standard_report_format
     import torch
 
@@ -190,7 +217,7 @@ def recover_pipeline(number, record):
     model = Cycle(config)
     checkpoint = torch.load(artifact(number, record['checkpoint']), weights_only=True, map_location='cpu', mmap=True)
     model.load_state_dict(checkpoint['state'])
-    dataset = torch.load(artifact(number, f'runs/width{config.width}/dataset.pt'), weights_only=True,
+    dataset = torch.load(restore_dataset(artifact(number, f'runs/width{config.width}/dataset.pt'), record['dataset_sha256']), weights_only=True,
                          map_location='cpu', mmap=True)
     standard_report_format(model, dataset, artifact(number, 'pipeline-preview.html'),
                            title=f'Experiment {number} · Full radiance pipeline')
@@ -224,7 +251,7 @@ def cleanup(number, record, *, pinned=(), extra_prune=()):
                 raise ValueError(f'Checkpoint hash mismatch: {path}')
     if read(viewer / 'published/local-weights.json')['experiment'] != latest:
         raise ValueError('Local viewer does not point to the latest accepted model')
-    for n in {number - 1, number, record['parent_experiment'], *extra_prune}:
+    for n in {*accepted, number - 1, number, record['parent_experiment'], *extra_prune}:
         p = read(artifact(n, 'provenance.json'))
         path = artifact(n, p['checkpoint'])
         recovery = path.parent.parent / 'time-limit.pt'
@@ -237,7 +264,8 @@ def cleanup(number, record, *, pinned=(), extra_prune=()):
             if subprocess.run(['git', 'check-ignore', '-q', '--', str(relative)], cwd=ROOT).returncode != 0:
                 raise ValueError(f'Cannot prune a checkpoint managed by Git: {relative}')
             file.unlink()
-    print(f'Retained checkpoints {latest} and {best} on {len(shared)} shared entries.', flush=True)
+    names = str(latest) if latest == best else f'{latest} and {best}'
+    print(f'Retained checkpoint selection {names} on {len(shared)} shared entries.', flush=True)
 
 
 def launch_flags(source, deadline):

@@ -3,12 +3,31 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from PIL import Image
 import torch
 from radiance_cycle.architecture import write_architecture
 from radiance_cycle.core import Config, Cycle
+from radiance_cycle.final_preview import standard_report_format
 
 
 class ArchitectureTests(unittest.TestCase):
+    def test_large_pipeline_report_keeps_every_row_in_readable_pages(self):
+        model = torch.nn.Linear(1, 1)
+        data = {'specs': [{} for _ in range(61)], 'text': torch.zeros(61, 1),
+                'image': torch.zeros(61, 1), 'multiview': torch.zeros(61, 1)}
+        rows = []
+        def render(_model, _data, path, *, dpi, row_start, row_end):
+            rows.append((row_start, row_end, dpi))
+            Image.new('RGB', (2, 2)).save(path)
+        with tempfile.TemporaryDirectory() as directory, patch('radiance_cycle.final_preview.final_preview', render):
+            page = Path(directory) / 'pipeline-preview.html'
+            standard_report_format(model, data, page)
+            self.assertEqual(rows, [(0, 60, 120), (60, 61, 120)])
+            self.assertTrue(page.with_suffix('.webp').is_file())
+            self.assertTrue((page.parent / 'pipeline-preview-002.webp').is_file())
+            self.assertIn('Rows 61–61', page.read_text())
+
     def test_report_preserves_the_next_model_initialization(self):
         config = Config(text_dim=12, image_side=4, field_side=4, tokens=4,
                         width=8, heads=2, blocks=1)

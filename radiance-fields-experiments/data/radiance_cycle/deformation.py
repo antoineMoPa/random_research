@@ -126,7 +126,7 @@ def deformation_step(recipe, step):
 
 
 @torch.no_grad()
-def deformation_targets(data, step, xyz, *, return_alpha=False):
+def deformation_targets(data, step, xyz, *, return_alpha=False, shift_source=True):
     fields = data['field']
     transforms = data['deformation_pose_transforms']
     device = fields.device
@@ -150,7 +150,7 @@ def deformation_targets(data, step, xyz, *, return_alpha=False):
     iso = teacher_rgba(warped, ISO, side)
     views = [on_background(teacher_rgba(warped, camera[1:], side)) for camera in FACES]
     atlas = torch.cat((torch.cat(views[:3], dim=2), torch.cat(views[3:], dim=2)), dim=1)
-    shifted = translate(iso, shifts)
+    shifted = translate(iso, shifts) if shift_source else iso
     source = training_images(on_background(shifted), 1 - shifted[..., 3:], step,
                              recipe=data.get('background_recipe', BACKGROUND_RECIPE))
     targets = (atlas, warped, on_background(iso))
