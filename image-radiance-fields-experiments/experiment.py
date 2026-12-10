@@ -110,6 +110,46 @@ def write_report(directory, metrics):
             + rows + "</tbody></table>")
     (directory / 'standard_report_format.html').write_text(html)
 
+def write_notebook(directory, recipe, metrics):
+    number = int(directory.name)
+    report_path = directory.relative_to(HERE).as_posix()
+    gate = 'Baseline' if recipe['parent'] is None else ('Passed' if recipe['quality_accepted'] else 'Failed')
+    table = [
+        '| Object | Silhouette IoU ↑ | Foreground RGB RMSE ↓ |',
+        '| --- | ---: | ---: |',
+        f"| **Mean** | **{metrics['silhouette_iou']:.3f}** | **{metrics['foreground_rgb_rmse']:.3f}** |",
+    ]
+    for row in metrics['objects']:
+        table.append(f"| {row['name']} | {row['silhouette_iou']:.3f} | {row['foreground_rgb_rmse']:.3f} |")
+
+    sections = {
+        'experiment': (
+            f'# Experiment {number} · Image to radiance field\n\n'
+            f"Trained on {len(recipe['training_objects'])} objects for {recipe['steps']:,} steps "
+            f"with {recipe['parameter_count']:,} parameters. "
+            f"Evaluated on {len(metrics['objects'])} held-out objects from three novel camera angles."
+        ),
+        'quality-gate': '## Unseen object quality\n\n' + f'**{gate}**\n\n' + '\n'.join(table),
+        'reconstruction': (
+            '## Unseen object reconstruction\n\n'
+            'Each row shows the source image, then the mesh reference and predicted field render '
+            'side by side for each novel view.\n\n'
+            f'[Open the full report]({report_path}/standard_report_format.html) · '
+            f'[Open the comparison image]({report_path}/unseen-comparison.png)\n\n'
+            f'![Source, reference, and reconstruction comparison]({report_path}/unseen-comparison.png)'
+        ),
+    }
+    notebook = {
+        'cells': [
+            {'cell_type': 'markdown', 'id': name, 'metadata': {}, 'source': content.splitlines(keepends=True)}
+            for name, content in sections.items()
+        ],
+        'metadata': {},
+        'nbformat': 4,
+        'nbformat_minor': 5,
+    }
+    (HERE / f'{number:06d}.ipynb').write_text(json.dumps(notebook, indent=1, ensure_ascii=False) + '\n')
+
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--count',type=int,default=12); p.add_argument('--steps',type=int,default=500); p.add_argument('--number',type=int,default=1); p.add_argument('--parent',type=Path); p.add_argument('--adapter',type=int,default=0); p.add_argument('--device',default='cuda'); args=p.parse_args()
     random.seed(42); np.random.seed(42); torch.manual_seed(42); torch.set_num_threads(2)
@@ -136,5 +176,6 @@ def main():
         recipe['quality_accepted']=metrics['silhouette_iou']>previous['silhouette_iou'] and metrics['foreground_rgb_rmse']<=previous['foreground_rgb_rmse']*1.05
     (directory/'recipe.json').write_text(json.dumps(recipe,indent=2)); (directory/'scores.json').write_text(json.dumps(metrics,indent=2))
     write_report(directory, metrics)
+    write_notebook(directory, recipe, metrics)
     print(json.dumps(dict(recipe=recipe,metrics=metrics),indent=2),flush=True)
 if __name__=='__main__': main()
