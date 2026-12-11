@@ -12,7 +12,7 @@ PATTERNED_RECIPE = dict(RECIPE, version=2, styles=[*RECIPE['styles'], 'white_noi
                         pattern_evaluation_seed=52026, stripe_width_fraction=[2 / 64, 12 / 64])
 
 
-def source_objects(root, data):
+def source_objects(root, data, *, rows=None):
     """Load meshes in the dataset's row order, including recolors."""
     from .color_variants import recolored_object, variant_names
     from .data import object_specs
@@ -21,7 +21,8 @@ def source_objects(root, data):
     specs = object_specs(root, data['extra_objects'], data.get('yaw_degrees'))
     by_name = {spec['name']: spec for spec in specs}
     variants = variant_names()
-    for entry in data['specs']:
+    entries = data['specs'] if rows is None else (data['specs'][index] for index in rows)
+    for entry in entries:
         variant = entry.get('color_variant')
         if variant:
             name, finish = variants[variant]

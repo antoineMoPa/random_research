@@ -332,7 +332,8 @@ def ray_samples(yaw, pitch, side, steps, device, *, fov=None):
     return xyz,length/steps
 
 
-def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64, *, return_alpha=False, fov=None):
+def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64, *, return_alpha=False, fov=None,
+                 detach_rgb_weights=False):
     """Differentiable trilinear ray integration; density independent of step count."""
     if field.ndim!=5 or len(set(field.shape[1:4]))!=1 or field.shape[-1]!=4 or field.shape[1]<2:
         raise ValueError('Expected cubic [batch,N,N,N,4] field with N >= 2')
@@ -348,10 +349,12 @@ def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64, *, return_a
     alpha = -torch.expm1(-sigma*delta.reshape(-1,side*side,1))
     trans = torch.cumprod(torch.cat((torch.ones_like(alpha[...,:1]),1-alpha+1e-10),-1),-1)
     weights = trans[...,:-1]*alpha
-    rgb = (weights[...,None]*values[...,:3]).sum(-2)
     bg = field.new_tensor(BACKGROUND)
     remaining = trans[..., -1]
-    image = (rgb+remaining[..., None]*bg).reshape(batch,side,side,3)
+    rgb_weights = weights.detach() if detach_rgb_weights else weights
+    background_weight = remaining.detach() if detach_rgb_weights else remaining
+    rgb = (rgb_weights[...,None]*values[...,:3]).sum(-2)
+    image = (rgb+background_weight[..., None]*bg).reshape(batch,side,side,3)
     return (image, 1 - remaining.reshape(batch,side,side)) if return_alpha else image
 
 

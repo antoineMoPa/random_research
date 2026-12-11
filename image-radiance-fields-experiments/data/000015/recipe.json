@@ -1,0 +1,62 @@
+{
+  "training_objects": [
+    "car",
+    "bench",
+    "streetlamp",
+    "apple",
+    "bench-vise",
+    "espresso-machine",
+    "kick-scooter",
+    "cash-register",
+    "microscope",
+    "metronome",
+    "pedal-trash-bin",
+    "food-processor",
+    "drawer-cabinet",
+    "wheelchair",
+    "vacuum-cleaner"
+  ],
+  "validation_objects": [
+    "cathedral",
+    "jet",
+    "lift-chair",
+    "orange-sign",
+    "runabout",
+    "spruce",
+    "tram",
+    "synthetic-tomato"
+  ],
+  "steps": 5000,
+  "parameter_count": 108995,
+  "adapter": 0,
+  "source_dataset": "radiance-fields-experiments/data/94/runs/width164/dataset.pt",
+  "cameras": [
+    [
+      31,
+      17
+    ],
+    [
+      211,
+      -23
+    ],
+    [
+      77,
+      52
+    ]
+  ],
+  "quality_accepted": false,
+  "parent": "image-radiance-fields-experiments/data/000006/checkpoint.pt",
+  "refinement_widths": [
+    16,
+    17,
+    18
+  ],
+  "checkpoint_bytes": 456333,
+  "model_byte_limit": 92000000,
+  "render_weight": 0.8,
+  "source_weight": 2.0,
+  "pose_probability": 0.5,
+  "learning_rate": 0.0003,
+  "seed": 50,
+  "new_object_offset": 0
+}
