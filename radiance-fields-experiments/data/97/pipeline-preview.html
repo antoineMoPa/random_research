@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Radiance cycle · Full pipeline results</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; margin: 1.5rem; color-scheme: light dark; }
+    figure { margin: 1rem 0; overflow-x: auto; }
+    img { display: block; width: 100%; min-width: 70rem; height: auto; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Radiance cycle · Full pipeline results</h1>
+  <p>554 training entries. Each row follows a source prompt through the mesh
+     targets, generated image, six views, physical voxel render, learned reconstruction,
+     and closest retrieved description.</p>
+  <figure><img loading="lazy" decoding="async" src="pipeline-preview.webp" alt="Full radiance pipeline table for 554 training entries. Rows 1–60." width="2640" height="14184"><figcaption><a href="pipeline-preview.webp">Open full-resolution rows 1–60</a></figcaption></figure>
+  <figure><img loading="lazy" decoding="async" src="pipeline-preview-002.webp" alt="Full radiance pipeline table for 554 training entries. Rows 61–120." width="2640" height="14184"><figcaption><a href="pipeline-preview-002.webp">Open full-resolution rows 61–120</a></figcaption></figure>
+  <figure><img loading="lazy" decoding="async" src="pipeline-preview-003.webp" alt="Full radiance pipeline table for 554 training entries. Rows 121–180." width="2640" height="14184"><figcaption><a href="pipeline-preview-003.webp">Open full-resolution rows 121–180</a></figcaption></figure>
+  <figure><img loading="lazy" decoding="async" src="pipeline-preview-004.webp" alt="Full radiance pipeline table for 554 training entries. Rows 181–240." width="2640" height="14184"><figcaption><a href="pipeline-preview-004.webp">Open full-resolution rows 181–240</a></figcaption></figure>
+  <figure><img loading="lazy" decoding="async" src="pipeline-preview-005.webp" alt="Full radiance pipeline table for 554 training entries. Rows 241–300." width="2640" height="14184"><figcaption><a href="pipeline-preview-005.webp">Open full-resolution rows 241–300</a></figcaption></figure>
+  <figure><img loading="lazy" decoding="async" src="pipeline-preview-006.webp" alt="Full radiance pipeline table for 554 training entries. Rows 301–360." width="2640" height="14184"><figcaption><a href="pipeline-preview-006.webp">Open full-resolution rows 301–360</a></figcaption></figure>
+  <figure><img loading="lazy" decoding="async" src="pipeline-preview-007.webp" alt="Full radiance pipeline table for 554 training entries. Rows 361–420." width="2640" height="14184"><figcaption><a href="pipeline-preview-007.webp">Open full-resolution rows 361–420</a></figcaption></figure>
+  <figure><img loading="lazy" decoding="async" src="pipeline-preview-008.webp" alt="Full radiance pipeline table for 554 training entries. Rows 421–480." width="2640" height="14184"><figcaption><a href="pipeline-preview-008.webp">Open full-resolution rows 421–480</a></figcaption></figure>
+  <figure><img loading="lazy" decoding="async" src="pipeline-preview-009.webp" alt="Full radiance pipeline table for 554 training entries. Rows 481–540." width="2640" height="14184"><figcaption><a href="pipeline-preview-009.webp">Open full-resolution rows 481–540</a></figcaption></figure>
+  <figure><img loading="lazy" decoding="async" src="pipeline-preview-010.webp" alt="Full radiance pipeline table for 554 training entries. Rows 541–554." width="2640" height="3420"><figcaption><a href="pipeline-preview-010.webp">Open full-resolution rows 541–554</a></figcaption></figure>
+
+  <section id="unseen-fields" aria-labelledby="unseen-fields-title">
+    <h2 id="unseen-fields-title">Unseen-object field reconstruction</h2>
+    <p>Both models receive the same single image for each held-out mesh. RGB error and silhouette overlap use three novel views. Surface voxel IoU compares the predicted field and mesh-derived surface grid at an opacity threshold of 0.1.</p>
+    <figure><img loading="lazy" decoding="async" src="unseen-field-reconstruction.webp" alt="Source images, reference mesh views, and field renders for every held-out object"></figure>
+    <table>
+      <thead><tr><th>Object</th><th>Foreground RGB error ↓</th><th>Silhouette overlap ↑</th><th>Surface voxel IoU ↑</th></tr></thead>
+      <tbody><tr><th scope="row">Mean</th><td>0.2100 → 0.1910</td><td>0.3415 → 0.3925</td><td>0.0961 → 0.1198</td></tr>
+<tr><th scope="row">cathedral</th><td>0.1702 → 0.1431</td><td>0.6512 → 0.6799</td><td>0.1949 → 0.2136</td></tr>
+<tr><th scope="row">jet</th><td>0.3601 → 0.3132</td><td>0.2300 → 0.2892</td><td>0.0606 → 0.0848</td></tr>
+<tr><th scope="row">lift-chair</th><td>0.1774 → 0.1647</td><td>0.2889 → 0.3493</td><td>0.0543 → 0.0711</td></tr>
+<tr><th scope="row">orange-sign</th><td>0.2397 → 0.2450</td><td>0.2122 → 0.2177</td><td>0.0900 → 0.0917</td></tr>
+<tr><th scope="row">runabout</th><td>0.2365 → 0.2172</td><td>0.2544 → 0.3208</td><td>0.1057 → 0.1458</td></tr>
+<tr><th scope="row">spruce</th><td>0.1093 → 0.1012</td><td>0.2679 → 0.3511</td><td>0.0895 → 0.1418</td></tr>
+<tr><th scope="row">tram</th><td>0.2386 → 0.2097</td><td>0.1939 → 0.2592</td><td>0.0604 → 0.0926</td></tr>
+<tr><th scope="row">Synthetic tomato</th><td>0.1484 → 0.1337</td><td>0.6336 → 0.6725</td><td>0.1133 → 0.1167</td></tr></tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

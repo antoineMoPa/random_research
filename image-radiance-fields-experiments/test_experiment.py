@@ -1,10 +1,33 @@
 import importlib.util
 from pathlib import Path
+from PIL import Image
 import torch
 
 spec = importlib.util.spec_from_file_location('experiment', Path(__file__).with_name('experiment.py'))
 experiment = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(experiment)
+
+
+def test_catalog_labels_keep_the_same_row_after_normalization():
+    external = 'key-' + 'a' * 32
+    alias = experiment.normalize_training_name(external)
+    assert alias.startswith('mesh-') and external not in alias
+    assert experiment.normalize_training_name(alias) == alias
+    rows = list(experiment.distinct_training_rows([{'name': 'Cube'}, {'name': 'Mesh', 'source_object': external}]))
+    assert rows == [(0, 'cube'), (1, alias)]
+
+
+def test_gap_stopping_requires_sustained_widening_without_validation_improvement():
+    def measurement(seen, validation):
+        return dict(seen_iou=seen, validation_iou=validation, gap=seen - validation)
+
+    baseline = measurement(.62, .58)
+    widening = [measurement(.66, .58), measurement(.68, .575), measurement(.69, .57)]
+    assert not experiment.widening_silhouette_gap([baseline, *widening[:2]])
+    assert experiment.widening_silhouette_gap([baseline, *widening])
+    assert not experiment.widening_silhouette_gap([baseline, *widening[:2], measurement(.71, .59)])
+    assert not experiment.widening_silhouette_gap([baseline, *[measurement(.62, .53)] * 3])
+
 
 def test_output_and_gradient():
     model = experiment.ImageToField()
@@ -48,3 +71,31 @@ def test_native_input_and_64_cubed_output_preserve_inherited_features():
     assert native_shapes == [(1, 4, 192, 192)]
     assert (field[..., :3] == experiment.MONOCHROME_GRAY).all()
     torch.testing.assert_close(field[..., 3], expected)
+
+
+def test_comparison_displays_bottom_up_renders_upright(tmp_path):
+    tile = experiment.COMPARISON_TILE
+    pixels = torch.zeros((tile, tile, 3), dtype=torch.uint8)
+    pixels[0] = 255
+    path = tmp_path / 'comparison.png'
+    experiment.save_comparison([('object', [pixels.numpy()] * 7)], path)
+
+    with Image.open(path) as report:
+        top = experiment.COMPARISON_HEADER + 20
+        for column in range(7):
+            x = column * tile + tile // 2
+            assert report.getpixel((x, top)) == (0, 0, 0)
+            assert report.getpixel((x, top + tile - 1)) == (255, 255, 255)
+
+
+def test_resolution_changes_record_iou_without_rejecting_the_run():
+    parent = {'input_side': 128, 'output_side': 32}
+    for input_side, output_side in ((256, 32), (128, 64)):
+        recipe = {'input_side': input_side, 'output_side': output_side, 'quality_accepted': False,
+                  'quality_gate': 'silhouette_iou'}
+        scores = {'silhouette_iou': .55, 'sequence_gate_silhouette_iou': .6}
+        assert experiment.record_resolution_comparison(recipe, parent, scores)
+        assert recipe['quality_accepted']
+        assert recipe['quality_gate'] is None
+        assert scores == {'silhouette_iou': .55, 'resolution_comparison': True}
+    assert not experiment.record_resolution_comparison(dict(parent), parent, {'silhouette_iou': .55})

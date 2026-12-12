@@ -15,17 +15,30 @@ from .core import render_field, six_views
 from .reporting import unseen_field_rows
 
 
+REPORT_SUBJECT_LIMIT = 20
+
+
+def report_subject_rows(specs):
+    first_row = {}
+    for index, spec in enumerate(specs):
+        subject = spec.get('source_object') or spec['name']
+        first_row.setdefault(subject.casefold(), index)
+    rows = list(first_row.values())
+    if len(rows) <= REPORT_SUBJECT_LIMIT:
+        return rows
+    return [rows[round(position * (len(rows) - 1) / (REPORT_SUBJECT_LIMIT - 1))]
+            for position in range(REPORT_SUBJECT_LIMIT)]
+
+
 def _shape(tensor):
     return " × ".join(map(str, tensor.shape[1:]))
 
 
 @torch.no_grad()
-def final_preview(model, data, path, *, dpi=120, row_start=0, row_end=None):
+def final_preview(model, data, path, *, dpi=120, rows=None):
     model.eval()
-    row_end = len(data['specs']) if row_end is None else row_end
-    if not 0 <= row_start < row_end <= len(data['specs']):
-        raise ValueError('Invalid preview row range')
-    batch_text = data['text'][row_start:row_end]
+    rows = report_subject_rows(data['specs']) if rows is None else rows
+    batch_text = data['text'][rows]
     batches = [model(text) for text in batch_text.split(8)]
     outputs = {name: torch.cat([batch[name] for batch in batches]) for name in batches[0]}
     del batches
@@ -43,9 +56,9 @@ def final_preview(model, data, path, *, dpi=120, row_start=0, row_end=None):
         views = torch.cat([six_views(batch, model.config.image_side) for batch in predicted_field.split(4)])
         view_title = 'Six renders from the field'
     image_columns = [
-        ("Mesh target", data["image"][row_start:row_end]),
+        ("Mesh target", data["image"][rows]),
         ("Text → image", outputs["text_to_image"]),
-        ("Six mesh views", data["multiview"][row_start:row_end]),
+        ("Six mesh views", data["multiview"][rows]),
         (view_title, views),
         ("Physical render", physical),
         ("Learned reconstruction", outputs["field_to_image"]),
@@ -58,7 +71,7 @@ def final_preview(model, data, path, *, dpi=120, row_start=0, row_end=None):
     headers[5] += f"\nField · {_shape(predicted_field)}"
 
     all_specs = data["specs"]
-    specs = all_specs[row_start:row_end]
+    specs = [all_specs[index] for index in rows]
     fig, axes = plt.subplots(
         len(specs), len(headers), figsize=(22, 1.95 * len(specs) + 1.2),
         width_ratios=[1.65, 1, 1, 1.2, 1.2, 1.15, 1.1, 1.65], squeeze=False,
@@ -102,31 +115,21 @@ def standard_report_format(model, data, output, *, title="Radiance cycle · Full
 
     output.parent.mkdir(parents=True, exist_ok=True)
     figure_path = output.with_suffix(".webp")
-    caption = f"Full radiance pipeline table for {count} training entries."
-    with TemporaryDirectory(dir=output.parent) as temporary:
+    rows = report_subject_rows(data['specs'])
+    with TemporaryDirectory(prefix='.pipeline-preview-', dir=output.parent) as temporary:
         staging = Path(temporary)
         inputs = dict(data, text=data["text"].to(next(model.parameters()).device))
         was_training = model.training
-        figures = []
+        png = staging / 'preview.png'
+        webp = staging / figure_path.name
         try:
-            for start in range(0, count, 60):
-                end = min(start + 60, count)
-                number = start // 60 + 1
-                name = figure_path.name if number == 1 else f'{figure_path.stem}-{number:03d}.webp'
-                png, webp = staging / f'preview-{number}.png', staging / name
-                final_preview(model, inputs, png, dpi=120, row_start=start, row_end=end)
-                with Image.open(png) as image:
-                    width, height = image.size
-                    image.save(webp, lossless=True, exact=True)
-                png.unlink()
-                figures.append((name, start + 1, end, width, height))
+            final_preview(model, inputs, png, dpi=120, rows=rows)
+            with Image.open(png) as image:
+                width, height = image.size
+                image.save(webp, lossless=True, exact=True)
         finally:
             model.train(was_training)
-        figure_html = '\n'.join(
-            f'  <figure><img src="{quote(name)}" alt="{caption} Rows {start}–{end}." '
-            f'width="{width}" height="{height}"><figcaption>'
-            f'<a href="{quote(name)}">Open full-resolution rows {start}–{end}</a></figcaption></figure>'
-            for name, start, end, width, height in figures)
+        name = quote(figure_path.name)
         page = staging / "report.html"
         page.write_text(f"""<!doctype html>
 <html lang="en">
@@ -143,17 +146,18 @@ def standard_report_format(model, data, output, *, title="Radiance cycle · Full
 <body>
 <main>
   <h1>{escape(title)}</h1>
-  <p>{count} training entries. Each row follows a source prompt through the mesh
+  <p>Showing {len(rows)} distinct subjects from {count:,} training entries. Each row follows a source prompt through the mesh
      targets, generated image, six views, physical voxel render, learned reconstruction,
      and closest retrieved description.</p>
-{figure_html}
+  <figure><img src="{name}" alt="Radiance pipeline comparison for {len(rows)} training subjects."
+    width="{width}" height="{height}" loading="lazy" decoding="async"><figcaption>
+    <a href="{name}">Open the full-resolution comparison</a></figcaption></figure>
 {_unseen_field_section(output.parent)}
 </main>
 </body>
 </html>
 """, encoding="utf-8")
-        for name, *_ in figures:
-            (staging / name).replace(output.parent / name)
+        webp.replace(figure_path)
         page.replace(output)
     return output
 
@@ -167,7 +171,7 @@ def _unseen_field_section(directory):
     return f'''  <section id="unseen-fields" aria-labelledby="unseen-fields-title">
     <h2 id="unseen-fields-title">Unseen-object field reconstruction</h2>
     <p>Both models receive the same single image for each held-out mesh. RGB error and silhouette overlap use three novel views. Surface voxel IoU compares the predicted field and mesh-derived surface grid at an opacity threshold of 0.1.</p>
-    <figure><img src="unseen-field-reconstruction.webp" alt="Source images, reference mesh views, and field renders for every held-out object"></figure>
+    <figure><img src="unseen-field-reconstruction.webp" loading="lazy" decoding="async" alt="Source images, reference mesh views, and field renders for every held-out object"></figure>
     <table>
       <thead><tr><th>Object</th><th>Foreground RGB error ↓</th><th>Silhouette overlap ↑</th><th>Surface voxel IoU ↑</th></tr></thead>
       <tbody>{body}</tbody>
@@ -182,7 +186,7 @@ def update_unseen_field_report(output):
     section = _unseen_field_section(output.parent)
     if not section or 'id="unseen-fields"' in page:
         return
-    with TemporaryDirectory(dir=output.parent) as temporary:
+    with TemporaryDirectory(prefix='.pipeline-preview-', dir=output.parent) as temporary:
         staged = Path(temporary) / output.name
         staged.write_text(page.replace('</main>', f'{section}\n</main>', 1), encoding='utf-8')
         staged.replace(output)

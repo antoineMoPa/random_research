@@ -49,7 +49,8 @@ def degrade_sources(images, alpha, donors, donor_weights, generator, *, recipe=R
         return low + (high - low) * draws[:, index]
 
     ids = torch.multinomial(donor_weights, 1, generator=generator).squeeze(1)
-    shifted = translate(donors[ids], (2 * draws[:, 2:4] - 1) * recipe['overlay_max_shift'])
+    selected_donors = donors(ids) if callable(donors) else donors[ids]
+    shifted = translate(selected_donors, (2 * draws[:, 2:4] - 1) * recipe['overlay_max_shift'])
     opacity = recipe['overlay_opacity']
     overlay = images * (1 - opacity * shifted[..., 3:]) + opacity * shifted[..., :3]
     noise = torch.randn(images.shape, device=device, dtype=images.dtype, generator=generator)

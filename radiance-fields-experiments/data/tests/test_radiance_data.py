@@ -77,6 +77,18 @@ class ObjectSelectionTests(unittest.TestCase):
         self.assertEqual(train[0], ['hover van', 'road van', 'red hover van', 'ski chalet'])
         self.assertTrue(set().union(*train).isdisjoint(set().union(*held_out.values())))
 
+    def test_short_prompt_growth_disambiguates_new_labels(self):
+        prior_specs = [{'name': 'Garden house'}]
+        train, held_out = short_prompt_groups(prior_specs, [])
+        inherited = {'training': train, 'short_held_out': held_out}
+        specs = [*prior_specs, {'name': 'Brick house', 'id': 'trellis-abcdef012345'}]
+        expanded, expanded_held_out = short_prompt_groups(specs, [], inherited=inherited)
+
+        self.assertEqual([group[:1] for group in expanded], train)
+        self.assertEqual({name: group[:1] for name, group in expanded_held_out.items()}, held_out)
+        self.assertIn('brick house abcdef01', expanded[0])
+        self.assertTrue(set().union(*expanded).isdisjoint(set().union(*expanded_held_out.values())))
+
     def test_new_objects_with_palettes_get_one_alternate_color(self):
         specs = [{'name': 'Ski chalet'}, {'name': 'Pedestrian'}, {'name': 'Snow groomer'}]
         self.assertEqual(default_color_variants(specs), ['ski-chalet:red-roofed', 'snow-groomer:red'])

@@ -36,12 +36,30 @@ def with_article(noun):
     return f'{article} {noun}'
 
 
-def short_prompt_groups(specs, previous_groups):
-    training = [[], [], [], []]
-    held_out = {'short_label': [], 'short_alias': []}
+def short_prompt_groups(specs, previous_groups, *, inherited=None):
+    def key(phrase):
+        return phrase.casefold().strip(' .?!')
+
+    training = [list(group) for group in inherited['training'][-4:]] if inherited else [[], [], [], []]
+    held_out = ({name: list(group) for name, group in inherited['short_held_out'].items()} if inherited
+                else {'short_label': [], 'short_alias': []})
+    retained = len(training[0])
     targets = {}
-    existing = {phrase.casefold().strip(' .?!') for group in previous_groups for phrase in group}
-    for spec in specs:
+    for i, spec in enumerate(specs[:retained]):
+        for group in training:
+            targets[key(group[i])] = spec['name']
+    existing = {key(phrase) for group in previous_groups for phrase in group}
+    reserved = {key(phrase) for group in held_out.values() for phrase in group}
+
+    def available(name, phrases, held_phrases):
+        keys = {key(phrase) for phrase in phrases}
+        held_keys = {key(phrase) for phrase in held_phrases}
+        return (all(targets.get(value, name) == name for value in keys)
+                and keys.isdisjoint(reserved) and len(held_keys) == len(held_phrases)
+                and all(value not in existing and value not in targets and value not in reserved and value not in keys
+                        for value in held_keys))
+
+    for spec in specs[retained:]:
         name = spec['name']
         base = spec.get('source_object', name)
         label = 'hover van' if name == 'Car' else name.lower()
@@ -53,14 +71,21 @@ def short_prompt_groups(specs, previous_groups):
             alias = 'van' if name == base else label.replace('road van', 'wheeled van', 1)
         else:
             alias = label.replace(base.lower(), ALIASES[base].lower(), 1) if base in ALIASES else f'{label} model'
-        for group, phrase in zip(training, (label, with_article(label), alias, with_article(alias))):
-            key = phrase.casefold().strip(' .?!')
-            if targets.setdefault(key, name) != name:
-                raise ValueError(f'Short prompt {phrase!r} identifies multiple training targets')
+        phrases = (label, with_article(label), alias, with_article(alias))
+        held_phrases = (f'Show {with_article(label)}', f'{EVAL_ALIASES.get(name, alias)} in 3D')
+        if inherited and not available(name, phrases, held_phrases):
+            suffix = spec['id'].removeprefix('trellis-')[:8]
+            label, alias = f'{label} {suffix}', f'{alias} {suffix}'
+            phrases = (label, with_article(label), alias, with_article(alias))
+            held_phrases = (f'Show {with_article(label)}', f'{alias} in 3D')
+        if not available(name, phrases, held_phrases):
+            raise ValueError(f'Short prompts for {name!r} overlap another target or prompt group')
+        for group, phrase in zip(training, phrases, strict=True):
+            targets[key(phrase)] = name
             group.append(phrase)
-        held_out['short_label'].append(f'Show {with_article(label)}')
-        held_out['short_alias'].append(f'{EVAL_ALIASES.get(name, alias)} in 3D')
-    reserved = [phrase.casefold().strip(' .?!') for group in held_out.values() for phrase in group]
-    if len(set(reserved)) != len(reserved) or (existing | targets.keys()).intersection(reserved):
+        for group, phrase in zip(('short_label', 'short_alias'), held_phrases, strict=True):
+            held_out[group].append(phrase)
+            reserved.add(key(phrase))
+    if sum(map(len, held_out.values())) != len(reserved) or not reserved.isdisjoint(existing | targets.keys()):
         raise ValueError('Held-out short prompts overlap the training prompts or each other')
     return training, held_out

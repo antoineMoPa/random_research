@@ -8,7 +8,8 @@ from dataclasses import dataclass, replace
 
 import torch
 
-from experiment import DEFAULT_SOURCE_DEGRADATION_PROBABILITY, HERE, MODEL_BYTES, ROOT, SOURCE_DATASET, distinct_training_rows
+from experiment import (COMPACT_FIELD_SIDE, DEFAULT_SOURCE_DEGRADATION_PROBABILITY, HERE, LARGE_CATALOG_DATASET,
+                        MODEL_BYTES, ROOT, SOURCE_DATASET, distinct_training_rows)
 
 
 @dataclass(frozen=True)
@@ -121,7 +122,7 @@ def prune_checkpoints(runs):
 
 
 def datasets():
-    for source in (SOURCE_DATASET, SOURCE_DATASET.replace('/94/', '/95/')):
+    for source in (SOURCE_DATASET, SOURCE_DATASET.replace('/94/', '/95/'), LARGE_CATALOG_DATASET):
         if (ROOT / source).is_file():
             data = torch.load(ROOT / source, map_location='cpu', weights_only=False, mmap=True)
             yield source, [name for _, name in distinct_training_rows(data['specs'])]
@@ -515,9 +516,16 @@ def increment(runs, sources, *, prefer_width=False, prefer_attention=False, pref
                         for offset in (8, 24, 48)
                     )
             candidates = next_trials + candidates
+    def usable_sources(trial):
+        required_rows = target_count + trial.extra_objects + trial.offset
+        compact_supported = (max(trial.field_side, parent_output_side, trial.output_side, trial.ray_teacher_side)
+                             <= COMPACT_FIELD_SIDE and not trial.color_variant_probability)
+        return [(source, rows) for source, rows in compatible if len(rows) >= required_rows
+                and (source != LARGE_CATALOG_DATASET or compact_supported)]
+
     candidates = [
         trial for trial in candidates
-        if any(len(rows) >= target_count + trial.extra_objects + trial.offset for _, rows in compatible)
+        if usable_sources(trial)
         and not (trial.project_source_color or trial.detach_render_opacity)
         and (not trial.pool_field_target or trial.pool_opacity_fraction > 0)
     ]
@@ -610,8 +618,8 @@ def increment(runs, sources, *, prefer_width=False, prefer_attention=False, pref
     if prefer_silhouette_area:
         candidates.sort(key=lambda trial: (trial not in area_sweep_trials, not trial.silhouette_area_weight))
     trial = candidates[0]
+    usable = usable_sources(trial)
     target_count += trial.extra_objects
-    usable = [(source, rows) for source, rows in compatible if len(rows) >= target_count + trial.offset]
     source = max(usable, key=lambda item: len(item[1]))[0] if trial.diverse_growth else usable[0][0]
     # A block adds 432 parameters per hidden channel, plus projection and biases.
     parameters = recipe['parameter_count']

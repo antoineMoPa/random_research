@@ -157,7 +157,8 @@ def extend_dataset(root, config, parent_data, variants, path, *, new_objects=())
     return data
 
 
-def prompt_groups(root, data, paraphrases, *, compact_version=0, evaluation_only=False, short_prompts=False):
+def prompt_groups(root, data, paraphrases, *, compact_version=0, evaluation_only=False, short_prompts=False,
+                  encode_groups=embed_prompt_variations, inherited_prompts=None):
     names = variant_names()
     paraphrases = dict(paraphrases)
     for spec in data['specs']:
@@ -204,15 +205,25 @@ def prompt_groups(root, data, paraphrases, *, compact_version=0, evaluation_only
                 for group in compact:
                     group.append(spec['description'])
         prompts['training'].extend(compact)
+    if inherited_prompts is not None:
+        retained = inherited_prompts['objects']
+        size = len(retained)
+        if retained != [spec['name'] for spec in data['specs'][:size]]:
+            raise ValueError('Inherited prompts must match the retained object order')
+        retained_training = inherited_prompts['training'][:-4] if short_prompts else inherited_prompts['training']
+        prompts['training'] = [prior + current[size:] for prior, current in
+                              zip(retained_training, prompts['training'], strict=True)]
+        prompts['held_out'] = [prior + current[size:] for prior, current in
+                              zip(inherited_prompts['held_out'], prompts['held_out'], strict=True)]
     if short_prompts:
         extra_training, short_held_out = short_prompt_groups(
-            data['specs'], [*prompts['training'], *prompts['held_out']])
+            data['specs'], [*prompts['training'], *prompts['held_out']], inherited=inherited_prompts)
         prompts['training'].extend(extra_training)
         prompts['short_held_out'] = short_held_out
     training = None
     if not evaluation_only:
-        training = embed_prompt_variations(prompts['training'] + [prompts['training'][3]], root)
-    held_out = embed_prompt_variations(prompts['held_out'], root)
+        training = encode_groups(prompts['training'] + [prompts['training'][3]], root)
+    held_out = encode_groups(prompts['held_out'], root)
     return prompts, training, [
         ('canonical', data['text']),
         *((f'held_out_{i + 1}', group) for i, group in enumerate(held_out)),

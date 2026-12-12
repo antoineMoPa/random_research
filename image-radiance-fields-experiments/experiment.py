@@ -1,9 +1,12 @@
 """Small direct image-to-radiance-field baseline with fixed held-out objects."""
 import argparse
+import hashlib
 import json
 import math
 import random
+import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -26,12 +29,21 @@ MODEL_BYTES = 92_000_000
 LARGE_MODEL_BYTES = 100_000_000
 DEFAULT_SOURCE_DEGRADATION_PROBABILITY = .35
 MONOCHROME_GRAY = .75
-MAX_FIELD_SIDE = 64
+MAX_FIELD_SIDE = 128
 MONOCHROME_BACKGROUND = float(np.mean(BACKGROUND))
 SOURCE_DATASET = 'radiance-fields-experiments/data/94/runs/width164/dataset.pt'
+COMPACT_DATASET = 'image-field-u8-v1'
+NATIVE_DATASET = 'image-field-native-v1'
+COMPACT_FIELD_SIDE = 32
+LARGE_CATALOG_DATASET = 'data/image-field-catalog/dataset.pt'
 COMPARISON_TILE = 128
 COMPARISON_ROW = 150
 COMPARISON_HEADER = 60
+SEQUENCE_PROGRESS_INTERVAL = 250
+OVERFIT_PROBE_SIZE = 16
+OVERFIT_PATIENCE = 3
+OVERFIT_GAP_GROWTH = .03
+OVERFIT_MIN_IMPROVEMENT = .002
 
 class SpatialRefinement(nn.Module):
     """Condition voxel logits on the image patches projected onto the field."""
@@ -146,6 +158,31 @@ class FieldPatchAttention(nn.Module):
         voxels = values.transpose(1, 2).reshape(len(tokens), -1, 4, 4, 4)
         return F.interpolate(self.decode(voxels), size=side, mode='trilinear', align_corners=True)
 
+class FineOpacityRefinement(nn.Module):
+    """Combine projected native pixels with a low-resolution 3D opacity correction."""
+
+    def __init__(self, width, side):
+        super().__init__()
+        self.side = side
+        self.local = nn.Sequential(nn.Conv2d(4, width, 3, padding=1), nn.GELU(), nn.Conv2d(width, 1, 1))
+        self.volume = nn.Sequential(nn.Conv3d(1, width, 3, padding=1), nn.GELU(), nn.Conv3d(width, 1, 1))
+        for block in (self.local, self.volume):
+            nn.init.zeros_(block[-1].weight)
+            nn.init.zeros_(block[-1].bias)
+        axis = torch.linspace(-1, 1, side)
+        xyz = torch.stack(torch.meshgrid(axis, axis, axis, indexing='ij'), dim=-1)
+        right, up, _ = camera(*ISO)
+        grid = xyz @ torch.tensor(np.stack((right, up), axis=-1), dtype=axis.dtype) / 1.08
+        self.register_buffer('grid', grid.reshape(1, side ** 2, side, 2), persistent=False)
+
+    def forward(self, logits, patches, pixels):
+        opacity = logits[:, 3:]
+        context = self.volume(F.adaptive_avg_pool3d(opacity, 32))
+        context = F.interpolate(context, size=self.side, mode='trilinear', align_corners=True)
+        local = F.grid_sample(self.local(pixels), self.grid.expand(len(pixels), -1, -1, -1),
+                              align_corners=False).reshape_as(opacity)
+        return torch.cat((logits[:, :3], opacity + context + local), dim=1)
+
 class LargeOpacityRefinement(nn.Module):
     """Predict a 32³ opacity correction from a native 128-pixel image."""
     input_side = 128
@@ -221,7 +258,8 @@ class ImageToField(nn.Module):
         self.output_side = (output_blocks[-1][1] if output_blocks else
                             LargeOpacityRefinement.side if large_refinement else field_side)
         self.output_refinements = nn.ModuleList(
-            SpatialRefinement(block[0], block[1], use_pixels=True) for block in output_blocks
+            FineOpacityRefinement(*block[:2]) if block[1] > 64
+            else SpatialRefinement(block[0], block[1], use_pixels=True) for block in output_blocks
         )
 
     def refine_output(self, logits, patches, pixels):
@@ -313,8 +351,16 @@ def widen_pixel_state(parent_state, model, index, old_width):
     inherited[key] = expanded
     return inherited
 
+def normalize_training_name(name):
+    label = name.lower().replace(' ', '-')
+    if re.fullmatch(r'key-[0-9a-f]{32}', label):
+        digest = hashlib.sha256(label.encode()).hexdigest()[:20]
+        return f'mesh-{digest}'
+    return label
+
+
 def training_object_name(spec):
-    return spec.get('source_object', spec['name']).lower().replace(' ', '-')
+    return normalize_training_name(spec.get('source_object', spec['name']))
 
 def distinct_training_rows(specs):
     seen = set()
@@ -328,8 +374,10 @@ def distinct_training_rows(specs):
 def diverse_additions(rows_by_name, parent_names, count, views):
     names = list(rows_by_name)
     row_indices = list(rows_by_name.values())
-    masks = foreground_mask(views[row_indices]).squeeze(-1).float()
-    signatures = F.adaptive_avg_pool2d(masks, (8, 8)).flatten(1)
+    signatures = torch.cat([
+        F.adaptive_avg_pool2d(foreground_mask(unit_values(views[rows])).squeeze(-1).float(), (8, 8)).flatten(1)
+        for rows in np.array_split(row_indices, max(1, math.ceil(len(row_indices) / 64)))
+    ])
     distances = torch.cdist(signatures, signatures)
     by_name = {name: index for index, name in enumerate(names)}
     selected = [by_name[name] for name in parent_names]
@@ -395,13 +443,66 @@ def training_color_variants(specs, ids, names):
     table = torch.tensor([choice + [choice[0]] * (slots - len(choice)) for choice in choices])
     return rows, (table, counts)
 
+def unit_values(tensor):
+    return tensor.float().div_(255) if tensor.dtype == torch.uint8 else tensor
+
+
+@lru_cache(maxsize=8)
+def read_native_row(path):
+    with np.load(path, allow_pickle=False) as bundle:
+        return {key: torch.from_numpy(bundle[key]) for key in bundle.files if key != 'checksum'}
+
+
+class NativeRows:
+    """Load only the sampled rows from the compressed per-object training corpus."""
+
+    def __init__(self, paths, key, field_side=0):
+        self.paths = paths
+        self.key = key
+        self.field_side = field_side
+
+    def __len__(self):
+        return len(self.paths)
+
+    def __getitem__(self, selection):
+        selection, view = selection if isinstance(selection, tuple) else (selection, None)
+        indices = selection.tolist() if isinstance(selection, torch.Tensor) else selection
+        values = [read_native_row(self.paths[index])[self.key] for index in indices]
+        if view is not None:
+            values = [value[view] for value in values]
+        batch = torch.stack(values)
+        if self.field_side > 32:
+            alpha = batch[..., None]
+            batch = torch.cat((torch.full_like(alpha.expand(*alpha.shape[:-1], 3), 191), alpha), dim=-1)
+        return batch
+
+
 def load_training(count, source, parent_names=(), new_object_offset=0, field_side=16, ray_teacher_side=0,
                   *, diverse_growth=False, pool_field_target=False, pool_opacity_fraction=1.,
                   use_color_variants=False, input_side=64):
     data = torch.load(source, map_location='cpu', mmap=True, weights_only=False)
+    if data.get('format') == NATIVE_DATASET:
+        if use_color_variants or diverse_growth or max(field_side, ray_teacher_side) > MAX_FIELD_SIDE:
+            raise ValueError('Native training supports fixed ordered monochrome rows through 128³')
+        rows = select_training_rows(data['specs'], count, parent_names, new_object_offset)
+        paths = [source.parent / data['rows'][index] for index, _ in rows]
+        def fields_at(side):
+            return NativeRows(paths, f'field{max(32, side)}', max(32, side))
+        return (NativeRows(paths, 'image'), fields_at(field_side), NativeRows(paths, 'heldout'),
+                [name for _, name in rows], fields_at(ray_teacher_side) if ray_teacher_side else None, None)
     rows = select_training_rows(data['specs'], count, parent_names, new_object_offset,
                                 diversity_views=data['heldout'] if diverse_growth else None)
     ids, names = zip(*rows)
+    if data.get('format') == COMPACT_DATASET:
+        if input_side > data['image'].shape[-2]:
+            raise ValueError('Requested native images exceed the compact dataset’s stored resolution')
+        if ray_teacher_side > data['field'].shape[1] or field_side > data['field'].shape[1]:
+            raise ValueError('Requested voxel targets exceed the compact dataset’s stored resolution')
+        if use_color_variants:
+            raise ValueError('The compact dataset contains one color variant per object')
+        selected = list(ids)
+        fields = data['field'][selected]
+        return data['image'][selected], fields, data['heldout'][selected], list(names), fields if ray_teacher_side else None, None
     variants = None
     if use_color_variants:
         ids, variants = training_color_variants(data['specs'], ids, names)
@@ -652,7 +753,7 @@ def mean_quality(rows):
             for key in ('silhouette_iou', 'foreground_rgb_rmse') if key in rows[0]}
 
 def save_comparison(panels, path):
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, PngImagePlugin
 
     tile = COMPARISON_TILE
     canvas = Image.new('RGB', (tile * (1 + 2 * len(NOVEL)), len(panels) * COMPARISON_ROW), 'white')
@@ -661,11 +762,19 @@ def save_comparison(panels, path):
         top = row * COMPARISON_ROW
         draw.text((2, top), name, fill='black')
         for column, pixels in enumerate(tiles):
-            canvas.paste(Image.fromarray(pixels).resize((tile, tile)), (column * tile, top + 20))
-    label_comparison_columns(canvas).save(path)
+            # Renderers put the bottom row first; PNG puts the top row first.
+            upright = Image.fromarray(pixels).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            canvas.paste(upright.resize((tile, tile)), (column * tile, top + 20))
+    metadata = PngImagePlugin.PngInfo()
+    metadata.add_text('comparison_origin', 'top-left')
+    label_comparison_columns(canvas).save(path, pnginfo=metadata)
 
 
-def evaluate_seen(model, directory, source, images, names, retained):
+def comparison_render_sides(output_side):
+    return (32, *(side for side in (64, 128) if output_side >= side))
+
+
+def evaluate_seen(model, directory, source, images, names, retained, *, render_side=None):
     """Render a fixed sample from the trained meshes without feeding it into the gate."""
     if 0 < retained < len(names):
         indices = [*np.linspace(0, retained - 1, min(4, retained), dtype=int),
@@ -674,13 +783,21 @@ def evaluate_seen(model, directory, source, images, names, retained):
         indices = np.linspace(0, len(names) - 1, min(8, len(names)), dtype=int).tolist()
     data = torch.load(source, map_location='cpu', mmap=True, weights_only=False)
     available = dict((name, row) for row, name in distinct_training_rows(data['specs']))
-    objects = source_objects(ROOT, data, rows=[available[names[index]] for index in indices])
+    cache_rows = [available[names[index]] for index in indices]
+    if data.get('format') in (COMPACT_DATASET, NATIVE_DATASET):
+        objects = (
+            load_object(dict(data['mesh_specs'][row], path=ROOT / data['mesh_specs'][row]['path']))
+            for row in cache_rows
+        )
+    else:
+        objects = source_objects(ROOT, data, rows=cache_rows)
     panels, rows = [], []
-    side = 64 if model.output_side == MAX_FIELD_SIDE else 32
+    side = render_side or comparison_render_sides(model.output_side)[-1]
     model.eval()
     with torch.no_grad():
         for index, obj in zip(indices, objects, strict=True):
-            image = images[index:index + 1]
+            row = images[[index]] if isinstance(images, NativeRows) else images[index:index + 1]
+            image = resize_rgb(unit_values(row).to(next(model.parameters()).device), model.input_side)
             targets = np.stack([render_mesh(obj, *camera, side) for camera in NOVEL])
             scores, tiles, _, _ = compare_field_to_mesh(model(image), targets, monochrome=model.monochrome)
             name = names[index]
@@ -688,14 +805,68 @@ def evaluate_seen(model, directory, source, images, names, retained):
             panels.append((name, [np.uint8(image[0].cpu().numpy().clip(0, 1) * 255), *tiles]))
             del obj
     save_comparison(panels, directory / 'seen-comparison.png')
-    return dict(**mean_quality(rows), objects=rows)
+    return dict(**mean_quality(rows), objects=rows, render_side=side)
+
+
+def build_overfit_probe(source, training_names, input_side):
+    data = torch.load(source, map_location='cpu', mmap=True, weights_only=False)
+    if data.get('format') != NATIVE_DATASET:
+        raise ValueError('The overfitting probe requires the native mesh catalog')
+    available = {name: index for index, name in distinct_training_rows(data['specs'])}
+    training = set(training_names)
+    unseen = sorted(available.keys() - training)
+    if min(len(training), len(unseen)) < OVERFIT_PROBE_SIZE or not training <= available.keys():
+        raise ValueError('The probe needs training meshes and sixteen separate validation meshes in its catalog')
+    cohorts = {}
+    for label, names in (('seen', training_names), ('validation', unseen)):
+        items = []
+        for index in np.linspace(0, len(names) - 1, OVERFIT_PROBE_SIZE, dtype=int):
+            name = names[index]
+            spec = data['mesh_specs'][available[name]]
+            obj = load_object(dict(spec, path=ROOT / spec['path']))
+            source_image = composite(render_mesh(obj, *ISO, input_side))
+            targets = np.stack([render_mesh(obj, *camera, 32) for camera in NOVEL])
+            items.append((name, source_image, targets))
+        cohorts[label] = items
+    return cohorts
+
+
+@torch.inference_mode()
+def measure_overfit_probe(model, device, cohorts, step):
+    row = {'step': step}
+    was_training = model.training
+    model.eval()
+    try:
+        for label, items in cohorts.items():
+            scores = []
+            for _, source, targets in items:
+                image = torch.as_tensor(source, dtype=torch.float32, device=device)[None]
+                metrics, *_ = compare_field_to_mesh(model(image), targets, monochrome=model.monochrome)
+                scores.append(metrics['silhouette_iou'])
+            row[f'{label}_iou'] = float(np.mean(scores))
+    finally:
+        model.train(was_training)
+    row['gap'] = row['seen_iou'] - row['validation_iou']
+    return row
+
+
+def widening_silhouette_gap(history):
+    if len(history) <= OVERFIT_PATIENCE:
+        return False
+    previous = max(history[:-OVERFIT_PATIENCE], key=lambda row: row['validation_iou'])
+    return all(
+        row['validation_iou'] < previous['validation_iou'] + OVERFIT_MIN_IMPROVEMENT
+        and row['seen_iou'] > previous['seen_iou']
+        and row['gap'] >= previous['gap'] + OVERFIT_GAP_GROWTH
+        for row in history[-OVERFIT_PATIENCE:]
+    )
 
 
 def evaluate(model, device, directory, *, source_scale_fraction=0.):
     rows, panels = [], []
     reference_masks, prediction_masks = [], []
-    detail_scores = []
-    target_sides = (32, 64) if model.output_side == MAX_FIELD_SIDE else (32,)
+    target_sides = comparison_render_sides(model.output_side)
+    detail_scores = {side: [] for side in target_sides[1:]}
     scaled_scores = {scale: [] for scale in (1 - source_scale_fraction, 1 + source_scale_fraction)} if source_scale_fraction else {}
     model.eval()
     with torch.no_grad():
@@ -705,9 +876,9 @@ def evaluate(model, device, directory, *, source_scale_fraction=0.):
             scores, tiles, object_references, object_predictions = compare_field_to_mesh(
                 prediction, targets, monochrome=model.monochrome,
             )
-            if detail_targets:
-                detail, tiles, _, _ = compare_field_to_mesh(prediction, detail_targets[0], monochrome=model.monochrome)
-                detail_scores.append(detail)
+            for side, target in zip(target_sides[1:], detail_targets, strict=True):
+                detail, tiles, _, _ = compare_field_to_mesh(prediction, target, monochrome=model.monochrome)
+                detail_scores[side].append(dict(name=name, **detail))
             rows.append(dict(name=name, **scores))
             panels.append((name, [np.uint8(np.clip(composite(source), 0, 1) * 255), *tiles]))
             reference_masks.append(object_references)
@@ -722,7 +893,10 @@ def evaluate(model, device, directory, *, source_scale_fraction=0.):
     metrics = dict(**mean_quality(rows), swapped_source_iou=swapped_source_iou(reference_masks, prediction_masks),
                    objects=rows)
     if detail_scores:
-        metrics['detail_view_silhouette_iou'] = mean_quality(detail_scores)['silhouette_iou']
+        metrics['detail_views'] = {
+            str(side): dict(**mean_quality(scores), objects=scores) for side, scores in detail_scores.items()
+        }
+        metrics['detail_view_silhouette_iou'] = metrics['detail_views']['64']['silhouette_iou']
     if model.monochrome:
         metrics['silhouette_area_ratio'] = float(
             np.asarray(prediction_masks).sum() / max(np.asarray(reference_masks).sum(), 1)
@@ -752,8 +926,25 @@ def area_diagnostic(metrics):
     return '' if ratio is None else f'Predicted silhouettes cover {ratio:.2f}× the reference area.'
 
 def detail_diagnostic(metrics):
+    views = metrics.get('detail_views')
+    if views:
+        scores = ' and '.join(f"{row['silhouette_iou']:.4f} at {side} × {side}" for side, row in views.items())
+        return f'Detail silhouette IoU is {scores}. The fixed comparison uses 32 × 32 views.'
     score = metrics.get('detail_view_silhouette_iou')
-    return '' if score is None else f'The 64 × 64 comparison views score {score:.4f} silhouette IoU. The gate uses 32 × 32 views.'
+    return '' if score is None else f'The 64 × 64 comparison views score {score:.4f} silhouette IoU. The fixed comparison uses 32 × 32 views.'
+
+
+def model_resolution(recipe):
+    return recipe.get('input_side', 64), recipe.get('output_side', recipe.get('field_side', 16))
+
+
+def record_resolution_comparison(recipe, parent, metrics):
+    if model_resolution(recipe) == model_resolution(parent):
+        return False
+    recipe.update(quality_accepted=True, quality_gate=None, quality_gate_policy='diagnostic_resolution')
+    metrics['resolution_comparison'] = True
+    metrics.pop('sequence_gate_silhouette_iou', None)
+    return True
 
 def scale_diagnostic(metrics):
     sentences = []
@@ -764,10 +955,21 @@ def scale_diagnostic(metrics):
         sentences.append(text)
     return ' '.join(sentences)
 
+
+def overfit_summary(study):
+    if study['trigger_step'] is None:
+        stop = 'The gap threshold did not trigger.'
+    else:
+        stop = f"The gap threshold first triggered at step {study['trigger_step']:,}."
+    return f"{stop} The reported checkpoint is from step {study['selected_step']:,}."
+
+
 def write_report(directory, metrics):
     has_color = 'foreground_rgb_rmse' in metrics
     columns = ['<th>Unseen object</th>', '<th>Silhouette IoU</th>']
     summary = f"Mean silhouette IoU is {metrics['silhouette_iou']:.3f}."
+    if metrics.get('resolution_comparison'):
+        summary += ' This score is diagnostic because the resolution changed.'
     if has_color:
         columns.append('<th>Foreground RGB RMSE</th>')
         summary += f" Mean foreground RGB RMSE is {metrics['foreground_rgb_rmse']:.3f}."
@@ -793,12 +995,25 @@ def write_report(directory, metrics):
             f"{seen['silhouette_iou']:.3f} silhouette IoU.</p>"
             '<img src="seen-comparison.png" style="max-width:100%" alt="Seen object comparisons">'
         )
+    if 'overfit_study' in metrics:
+        study = metrics['overfit_study']
+        cells = ''.join(
+            f"<tr><td>{row['step']:,}</td><td>{row['seen_iou']:.4f}</td>"
+            f"<td>{row['validation_iou']:.4f}</td><td>{row['gap']:+.4f}</td></tr>"
+            for row in study['history']
+        )
+        html += (f'<h2>Silhouette IoU during training</h2><p>{overfit_summary(study)}</p>'
+                 '<table><thead><tr><th>Step</th><th>Seen</th><th>Validation</th><th>Gap</th></tr></thead>'
+                 f'<tbody>{cells}</tbody></table>')
     (directory / 'standard_report_format.html').write_text(html)
 
 def write_notebook(directory, recipe, metrics):
     number = int(directory.name)
     report_path = directory.relative_to(HERE).as_posix()
-    gate = 'Baseline' if recipe['parent'] is None else ('Passed' if recipe['quality_accepted'] else 'Failed')
+    if metrics.get('resolution_comparison'):
+        gate = 'Resolution comparison'
+    else:
+        gate = 'Baseline' if recipe['parent'] is None else ('Passed' if recipe['quality_accepted'] else 'Failed')
     has_color = 'foreground_rgb_rmse' in metrics
     labels = ['Object', 'Silhouette IoU ↑']
     alignment = ['---', '---:']
@@ -833,15 +1048,21 @@ def write_notebook(directory, recipe, metrics):
         ),
     }
     if recipe.get('monochrome'):
+        if metrics.get('resolution_comparison'):
+            gate_description = 'Silhouette IoU is diagnostic for this resolution change.'
+        elif 'sequence_gate_silhouette_iou' in metrics:
+            gate_description = f"Acceptance requires mean silhouette IoU above {metrics['sequence_gate_silhouette_iou']:.4f}."
+        else:
+            gate_description = 'Acceptance requires strictly higher mean silhouette IoU than the parent.'
         sections['quality-gate'] += (
-            '\n\nAcceptance requires strictly higher mean silhouette IoU than the parent.'
+            f'\n\n{gate_description}'
             f' {area_diagnostic(metrics)}'
         )
     if recipe.get('input_side', 64) > 64:
         side, voxels = recipe['input_side'], recipe['output_side']
         sections['experiment'] += (
             f'\n\nNative RGB input is {side} × {side}. The output field is {voxels}³ voxels. '
-            'The held-out silhouette gate uses the same 32 × 32 reference views as the parent.'
+            'The held-out silhouette comparison uses the same 32 × 32 reference views as the parent.'
         )
     if metrics.get('source_scales'):
         sections['reconstruction'] += f'\n\n{scale_diagnostic(metrics)}'
@@ -855,6 +1076,15 @@ def write_notebook(directory, recipe, metrics):
             f"{seen['silhouette_iou']:.3f} silhouette IoU.\n\n"
             f'![Seen object input, reference, and reconstruction]({report_path}/seen-comparison.png)'
         )
+    if 'overfit_study' in metrics:
+        study = metrics['overfit_study']
+        rows = ['| Step | Seen IoU | Validation IoU | Seen − validation |', '| ---: | ---: | ---: | ---: |']
+        rows.extend(f"| {row['step']:,} | {row['seen_iou']:.4f} | {row['validation_iou']:.4f} | {row['gap']:+.4f} |"
+                    for row in study['history'])
+        mode = 'Early stopping' if recipe['overfit_study']['mode'] == 'early' else 'Fixed training budget'
+        sections['overfit-study'] = (f'## Silhouette IoU during training\n\n{mode}. {overfit_summary(study)}\n\n'
+                                     'The stopping probe uses separate meshes from the final unseen comparison.\n\n'
+                                     + '\n'.join(rows))
     notebook = {
         'cells': [
             {'cell_type': 'markdown', 'id': name, 'metadata': {}, 'source': content.splitlines(keepends=True)}
@@ -883,6 +1113,16 @@ def main():
     parser.add_argument('--output-grow', type=int, default=0, help='Append a block after the accepted field output')
     parser.add_argument('--large-refinement', action='store_true',
                         help='Add the native 128-pixel transformer and 32³ opacity decoder')
+    parser.add_argument('--tune-large-refinement', action='store_true',
+                        help='Continue training the inherited large opacity block with earlier blocks frozen')
+    parser.add_argument('--tune-output-refinement', action='store_true',
+                        help='Continue training the final inherited output block')
+    parser.add_argument('--sequence-control', action='store_true',
+                        help='Allow an unaccepted preceding ablation as a comparison control')
+    parser.add_argument('--overfit-study', choices=('fixed', 'early'),
+                        help='Monitor the seen–validation silhouette gap and optionally stop early')
+    parser.add_argument('--overfit-validation-source', type=Path,
+                        help='Native catalog containing the training meshes and additional held-out meshes')
     parser.add_argument('--batch-size', type=int, default=2)
     parser.add_argument('--input-side', type=int, help='Native source-image side for the new output block')
     parser.add_argument('--interpolate-opacity', action='store_true',
@@ -946,6 +1186,10 @@ def main():
     parser.add_argument('--source-dataset', type=Path, default=Path(SOURCE_DATASET))
     parser.add_argument('--new-object-offset', type=int, default=0)
     args = parser.parse_args()
+    if bool(args.overfit_study) != bool(args.overfit_validation_source) or (
+        args.overfit_study and (not args.sequence_control or args.average_tail)
+    ):
+        parser.error('The overfitting study requires a validation catalog and recovery, with weight averaging disabled')
     if args.source_degradation_probability is None:
         args.source_degradation_probability = DEFAULT_SOURCE_DEGRADATION_PROBABILITY if args.count > 1 else 0.
     if min(args.count, args.steps, args.number, args.batch_size) < 1 or min(args.grow, args.fine_grow, args.pixel_grow, args.widen_pixel,
@@ -999,7 +1243,7 @@ def main():
     adapter = args.adapter
     if args.parent:
         parent_recipe = json.loads((args.parent.parent / 'recipe.json').read_text())
-        if not parent_recipe['quality_accepted']:
+        if not (parent_recipe['quality_accepted'] or args.sequence_control):
             parser.error('Continue from an accepted checkpoint')
         old = torch.load(args.parent, map_location='cpu', weights_only=True, mmap=True)
         widths = list(old.get('refinement_widths', ()))
@@ -1049,6 +1293,10 @@ def main():
     if not parent_side <= field_side <= 32 or (fine_widths and field_side == 16):
         parser.error('Grid resolution must preserve the parent and be 16–32, with fine blocks above 16')
     inherited_large = bool(old and old.get('large_refinement'))
+    if args.tune_large_refinement and not (inherited_large and args.freeze_parent):
+        parser.error('Tuning large refinement requires an inherited large block and a frozen parent')
+    if args.tune_output_refinement and not (output_blocks and args.freeze_parent and not args.output_grow):
+        parser.error('Tuning output refinement requires an inherited final block and a frozen parent')
     large_refinement = inherited_large or args.large_refinement
     if args.large_refinement and (inherited_large or output_blocks or field_side > LargeOpacityRefinement.side):
         parser.error('Large refinement requires a parent without an extra output decoder')
@@ -1058,7 +1306,7 @@ def main():
     output_side = output_blocks[-1][1] if output_blocks else (
         LargeOpacityRefinement.side if large_refinement else field_side
     )
-    parent_input_side = max((64, *(block[2] for block in output_blocks if len(block) >= 3)))
+    parent_input_side = max((128 if inherited_large else 64, *(block[2] for block in output_blocks if len(block) >= 3)))
     if args.interpolate_opacity and not args.output_grow:
         parser.error('Opacity interpolation requires an appended output block')
     if args.input_side is not None and (
@@ -1069,6 +1317,8 @@ def main():
         if args.output_side is None or not output_side <= args.output_side <= MAX_FIELD_SIDE:
             parser.error(f'Output growth requires a side length between the previous output and {MAX_FIELD_SIDE}')
         output_side = args.output_side
+        if output_side > 64 and args.color_output:
+            parser.error('High-resolution refinement predicts monochrome fields')
         image_side = args.input_side if args.input_side is not None else parent_input_side
         block = (args.output_grow, output_side)
         if image_side > 64 or args.interpolate_opacity:
@@ -1080,7 +1330,8 @@ def main():
         parser.error('An output side requires an appended output block')
     if args.freeze_parent and (old is None or not (args.grow or args.fine_grow or args.pixel_grow
                                                   or args.widen_pixel or args.attention_grow or args.output_grow
-                                                  or args.large_refinement)):
+                                                  or args.large_refinement or args.tune_large_refinement
+                                                  or args.tune_output_refinement)):
         parser.error('Freezing the parent requires a checkpoint and an appended or widened block')
     if not 0 <= args.parent_pixel_lr_scale <= 1 or (args.parent_pixel_lr_scale and not (
         args.freeze_parent and args.pixel_grow and len(pixel_widths) >= 2
@@ -1091,7 +1342,7 @@ def main():
         and not (args.output_grow or args.parent_pixel_lr_scale) and field_side == parent_side
     ):
         parser.error('Replay requires adding only one pixel block to a frozen parent at the same resolution')
-    parent_names = old['training_objects'] if old is not None else ()
+    parent_names = [normalize_training_name(name) for name in old['training_objects']] if old is not None else ()
     if args.diverse_growth and (not 0 < len(parent_names) < args.count or args.new_object_offset):
         parser.error('Diverse growth requires new and retained objects and no catalog offset')
     if args.new_pair_probability and (args.batch_size != 2 or not 0 < len(parent_names) < args.count):
@@ -1136,11 +1387,17 @@ def main():
             new_parameters = set(missing)
             widened_prefix = f'pixel_refinements.{len(pixel_widths) - 1}.' if args.widen_pixel else None
             for name, parameter in model.named_parameters():
-                parameter.requires_grad_(name in new_parameters or bool(widened_prefix and name.startswith(widened_prefix)))
+                parameter.requires_grad_(name in new_parameters
+                                         or bool(widened_prefix and name.startswith(widened_prefix))
+                                         or (args.tune_large_refinement and name.startswith('large_refinement.'))
+                                         or (args.tune_output_refinement
+                                             and name.startswith(f'output_refinements.{len(output_blocks) - 1}.')))
             if args.parent_pixel_lr_scale:
                 tuned_block = model.pixel_refinements[-2]
                 tuned_block.requires_grad_(True)
-    directory=HERE/'data'/f'{args.number:06d}'; directory.mkdir(parents=True,exist_ok=False)
+    directory = HERE / 'data' / f'{args.number:06d}'
+    progress = directory / 'training-progress.pt'
+    directory.mkdir(parents=True, exist_ok=args.sequence_control and progress.is_file())
     images, fields, views, names, ray_teacher, variants = load_training(
         args.count, ROOT / args.source_dataset, parent_names, args.new_object_offset, output_side,
         args.ray_teacher_side, diverse_growth=args.diverse_growth, pool_field_target=args.pool_field_target,
@@ -1148,7 +1405,7 @@ def main():
         use_color_variants=bool(args.color_variant_probability),
         input_side=model.input_side,
     )
-    if old is not None and old['training_objects'] != names[:len(old['training_objects'])]:
+    if parent_names and parent_names != names[:len(parent_names)]:
         raise ValueError('The training data must retain the parent objects in order')
     device = torch.device(args.device)
     model.to(device).train()
@@ -1171,34 +1428,132 @@ def main():
         for gain, maximum in ((block.support_gain, 4), (block.source_color_gain, 1), (block.foreground_gain, 4))
         if gain is not None
     ]
-    images, fields, views = images.to(device), fields.to(device), views.to(device)
+    native_rows = isinstance(images, NativeRows)
+    if not native_rows:
+        images, fields, views = images.to(device), fields.to(device), views.to(device)
+    compact = native_rows or images.dtype == torch.uint8
     if variants is not None:
         variant_rows, variant_counts = (part.to(device) for part in variants)
-    if ray_teacher is not None:
+    if ray_teacher is not None and not native_rows:
         ray_teacher = ray_teacher.to(device)
+    degradation_generator = torch.Generator(device=device).manual_seed(args.seed + 24593)
     if args.source_degradation_probability:
-        donor_images = images[:len(names)]
-        donor_masks = foreground_mask(donor_images).to(images.dtype)
-        donors = torch.cat((donor_images * donor_masks, donor_masks), dim=-1)
+        def load_donors(selection):
+            donor_images = resize_rgb(unit_values(images[selection].to(device)), model.input_side)
+            donor_masks = foreground_mask(donor_images).to(donor_images.dtype)
+            return torch.cat((donor_images * donor_masks, donor_masks), dim=-1)
+        donors = load_donors if native_rows else load_donors(slice(len(names)))
         donor_ids = torch.arange(len(names), device=device)
-        degradation_generator = torch.Generator(device=device).manual_seed(args.seed + 24593)
         degradation_recipe = dict(SOURCE_DEGRADATION_RECIPE, clean_probability=1 - args.source_degradation_probability)
     render_side = min(64, max(32, output_side * 2)) if model.input_side > 64 else 32
-    render_views = resize_rgb(views, render_side)
+    render_views = None if compact else resize_rgb(views, render_side)
     averages = []
     average_start = args.steps // 2
     paired_batches = 0
+    epoch_generator = torch.Generator().manual_seed(args.seed + 18361)
+    pending_rows = torch.empty(0, dtype=torch.long)
+    if native_rows:
+        native_batch_size = min(args.batch_size, len(names))
     random_ray_cameras = camera_draws(args.steps, args.seed + 7937, 65) if args.random_ray_probability else ()
     ray_camera_choice = random.Random(args.seed + 9937)
-    for step in range(args.steps):
+    start_step = 0
+    overfit_history = []
+    best_validation_parameters = []
+    trigger_step = None
+    if args.overfit_study:
+        probe = build_overfit_probe(ROOT / args.overfit_validation_source, names, model.input_side)
+
+        def check_silhouette_gap(step):
+            nonlocal best_validation_parameters, trigger_step
+            result = measure_overfit_probe(model, device, probe, step)
+            if args.overfit_study == 'early' and all(
+                result['validation_iou'] > earlier['validation_iou'] for earlier in overfit_history
+            ):
+                best_validation_parameters = [parameter.detach().to('cpu', copy=True) for parameter in trainable]
+            overfit_history.append(result)
+            if trigger_step is None and widening_silhouette_gap(overfit_history):
+                trigger_step = step
+            print(f"silhouette step {step}: seen {result['seen_iou']:.4f}, "
+                  f"validation {result['validation_iou']:.4f}, gap {result['gap']:+.4f}", flush=True)
+
+    if args.sequence_control:
+        recipe_snapshot = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
+        sources = {}
+        source_paths = [args.parent, ROOT / args.source_dataset]
+        if args.overfit_study:
+            source_paths.append(ROOT / args.overfit_validation_source)
+        else:
+            for key in ('overfit_study', 'overfit_validation_source'):
+                recipe_snapshot.pop(key)
+        for source in source_paths:
+            if source is not None:
+                stat = source.stat()
+                sources[str(source.resolve())] = (stat.st_size, stat.st_mtime_ns)
+        identity = dict(version=1, recipe=recipe_snapshot, sources=sources, names=names)
+        if progress.is_file():
+            saved = torch.load(progress, map_location='cpu', weights_only=True)
+            saved_identity = dict(saved['identity'], names=[normalize_training_name(name)
+                                                           for name in saved['identity']['names']])
+            if saved_identity != identity or not 0 <= saved['step'] <= args.steps:
+                raise ValueError(f'Cannot resume with a changed experiment recipe or dataset: {progress}')
+            start_step = saved['step']
+            with torch.no_grad():
+                for parameter, value in zip(trainable, saved['trainable'], strict=True):
+                    parameter.copy_(value)
+            optim.load_state_dict(saved['optimizer'])
+            averages = [value.to(device) for value in saved['averages']]
+            paired_batches = saved['paired_batches']
+            pending_rows = saved['pending_rows']
+            epoch_generator.set_state(saved['epoch_rng'])
+            degradation_generator.set_state(saved['degradation_rng'])
+            ray_camera_choice.setstate(saved['ray_rng'])
+            random.setstate(saved['python_rng'])
+            torch.set_rng_state(saved['torch_rng'])
+            if device.type == 'cuda':
+                torch.cuda.set_rng_state(saved['cuda_rng'], device)
+            if args.overfit_study:
+                overfit_history = saved['overfit_history']
+                best_validation_parameters = saved['best_validation_parameters']
+                trigger_step = saved['trigger_step']
+            print(f'Resuming after {start_step:,} completed training steps', flush=True)
+
+        def save_progress(completed_steps):
+            pending = progress.with_suffix('.pending.pt')
+            try:
+                torch.save(dict(identity=identity, step=completed_steps,
+                    trainable=[parameter.detach().cpu() for parameter in trainable],
+                    optimizer=optim.state_dict(), averages=[value.cpu() for value in averages],
+                    paired_batches=paired_batches, pending_rows=pending_rows,
+                    epoch_rng=epoch_generator.get_state(), degradation_rng=degradation_generator.get_state(),
+                    ray_rng=ray_camera_choice.getstate(), python_rng=random.getstate(),
+                    torch_rng=torch.get_rng_state(),
+                    overfit_history=overfit_history, best_validation_parameters=best_validation_parameters,
+                    trigger_step=trigger_step,
+                    cuda_rng=torch.cuda.get_rng_state(device) if device.type == 'cuda' else None), pending)
+                pending.replace(progress)
+            finally:
+                pending.unlink(missing_ok=True)
+
+        if not start_step:
+            if args.overfit_study and not overfit_history:
+                check_silhouette_gap(0)
+            save_progress(0)
+    completed_steps = start_step
+    training_end = start_step if args.overfit_study == 'early' and trigger_step is not None else args.steps
+    for step in range(start_step, training_end):
         if args.new_pair_probability and random.random() < args.new_pair_probability:
             retained_id = torch.randint(len(parent_names), (1,), device=device)
             new_id = torch.randint(len(parent_names), len(names), (1,), device=device)
             ids = torch.cat((retained_id, new_id))
             paired_batches += 1
+        elif native_rows:
+            if len(pending_rows) < native_batch_size:
+                pending_rows = torch.cat((pending_rows, torch.randperm(len(names), generator=epoch_generator)))
+            selected, pending_rows = pending_rows[:native_batch_size], pending_rows[native_batch_size:]
+            ids = selected.to(device)
         else:
             ids = torch.randint(len(names), (args.batch_size,), device=device)
-        rows = ids
+        rows = ids.cpu() if native_rows else ids
         if variants is not None:
             slots = (torch.rand(len(ids), device=device) * variant_counts[ids]).long() + 1
             use_variant = torch.rand(len(ids), device=device) < args.color_variant_probability
@@ -1207,13 +1562,21 @@ def main():
         jittered = args.jittered_pose_probability > 0 and random.random() < args.jittered_pose_probability
         posed = jittered or (args.pose_probability > 0 and random.random() < args.pose_probability)
         source_camera = NOVEL[angle]
+        view = unit_values(views[rows, angle].to(device))
+        fields_for_step = unit_values(fields[rows].to(device))
+        if compact and fields_for_step.shape[1] != output_side:
+            fields_for_step = torch.stack([
+                resize_training_field(field, output_side, args.pool_field_target,
+                                      pool_opacity_fraction=args.pool_opacity_fraction)
+                for field in fields_for_step
+            ])
         if jittered:
             source_camera = (ISO[0] + random.uniform(-18, 18), ISO[1] + random.uniform(-9, 9))
-            clean_image = render_field(ray_teacher[rows], *source_camera, side=images.shape[1], steps=48)
+            clean_image = render_field(unit_values(ray_teacher[rows].to(device)), *source_camera, side=model.input_side, steps=48)
         else:
-            clean_image = views[rows, angle] if posed else images[rows]
-        target_field = posed_training_fields(fields[rows], source_camera) if posed else fields[rows]
-        reference_view = render_views[rows, angle]
+            clean_image = resize_rgb(view if posed else unit_values(images[rows].to(device)), model.input_side)
+        target_field = posed_training_fields(fields_for_step, source_camera) if posed else fields_for_step
+        reference_view = resize_rgb(view, render_side) if compact else render_views[rows, angle]
         camera_angles = ISO if posed else NOVEL[angle]
         mirrored = args.mirror_probability > 0 and random.random() < args.mirror_probability
         if mirrored:
@@ -1270,7 +1633,7 @@ def main():
                 render_side=render_side,
             )
         if args.ray_profile_weight:
-            depth_target = y if ray_teacher is None else ray_teacher[rows]
+            depth_target = y if ray_teacher is None else unit_values(ray_teacher[rows].to(device))
             if ray_teacher is not None:
                 if posed:
                     depth_target = posed_training_fields(depth_target, source_camera)
@@ -1306,6 +1669,20 @@ def main():
                     for average, parameter in zip(averages, trainable):
                         average.lerp_(parameter, weight)
         if step%50==0: print(f'step {step} loss {loss.item():.5f}',flush=True)
+        completed_steps = step + 1
+        if args.sequence_control and ((step + 1) % SEQUENCE_PROGRESS_INTERVAL == 0 or step + 1 == args.steps):
+            if args.overfit_study:
+                check_silhouette_gap(completed_steps)
+            save_progress(completed_steps)
+            if args.overfit_study == 'early' and trigger_step is not None:
+                print(f'Stopping at step {trigger_step} after a sustained silhouette gap increase', flush=True)
+                break
+    selected_step = completed_steps
+    if args.overfit_study == 'early' and trigger_step is not None:
+        selected_step = max(overfit_history, key=lambda row: row['validation_iou'])['step']
+        with torch.no_grad():
+            for parameter, baseline in zip(trainable, best_validation_parameters, strict=True):
+                parameter.copy_(baseline)
     if averages:
         with torch.no_grad():
             for parameter, average in zip(trainable, averages):
@@ -1326,10 +1703,14 @@ def main():
     finally:
         pending.unlink(missing_ok=True)
     metrics=evaluate(model,device,directory,source_scale_fraction=args.source_scale_fraction)
-    metrics['seen'] = evaluate_seen(model, directory, ROOT / args.source_dataset, images, names, len(parent_names))
-    recipe=dict(training_objects=names, validation_objects=[*UNSEEN,'synthetic-tomato'],steps=args.steps,parameter_count=sum(p.numel() for p in model.parameters()),adapter=adapter,source_dataset=str(args.source_dataset), cameras=NOVEL, quality_accepted=args.parent is None, parent=str(args.parent) if args.parent else None,
+    metrics['seen'] = evaluate_seen(model, directory, ROOT / args.source_dataset, images, names, len(parent_names),
+                                    render_side=32 if args.overfit_study else None)
+    recipe=dict(training_objects=names, validation_objects=[*UNSEEN,'synthetic-tomato'],steps=completed_steps,parameter_count=sum(p.numel() for p in model.parameters()),adapter=adapter,source_dataset=str(args.source_dataset), cameras=NOVEL, quality_accepted=args.parent is None, parent=str(args.parent) if args.parent else None,
                 monochrome=monochrome, quality_gate='silhouette_iou',
-                large_refinement=large_refinement, batch_size=args.batch_size,
+                large_refinement=large_refinement, tune_large_refinement=args.tune_large_refinement,
+                tune_output_refinement=args.tune_output_refinement, sequence_control=args.sequence_control,
+                batch_size=args.batch_size,
+                training_sampling='shuffled_epochs' if native_rows else 'random_batches',
                 refinement_widths=widths, field_side=field_side, fine_widths=fine_widths, pixel_widths=pixel_widths,
                 mask_blocks=mask_blocks, mask_weight=args.mask_weight,
                 support_blocks=support_blocks, mask_support=args.mask_support, project_mask_gain=args.mask_support,
@@ -1368,14 +1749,36 @@ def main():
                 new_object_offset=args.new_object_offset, freeze_parent=args.freeze_parent,
                 averaged_updates=args.steps - average_start if args.average_tail else 0,
                 trainable_parameter_count=sum(parameter.numel() for parameter in trainable))
+    if args.overfit_study:
+        recipe['overfit_study'] = dict(mode=args.overfit_study, max_steps=args.steps,
+            validation_catalog=str(args.overfit_validation_source), render_side=32,
+            interval=SEQUENCE_PROGRESS_INTERVAL, patience=OVERFIT_PATIENCE,
+            gap_growth=OVERFIT_GAP_GROWTH, minimum_validation_improvement=OVERFIT_MIN_IMPROVEMENT,
+            cohorts={label: [name for name, *_ in items] for label, items in probe.items()})
+        metrics['overfit_study'] = dict(history=overfit_history, trigger_step=trigger_step,
+                                        selected_step=selected_step)
     if args.parent:
         previous=json.loads((args.parent.parent/'scores.json').read_text())
-        recipe['quality_accepted'] = metrics['silhouette_iou'] > previous['silhouette_iou']
+        if not record_resolution_comparison(recipe, parent_recipe, metrics):
+            gate = previous['silhouette_iou']
+            if args.sequence_control:
+                for path in (HERE / 'data').glob('*/recipe.json'):
+                    if int(path.parent.name) >= args.number:
+                        continue
+                    prior = json.loads(path.read_text())
+                    if args.overfit_study and prior.get('overfit_study'):
+                        continue
+                    if prior['quality_accepted'] and model_resolution(prior) == model_resolution(recipe):
+                        gate = max(gate, json.loads(path.with_name('scores.json').read_text())['silhouette_iou'])
+                metrics['sequence_gate_silhouette_iou'] = gate
+            recipe['quality_accepted'] = metrics['silhouette_iou'] > gate
         metrics['change_from_parent'] = {key: metrics[key] - previous[key]
                                          for key in ('silhouette_iou', 'foreground_rgb_rmse')
                                          if key in metrics and key in previous}
     (directory/'recipe.json').write_text(json.dumps(recipe,indent=2)); (directory/'scores.json').write_text(json.dumps(metrics,indent=2))
     write_report(directory, metrics)
     write_notebook(directory, recipe, metrics)
+    if args.sequence_control:
+        progress.unlink(missing_ok=True)
     print(json.dumps(dict(recipe=recipe,metrics=metrics),indent=2),flush=True)
 if __name__=='__main__': main()

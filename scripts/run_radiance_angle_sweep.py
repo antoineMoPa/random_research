@@ -71,10 +71,15 @@ def prepare_notebook(number, source, object_count):
 
 
 def pipeline_table_cell(number, object_count):
-    images = [artifact(number, 'pipeline-preview.webp'),
-              *sorted((DATA / str(number)).glob('pipeline-preview-[0-9][0-9][0-9].webp'))]
+    report = artifact(number, 'pipeline-preview.html')
+    page = report.read_text(encoding='utf-8') if report.is_file() else ''
+    images = [artifact(number, 'pipeline-preview.webp'), *(
+        path for path in sorted((DATA / str(number)).glob('pipeline-preview-[0-9][0-9][0-9].webp'))
+        if f'src="{path.name}"' in page
+    )]
     figures = '\n\n'.join(
-        f'<img src="data/{number}/{path.name}" alt="Full radiance pipeline table, part {index} of {len(images)}.">'
+        f'<img src="data/{number}/{path.name}" loading="lazy" decoding="async" '
+        f'alt="Full radiance pipeline table, part {index} of {len(images)}.">'
         for index, path in enumerate(images, 1))
     return nb.v4.new_markdown_cell(
         f'## Full radiance pipeline\n\n'

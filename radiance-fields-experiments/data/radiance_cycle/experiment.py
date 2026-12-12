@@ -210,6 +210,8 @@ def training_image_batch(data, step, xyz, *, aligned=False):
     elif 'source_transmittance' in data:
         image_input = training_images(data['image'], data['source_transmittance'], step,
                                       recipe=background_recipe)
+        if source_recipe is not None:
+            source_alpha = 1 - data['source_transmittance']
     return image_input, source_alpha, image_targets, orbit_step
 
 
@@ -225,6 +227,8 @@ def subset_training_entries(data, rows):
         batch['text_variants'] = batch['text_variants'].index_select(1, rows)
     if 'orbit_source_bank' in batch:
         batch['orbit_source_bank'] = batch['orbit_source_bank'].index_select(2, rows)
+    if 'stream_rows' in batch:
+        batch.update(batch['stream_rows'](rows))
     return batch
 
 
@@ -254,12 +258,17 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
     if batch_size is not None and batch_size < 1:
         raise ValueError('Batch size must be positive')
     full_data = data
+    streamed = 'stream_rows' in data
+    if streamed and batch_size is None:
+        raise ValueError('Streamed training requires a batch size')
+    epoch_steps = math.ceil(len(data['text']) / batch_size) if streamed else 0
     xyz = coordinate_grid(data['field']) if 'deformation_pose_transforms' in data else None
     source_recipe = data.get('source_degradation')
     orbit_recipe = data.get('orbit_sources')
-    field_block_size = 8 if high_resolution and orbit_recipe and 'training_percent' in orbit_recipe else None
+    field_block_size = 8 if high_resolution and (streamed or orbit_recipe and 'training_percent' in orbit_recipe) else None
     silhouette_recipe = data.get('silhouette_training')
     for phase,steps in phases:
+        order = None
         if phase=='joint':
             # Generated intermediates initially differ from teacher inputs.
             # Restart Adam gently to protect pretrained downstream decoders.
@@ -277,6 +286,14 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                         full_data.get('framing_recipe', {}).get('every_steps'), orbit_recipe)
                     rows = growth_batch_rows(count, full_data['growth_new_start'], batch_size,
                                              orbit_index is not None, full_data['text'].device)
+                elif streamed:
+                    epoch, batch_index = divmod(step - 1, epoch_steps)
+                    if order is None or not batch_index:
+                        generator = torch.Generator(device=full_data['text'].device)
+                        generator.manual_seed(731566 + epoch)
+                        order = torch.randperm(count, generator=generator, device=full_data['text'].device)
+                    offset = batch_index * batch_size
+                    rows = order[offset:offset + batch_size]
                 else:
                     rows = torch.randperm(count, device=full_data['text'].device)[:batch_size]
                 data = subset_training_entries(full_data, rows)
@@ -344,7 +361,7 @@ def _fit_cycle(model, data, directory, optimizer, history, phases, report_every,
                 record=dict(phase=phase,step=step,**{k:float(v.detach()) for k,v in losses.items()})
                 history.append(record)
                 print(phase,step,' '.join(f'{k}={v:.5f}' for k,v in record.items() if isinstance(v,float)),flush=True)
-                if (xyz is not None or 'framing_recipe' in data) and phase == 'post_joint' and step % report_every == 0 and step < steps:
+                if (streamed or xyz is not None or 'framing_recipe' in data) and phase == 'post_joint' and step % report_every == 0 and step < steps:
                     _save_partial(model, optimizer, directory, phase, step, history)
                 if checkpoint_policy is not CheckpointPolicy.REPORTS:
                     (directory/'progress.json').write_text(json.dumps(record,indent=2))

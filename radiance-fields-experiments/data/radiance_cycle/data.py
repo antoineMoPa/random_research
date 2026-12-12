@@ -60,7 +60,7 @@ def object_specs(root, extra_objects=(), yaw_degrees=None):
     return specs
 
 
-def surface_field(obj, side, samples=300_000, seed=731565):
+def surface_field(obj, side, samples=300_000, seed=731565, *, opacity_only=False):
     """Rasterize a one-cell-thick surface shell. Not a watertight solid inference.
 
     Mean material opacity per occupied node is opacity over reference spacing h.
@@ -71,15 +71,18 @@ def surface_field(obj, side, samples=300_000, seed=731565):
     points,face = trimesh.sample.sample_surface(mesh,samples,seed=seed)
     bary = trimesh.triangles.points_to_barycentric(mesh.triangles[face],points)
     rgba = surface_colors(obj, face, bary)
+    cells = np.rint((points+1)*(side-1)/2).astype(int).clip(0,side-1)
+    index = np.ravel_multi_index(cells.T,(side,side,side))
+    counts = np.maximum(np.bincount(index,minlength=side**3),1)
+    if opacity_only:
+        opacity = np.bincount(index, weights=rgba[:, 3], minlength=side**3) / counts
+        return torch.from_numpy(opacity.reshape(side, side, side).astype('float32'))
     normals = (mesh.vertex_normals[mesh.faces[face]]*bary[...,None]).sum(1)
     lengths = np.sqrt((normals*normals).sum(1,keepdims=True))
     unit = normals/np.maximum(lengths,1e-8)
     light = np.array([-0.4,0.8,0.6])/np.sqrt(1.16)
     rgba[:,:3] *= (0.42+0.58*np.maximum(0,unit@light))[:,None]
-    cells = np.rint((points+1)*(side-1)/2).astype(int).clip(0,side-1)
-    index = np.ravel_multi_index(cells.T,(side,side,side))
-    counts = np.bincount(index,minlength=side**3)
-    channels = [np.bincount(index,weights=rgba[:,i],minlength=side**3)/np.maximum(counts,1) for i in range(4)]
+    channels = [np.bincount(index,weights=rgba[:,i],minlength=side**3)/counts for i in range(4)]
     return torch.from_numpy(np.stack(channels,-1).reshape(side,side,side,4).astype('float32'))
 
 
@@ -92,14 +95,20 @@ def _text_encoder(root, offline):
     return tokenizer, encoder
 
 
-def embed(specs, root, offline=True):
+def embed(specs, root, offline=True, *, device='cpu'):
     tokenizer, encoder = _text_encoder(root, offline)
+    device = torch.device(device)
+    if device.type == 'cuda' and device.index is None:
+        device = torch.device('cuda', torch.cuda.current_device())
+    if next(encoder.parameters()).device != device:
+        encoder.to(device)
     tokens = tokenizer([s['description'] for s in specs],padding=True,truncation=True,max_length=128,return_tensors='pt')
+    tokens = {name: value.to(device) for name, value in tokens.items()}
     with torch.no_grad():
         hidden = encoder(**tokens).last_hidden_state
         mask = tokens['attention_mask'][...,None]
         vectors = (hidden*mask).sum(1)/mask.sum(1).clamp_min(1)
-    return vectors.clone()
+    return vectors.cpu().clone()
 
 
 def prompt_variations(specs):

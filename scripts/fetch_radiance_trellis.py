@@ -2,19 +2,24 @@
 """Fetch a small, pinned batch of TRELLIS-500K training meshes for radiance experiments."""
 
 import argparse
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import fcntl
 from functools import lru_cache
 import gzip
 import hashlib
 from io import TextIOWrapper
+from itertools import islice
 import json
 from pathlib import Path
 import re
 import struct
 import sys
+import time
 from tempfile import NamedTemporaryFile
-from urllib.error import HTTPError
+from threading import Lock, Semaphore
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -34,19 +39,68 @@ LICENSES = {
     'cc0': ('CC0-1.0', 'https://creativecommons.org/publicdomain/zero/1.0/'),
 }
 MIB = 1024 * 1024
+ANNOTATION_LOCKS = defaultdict(Lock)
+ANNOTATION_READERS = Semaphore(4)
+
+
+def open_url(url):
+    for attempt in range(4):
+        try:
+            return urlopen(url, timeout=30)
+        except HTTPError as error:
+            if error.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise
+            retry_after = error.headers.get('Retry-After', '')
+            time.sleep(int(retry_after) if retry_after.isdecimal() else 3 * (attempt + 1))
+        except (URLError, TimeoutError):
+            if attempt == 3:
+                raise
+            time.sleep(3 * (attempt + 1))
 
 
 def read_json(url, compressed=False):
-    with urlopen(url, timeout=30) as response:
+    with open_url(url) as response:
         if compressed:
             with gzip.GzipFile(fileobj=response) as unpacked:
                 return json.load(unpacked)
         return json.load(response)
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=24)
 def annotations(shard):
-    return read_json(f'{OBJAVERSE}/metadata/{shard}.json.gz', compressed=True)
+    folder = CACHE / 'annotations' / OBJAVERSE_REVISION
+    folder.mkdir(parents=True, exist_ok=True)
+    cached = folder / f'{shard}.json.gz'
+    with ANNOTATION_LOCKS[shard]:
+        if cached.exists():
+            with gzip.open(cached, 'rt', encoding='utf-8') as file:
+                return json.load(file)
+        with ANNOTATION_READERS:
+            records = download_annotations(shard)
+        with NamedTemporaryFile(dir=folder, delete=False) as output:
+            temporary = Path(output.name)
+            try:
+                output.close()
+                with gzip.open(temporary, 'wt', compresslevel=1, encoding='utf-8') as file:
+                    json.dump(records, file, ensure_ascii=False, separators=(',', ':'))
+                temporary.replace(cached)
+            finally:
+                temporary.unlink(missing_ok=True)
+        return records
+
+
+def download_annotations(shard):
+    source = read_json(f'{OBJAVERSE}/metadata/{shard}.json.gz', compressed=True)
+    records = {}
+    for uid, item in source.items():
+        if (item.get('license') not in LICENSES or item.get('isAgeRestricted')
+                or item.get('animationCount') or not 0 < (item.get('faceCount') or 0) <= 80_000):
+            continue
+        author = item.get('user') or {}
+        records[uid] = {key: item.get(key) for key in ('license', 'name', 'faceCount')}
+        records[uid]['user'] = {key: author.get(key) for key in ('displayName', 'username', 'profileUrl')}
+        records[uid]['archives'] = {'glb': {'size': ((item.get('archives') or {}).get('glb') or {}).get('size')}}
+    return records
 
 
 def rows(offset, limit):
@@ -60,7 +114,7 @@ def rows(offset, limit):
 
 
 def evaluation_hashes():
-    with urlopen(TRELLIS_EVALUATION, timeout=30) as response:
+    with open_url(TRELLIS_EVALUATION) as response:
         return {row['sha256'] for row in csv.DictReader(TextIOWrapper(response, encoding='utf-8'))}
 
 
@@ -117,7 +171,7 @@ def fetch(asset, max_bytes, validate=None):
     with NamedTemporaryFile(dir=CACHE, suffix='.glb', delete=False) as output:
         temporary = Path(output.name)
         try:
-            with urlopen(asset['source_url'], timeout=30) as response:
+            with open_url(asset['source_url']) as response:
                 size = 0
                 while chunk := response.read(1024 * 1024):
                     size += len(chunk)
@@ -223,6 +277,75 @@ def acquire(args, assets):
     raise SystemExit(f'Added {count} of {target_count} objects after scanning up to {args.max_rows} rows')
 
 
+def acquire_parallel(args, assets):
+    """Fetch bounded batches and publish the catalog atomically for a concurrent builder."""
+    original = json.loads(CATALOG.with_name('assets.json').read_text())['assets']
+    known = [*assets.values(), *original.values()]
+    names = {asset['name'].casefold() for asset in known} | {'car', 'bench', 'streetlamp'}
+    excluded = {asset['source_sha256'] for asset in known} | set(args.exclude) | evaluation_hashes()
+    paths = read_json(f'{OBJAVERSE}/object-paths.json.gz', compressed=True)
+    max_asset = args.max_asset_mib * MIB
+    max_cache = args.max_cache_mib * MIB
+    occupied = sum(path.stat().st_size for path in CACHE.glob('*.glb'))
+    count = 0
+
+    def eligible():
+        for entry in rows(args.offset, args.max_rows):
+            row = entry['row']
+            match = UID_URL.fullmatch(row.get('file_identifier') or '')
+            fingerprint = row.get('sha256')
+            if not match or not fingerprint or fingerprint in excluded:
+                continue
+            uid = match[1]
+            if uid in excluded or f'trellis-{uid}' in assets or uid not in paths:
+                continue
+            excluded.add(fingerprint)
+            yield entry, uid, paths[uid]
+
+    def download(task):
+        entry, uid, path = task
+        try:
+            metadata = annotations(path.split('/')[1]).get(uid, {})
+            asset = make_asset(entry, path, metadata, budget, None)
+            if asset is None:
+                return None
+            destination = ROOT / asset['path']
+            before = destination.stat().st_size if destination.is_file() else 0
+            fetch(asset, budget, None if args.defer_teacher_validation else validate_teacher)
+            return asset, destination.stat().st_size - before
+        except (OSError, ValueError) as error:
+            print(f'Skipping {uid}: {error}', file=sys.stderr, flush=True)
+            return None
+
+    candidates = eligible()
+    with ThreadPoolExecutor(args.workers) as pool:
+        while count < args.count:
+            batch = list(islice(candidates, min(args.workers, args.count - count)))
+            if not batch:
+                break
+            budget = min(max_asset, (max_cache - occupied) // len(batch))
+            if budget < 12:
+                raise SystemExit('TRELLIS mesh cache quota reached')
+            published = []
+            for result in pool.map(download, batch):
+                if result is None:
+                    continue
+                asset, growth = result
+                occupied += growth
+                if asset['name'].casefold() in names:
+                    asset['name'] += ' ' + asset['id'].removeprefix('trellis-')[:8]
+                names.add(asset['name'].casefold())
+                assets[asset['id']] = asset
+                published.append(asset)
+            if published:
+                save_catalog(assets)
+                count += len(published)
+                print(f'Added {count} / {args.count} assets, through TRELLIS row '
+                      f'{batch[-1][0]["row_idx"]}', flush=True)
+    if count < args.count:
+        raise SystemExit(f'Added {count} of {args.count} objects after scanning up to {args.max_rows} rows')
+
+
 def positive_int(value):
     result = int(value)
     if result < 1:
@@ -248,11 +371,16 @@ def main():
     parser.add_argument('--max-rows', type=positive_int, default=300)
     parser.add_argument('--max-asset-mib', type=positive_int, default=8)
     parser.add_argument('--max-cache-mib', type=positive_int, default=512)
+    parser.add_argument('--workers', type=positive_int, default=1)
+    parser.add_argument('--defer-teacher-validation', action='store_true',
+                        help='Validate mesh renders when building dataset rows')
     parser.add_argument('--exclude', action='append', default=[], metavar='UID_OR_SHA256',
                         help='exclude a known held-out Sketchfab UID or mesh SHA-256; repeat as needed')
     args = parser.parse_args()
     if args.offset < 0:
         parser.error('--offset must be nonnegative')
+    if (args.workers > 1 or args.defer_teacher_validation) and not args.count:
+        parser.error('Parallel acquisition options require --count')
 
     sys.path.insert(0, str(SUPPORT))
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -269,6 +397,8 @@ def main():
                 budget = min(remaining_bytes(args.max_cache_mib * MIB, asset), args.max_asset_mib * MIB)
                 fetch(asset, budget)
                 print(f'Available {key}: {asset["name"]}', flush=True)
+        elif args.workers > 1 or args.defer_teacher_validation:
+            acquire_parallel(args, assets)
         else:
             acquire(args, assets)
 
