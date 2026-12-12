@@ -25,6 +25,8 @@ def accepted_checkpoints():
         if not manifest_file.is_file():
             continue
         record = json.loads(manifest_file.read_text())
+        if record.get('config', {}).get('decoder_attention_width'):
+            continue
         tuning = directory / 'regularized/tuning-results.json'
         if tuning.is_file():
             report = json.loads(tuning.read_text())

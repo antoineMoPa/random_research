@@ -1,5 +1,6 @@
 """Architecture inspection must not perturb seeded model training."""
 import json
+from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
@@ -12,6 +13,21 @@ from radiance_cycle.final_preview import standard_report_format
 
 
 class ArchitectureTests(unittest.TestCase):
+    def test_voxel_decoder_attention_preserves_parent_and_receives_gradients(self):
+        config = Config(text_dim=12, image_side=4, field_side=4, tokens=4, width=8, heads=2, blocks=1)
+        parent = Cycle(config).eval()
+        child = Cycle(replace(config, decoder_attention_width=16)).eval()
+        missing, unexpected = child.load_state_dict(parent.state_dict(), strict=False)
+        self.assertTrue(missing and all('multiview_to_field.decoder_attention.' in key for key in missing))
+        self.assertFalse(unexpected)
+        text = torch.rand(1, config.text_dim)
+        with torch.no_grad():
+            for stage, prediction in parent(text).items():
+                torch.testing.assert_close(prediction, child(text)[stage], rtol=0, atol=0)
+        child(text)[child.field_key].mean().backward()
+        residual = child.stages[child.field_key].decoder_attention.decode[-1]
+        self.assertGreater(residual.weight.grad.abs().sum().item(), 0)
+
     def test_large_pipeline_report_caps_distinct_subjects_and_keeps_retrieval_catalog(self):
         model = torch.nn.Linear(1, 1)
         specs = [{'name': f'Object {i}', 'source_object': f'Subject {i // 2}'} for i in range(61)]

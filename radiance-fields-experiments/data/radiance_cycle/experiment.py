@@ -78,7 +78,7 @@ def train_cycle(data, config, directory, teacher_steps=300, joint_steps=700, rep
                       (('independent', teacher_steps), ('joint', joint_steps)), report_every, lr, deadline, checkpoint_policy, text_dropout)
 
 
-def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, resume=False, *, learning_rate=None, launch_deadline=None, strip_denoisers=False, batch_size=None):
+def continue_joint(data, config, checkpoint, directory, steps=1400, report_every=250, device='cpu', deadline=None, checkpoint_policy=CheckpointPolicy.REPORTS, text_dropout=0.0, resume=False, *, learning_rate=None, launch_deadline=None, strip_denoisers=False, batch_size=None, decoder_only=False):
     """Continue a completed joint fit, optionally enlarging its field stage or grid.
 
     Writes only to a separate directory; step numbers in post_joint are additional
@@ -98,6 +98,7 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
         source = json.loads((directory / 'source.json').read_text())
         if (Path(source['checkpoint']).resolve() != checkpoint or source['additional_steps'] != steps
                 or source.get('batch_size') != batch_size
+                or source.get('decoder_only', False) != decoder_only
                 or (learning_rate is not None and any(rate != learning_rate for rate in source['learning_rates']))):
             raise ValueError('The interrupted continuation has a different source or step target')
         saved = torch.load(partial, map_location=device, weights_only=True)
@@ -111,10 +112,23 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
     if saved['phase'] not in ('joint', 'post_joint'):
         raise ValueError('Post-joint training requires a joint or post-joint checkpoint')
     model = Cycle(config).to(device)
-    optimizer = torch.optim.Adam(model.parameters())
+    decoder_prefix = 'stages.multiview_to_field.decoder_attention.'
+    if decoder_only:
+        if not config.decoder_attention_width:
+            raise ValueError('Decoder-only training needs a decoder attention branch')
+        for name, parameter in model.named_parameters():
+            parameter.requires_grad_(name.startswith(decoder_prefix))
+    optimizer = torch.optim.Adam(parameter for parameter in model.parameters() if parameter.requires_grad)
+    adding_decoder = (not source_config.decoder_attention_width and config.decoder_attention_width
+                      and config == replace(source_config, decoder_attention_width=config.decoder_attention_width))
     if source_config == config:
         model.load_state_dict(saved['state'])
         optimizer.load_state_dict(saved['optimizer'])
+    elif adding_decoder:
+        missing, unexpected = model.load_state_dict(saved['state'], strict=False)
+        expected = {name for name in model.state_dict() if name.startswith(decoder_prefix)}
+        if set(missing) != expected or unexpected:
+            raise ValueError((missing, unexpected))
     elif strip_denoisers:
         if config != replace(source_config, denoiser_width=0):
             raise ValueError('Discarding denoisers must preserve the rest of the source architecture')
@@ -142,7 +156,9 @@ def continue_joint(data, config, checkpoint, directory, steps=1400, report_every
         raise TimeoutError('The experiment launch window has closed')
     directory.mkdir(parents=True, exist_ok=True)
     if not (resume and partial.is_file()):
-        metadata = dict(optimizer_restarted=True) if strip_denoisers else {}
+        metadata = dict(optimizer_restarted=True) if strip_denoisers or adding_decoder else {}
+        if decoder_only:
+            metadata['decoder_only'] = True
         (directory / 'source.json').write_text(json.dumps(dict(checkpoint=str(checkpoint),
             source_phase=saved['phase'], source_step=saved['step'], additional_steps=steps,
             started_at_epoch=started, device=str(device),

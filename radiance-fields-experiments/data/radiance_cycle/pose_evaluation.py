@@ -287,7 +287,9 @@ def evaluate(root, number, *, device='cpu', canonical_targets=False, deformation
 
     models = {str(n): load_model(n) for n in (parent, number)}
     config = models[str(number)].config
-    assert replace(models[str(parent)].config, denoiser_width=0, image_field='') == replace(config, denoiser_width=0, image_field='')
+    architecture_variants = dict(denoiser_width=0, image_field='', decoder_attention_width=0)
+    if replace(models[str(parent)].config, **architecture_variants) != replace(config, **architecture_variants):
+        raise ValueError('Parent and candidate must have compatible camera and field configurations')
     data = torch.load(restore_dataset(out / 'runs' / f'width{config.width}' / 'dataset.pt', current['dataset_sha256']),
                       map_location='cpu', weights_only=True, mmap=True)
     generator = torch.Generator().manual_seed(seed) if seed is not None else None

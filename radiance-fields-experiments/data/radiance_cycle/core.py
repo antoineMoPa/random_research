@@ -12,7 +12,7 @@ import math
 import torch
 from torch import nn
 from torch.nn import functional as F
-from .refinement import ResidualDenoiser
+from .refinement import FieldPatchAttention, ResidualDenoiser
 from .image_field import ImageField
 
 BACKGROUND = (0.068, 0.073, 0.101)
@@ -33,6 +33,7 @@ class Config:
     blocks: int = 2
     denoiser_width: int = 0
     image_field: str = ''
+    decoder_attention_width: int = 0
 
     def __post_init__(self):
         if min(self.text_dim,self.tokens,self.width,self.heads,self.blocks)<1:
@@ -45,6 +46,10 @@ class Config:
             raise ValueError('denoiser_width must be nonnegative')
         if self.image_field not in ('', 'skip', 'direct') or (self.image_field == 'direct' and self.denoiser_width):
             raise ValueError('Invalid image field configuration')
+        if self.decoder_attention_width < 0 or self.decoder_attention_width % 4 or (
+            self.decoder_attention_width and self.image_field == 'direct'
+        ):
+            raise ValueError('Multiview decoder attention width must be a nonnegative multiple of four')
 
     def shapes(self):
         s, n = self.image_side, self.field_side
@@ -78,7 +83,7 @@ class FieldWidthConfig(Config):
 
 class DenseAttention(nn.Module):
     """Dense patch maps, global attention, residual dense layers; no norm layers."""
-    def __init__(self, input_shape, output_shape, config, bounded=True):
+    def __init__(self, input_shape, output_shape, config, bounded=True, *, decoder_attention_width=0):
         super().__init__()
         self.input_shape, self.output_shape = tuple(input_shape), tuple(output_shape)
         self.tokens, self.width = config.tokens, config.width
@@ -92,6 +97,8 @@ class DenseAttention(nn.Module):
                                    nn.Linear(2*config.width,config.width)) for _ in range(config.blocks)])
         self.token_mix = nn.Linear(config.tokens, config.tokens)
         self.output = nn.Linear(config.width,self.out_chunk)
+        self.decoder_attention = (FieldPatchAttention(decoder_attention_width, config.width)
+                                  if decoder_attention_width else None)
         self.bounded = bounded
 
     def forward(self, value):
@@ -105,10 +112,12 @@ class DenseAttention(nn.Module):
             x = x+0.5*update
             x = x+0.5*dense(x)
         x = x+self.token_mix(x.transpose(1,2)).transpose(1,2)
-        y = self.output(x).flatten(1)[:,:math.prod(self.output_shape)]
+        y = self.output(x).flatten(1)[:,:math.prod(self.output_shape)].reshape(-1, *self.output_shape)
+        if self.decoder_attention is not None:
+            y = y + self.decoder_attention(x, self.output_shape[0]).permute(0, 2, 3, 4, 1)
         if self.bounded:
             y = y.sigmoid()
-        return y.reshape(-1,*self.output_shape)
+        return y
 
 class Cycle(nn.Module):
     def __init__(self, config):
@@ -118,7 +127,8 @@ class Cycle(nn.Module):
         self.field_key = 'image_to_field' if config.image_field == 'direct' else 'multiview_to_field'
         self.sequence = ('text_to_image', 'image_to_field', 'field_to_image', 'image_to_text') if config.image_field == 'direct' else STAGES
         self.stages = nn.ModuleDict({name:DenseAttention(a,b,
-            config.for_stage(name), bounded=i<4)
+            config.for_stage(name), bounded=i<4,
+            decoder_attention_width=config.decoder_attention_width if name == 'multiview_to_field' else 0)
             for i,(name,a,b) in enumerate(zip(STAGES,shapes,shapes[1:])) if name in self.sequence})
         self.image_field = ImageField(config.field_side, direct=config.image_field == 'direct') if config.image_field else None
         self.denoisers = nn.ModuleDict()

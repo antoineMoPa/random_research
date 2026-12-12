@@ -2,7 +2,7 @@
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import partial
 import json
 import math
@@ -26,7 +26,7 @@ from radiance_cycle.object_series import ERROR_KEY, physical_quality_gate
 from radiance_cycle.pose_evaluation import NOVEL
 from radiance_cycle.reporting import save_prompt_set, write_json
 from radiance_cycle.source_degradation import RECIPE as SOURCE_RECIPE
-from radiance_cycle.streamed_data import CycleRows, build_row, catalog_growth
+from radiance_cycle.streamed_data import CycleRows, build_row, catalog_growth, unique_objects
 
 PLAN = ((96, 256), (97, 512), (98, 2001), (99, 4096))
 ANCHOR = 95
@@ -193,7 +193,7 @@ def anchor_experiment():
     return base, record
 
 
-def fit_one(number, target, base, config, candidates, previous, previous_record):
+def fit_one(number, target, base, config, candidates, previous, previous_record, *, steps=None, decoder_only=False):
     out = DATA / str(number)
     run_dir = out / 'runs' / f'width{config.width}'
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -206,7 +206,7 @@ def fit_one(number, target, base, config, candidates, previous, previous_record)
     paths = [build_row(ROOT, base['config'], ROW_FOLDER, spec) for spec in additions]
     corpus = CycleRows(base, additions, paths)
     phrases = [spec['description'] for spec in new_additions]
-    text = torch.cat((prior['text'], bounded_embeddings([phrases], ROOT)[0]))
+    text = torch.cat((prior['text'], bounded_embeddings([phrases], ROOT)[0])) if phrases else prior['text']
     prompts, variants, groups = training_prompts(corpus.specs, text, read(DATA / previous_record['prompt_set']),
                                                  base['color_variants'])
     run_index = dict(specs=corpus.specs, extra_objects=base['extra_objects'], text=groups[0][1],
@@ -219,17 +219,19 @@ def fit_one(number, target, base, config, candidates, previous, previous_record)
     elif torch.load(dataset, mmap=True, weights_only=True)['specs'] != corpus.specs:
         raise ValueError(f'Experiment {number} has a different saved corpus')
     if not (ROOT / 'radiance-fields-experiments' / f'{number:06d}.ipynb').exists():
+        change = (f'Train only the new {config.decoder_attention_width}-wide 3D decoder cross-attention '
+                  f'for {steps:,} updates. ' if decoder_only else f'Train for {EPOCHS} full passes. ')
         prepare_notebook(number, f'# Experiment {number} · {target:,} training objects\n\n'
             f'Continue the full radiance cycle from Experiment {previous}. Retain the inherited objects and '
-            f'color variants for {len(corpus):,} total training entries. Train for {EPOCHS} full passes with '
-            'patterned backgrounds, source degradation, multiview corruption, and random-camera silhouette loss.', target)
-    steps = EPOCHS * math.ceil(len(corpus) / BATCH_SIZE)
+            f'color variants for {len(corpus):,} total training entries. {change}'
+            'Use patterned backgrounds, source degradation, multiview corruption, and random-camera silhouette loss.', target)
+    steps = steps if steps is not None else EPOCHS * math.ceil(len(corpus) / BATCH_SIZE)
     checkpoint = run_dir / f'post_joint-{steps:05}' / 'training.pt'
     parent_checkpoint = DATA / str(previous) / previous_record['checkpoint']
     if not checkpoint.is_file():
         model, _ = continue_joint(corpus.training_data(groups[0][1], variants), config, parent_checkpoint.parent,
             run_dir, steps=steps, report_every=100, device='cuda', checkpoint_policy=CheckpointPolicy.TRAINING_ONLY,
-            learning_rate=.0003, text_dropout=.01, resume=True, batch_size=BATCH_SIZE)
+            learning_rate=.0003, text_dropout=.01, resume=True, batch_size=BATCH_SIZE, decoder_only=decoder_only)
     else:
         model = Cycle(config).to('cuda')
         model.load_state_dict(torch.load(checkpoint, mmap=True, map_location='cpu', weights_only=True)['state'])
@@ -250,11 +252,14 @@ def fit_one(number, target, base, config, candidates, previous, previous_record)
         quality_criterion='mean', object_count=target, training_entry_count=len(corpus),
         parameters=sum(parameter.numel() for parameter in model.parameters()), prompt_set=prompt_set,
         training_batch_size=BATCH_SIZE, learning_rate=.0003, config=asdict(config))
+    if decoder_only:
+        record['trainable_parameters'] = sum(parameter.numel() for name, parameter in model.named_parameters()
+                                             if name.startswith('stages.multiview_to_field.decoder_attention.'))
     write_json(out / 'provenance.json', record)
     return model, corpus, run_index, record
 
 
-def prune_completed_checkpoints():
+def prune_completed_checkpoints(plan=PLAN):
     accepted = {}
     for path in DATA.glob('*/provenance.json'):
         if not path.parent.name.isdecimal() or int(path.parent.name) < 43:
@@ -271,7 +276,7 @@ def prune_completed_checkpoints():
     best = min(accepted, key=lambda number: mean(
         group['objects'][name]['rmse'] for group in accepted[number][1].values() for name in shared))
     keep = {accepted[best][0], accepted[max(accepted)][0]}
-    for number, _ in PLAN:
+    for number, _ in plan:
         out = DATA / str(number)
         checkpoint = out / read(out / 'provenance.json')['checkpoint']
         for path in (checkpoint, checkpoint.parent.parent / 'time-limit.pt'):
@@ -293,6 +298,8 @@ def main():
     parser.add_argument('--prepare-workers', type=int, choices=(1, 2), default=1)
     parser.add_argument('--prepare-prompts', action='store_true',
                         help='Warm the prompt embedding cache for the original-cycle runs')
+    parser.add_argument('--decoder-attention', action='store_true',
+                        help='Run Experiment 100 from the latest accepted original-cycle parent')
     args = parser.parse_args()
     ROW_FOLDER.mkdir(parents=True, exist_ok=True)
     if args.prepare_prompts:
@@ -330,14 +337,19 @@ def main():
     base, previous_record = anchor_experiment()
     config = Config.from_dict(previous_record['config'])
     previous = ANCHOR
-    for number, target in PLAN:
+    plan = PLAN
+    if args.decoder_attention:
+        config = replace(config, decoder_attention_width=16)
+        plan = ((100, len(unique_objects(base['specs']))),)
+    for number, target in plan:
         out = DATA / str(number)
         notebook = ROOT / 'radiance-fields-experiments' / f'{number:06d}.ipynb'
         complete = notebook.is_file() and json.loads(notebook.read_text())['metadata']['radiance_experiment']['status'] == 'complete'
         if complete and (out / 'index.html').is_file():
             previous_record = read(out / 'provenance.json')
         else:
-            model, corpus, index, previous_record = fit_one(number, target, base, config, candidates, previous, previous_record)
+            model, corpus, index, previous_record = fit_one(number, target, base, config, candidates, previous,
+                previous_record, steps=1200 if args.decoder_attention else None, decoder_only=args.decoder_attention)
             if not (out / 'pipeline-preview.html').is_file():
                 standard_report_format(model, dict(index, image=PreviewRows(corpus, 'image'),
                                                     multiview=PreviewRows(corpus, 'multiview')),
@@ -350,10 +362,10 @@ def main():
             from radiance_cycle.final_preview import update_unseen_field_report
             update_unseen_field_report(out / 'pipeline-preview.html')
             save_report(number, target)
-            if previous_record['quality_accepted']:
+            if previous_record['quality_accepted'] and not args.decoder_attention:
                 run('radiance-fields-experiments/model-viewer/export.py')
         previous = number
-    prune_completed_checkpoints()
+    prune_completed_checkpoints(plan)
 
 
 if __name__ == '__main__':

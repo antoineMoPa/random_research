@@ -22,6 +22,7 @@ from radiance_cycle.core import BACKGROUND, ISO, field_loss, ray_samples, render
 from radiance_cycle.image_pose import rotate_fields, translate
 from radiance_cycle.mesh import camera, camera_basis, load_object, render_mesh
 from radiance_cycle.pose_evaluation import UNSEEN, NOVEL, tomato
+from radiance_cycle.refinement import FieldPatchAttention
 from radiance_cycle.silhouette import camera_draws, mask_loss, opacity_renderer
 from radiance_cycle.source_degradation import RECIPE as SOURCE_DEGRADATION_RECIPE, degrade_sources
 
@@ -141,23 +142,6 @@ def refine_grid_logits(logits, side, *, interpolate_opacity=False):
     opacity_logit = (-torch.expm1(-optical_depth)).clamp_min(1e-8).log() + optical_depth
     return torch.cat((colors, opacity_logit), dim=1)
 
-class FieldPatchAttention(nn.Module):
-    """Decode a small grid of queries that attend to individual source patches."""
-
-    def __init__(self, width):
-        super().__init__()
-        self.queries = nn.Parameter(torch.randn(64, width) * .02)
-        self.attend = nn.MultiheadAttention(width, 4, kdim=32, vdim=32, batch_first=True)
-        self.decode = nn.Sequential(nn.Conv3d(width, width, 1), nn.GELU(), nn.Conv3d(width, 4, 3, padding=1))
-        nn.init.zeros_(self.decode[-1].weight)
-        nn.init.zeros_(self.decode[-1].bias)
-
-    def forward(self, tokens, side):
-        queries = self.queries.unsqueeze(0).expand(len(tokens), -1, -1)
-        values, _ = self.attend(queries, tokens, tokens, need_weights=False)
-        voxels = values.transpose(1, 2).reshape(len(tokens), -1, 4, 4, 4)
-        return F.interpolate(self.decode(voxels), size=side, mode='trilinear', align_corners=True)
-
 class FineOpacityRefinement(nn.Module):
     """Combine projected native pixels with a low-resolution 3D opacity correction."""
 
@@ -228,7 +212,7 @@ class LargeOpacityRefinement(nn.Module):
 class ImageToField(nn.Module):
     def __init__(self, adapter=0, refinement_widths=(), field_side=16, fine_widths=(), pixel_widths=(),
                  mask_blocks=(), attention_widths=(), output_blocks=(), support_blocks=(), color_blocks=(),
-                 foreground_blocks=(), monochrome=False, large_refinement=False):
+                 foreground_blocks=(), monochrome=False, large_refinement=False, decoder_attention_width=0):
         super().__init__()
         self.monochrome = monochrome
         self.patch = nn.Conv2d(3, 32, 4, stride=4)
@@ -261,6 +245,8 @@ class ImageToField(nn.Module):
             FineOpacityRefinement(*block[:2]) if block[1] > 64
             else SpatialRefinement(block[0], block[1], use_pixels=True) for block in output_blocks
         )
+        self.decoder_attention = (FieldPatchAttention(decoder_attention_width, channels=1)
+                                  if decoder_attention_width else None)
 
     def refine_output(self, logits, patches, pixels):
         for refinement, image_side, interpolate_opacity in zip(
@@ -328,6 +314,11 @@ class ImageToField(nn.Module):
             if return_parent:
                 with torch.no_grad():
                     parent_logits = self.refine_output(parent_logits, patches, output_pixels)
+        if self.decoder_attention is not None:
+            residual = self.decoder_attention(tokens, self.output_side)
+            logits = torch.cat((logits[:, :3], logits[:, 3:] + residual), dim=1)
+            if return_parent:
+                parent_logits = torch.cat((parent_logits[:, :3], parent_logits[:, 3:] + residual.detach()), dim=1)
         field = self.decode_field(logits)
         if return_parent:
             parent_field = self.decode_field(parent_logits)
@@ -1110,6 +1101,8 @@ def main():
     parser.add_argument('--pixel-grow', type=int, default=0, help='Append a block conditioned on local input pixels')
     parser.add_argument('--widen-pixel', type=int, default=0, help='Add hidden channels to the last pixel block')
     parser.add_argument('--attention-grow', type=int, default=0, help='Add field queries that attend to image patches')
+    parser.add_argument('--decoder-attention-width', type=int, default=0,
+                        help='Add 3D cross-attention to the final voxel opacity logits')
     parser.add_argument('--output-grow', type=int, default=0, help='Append a block after the accepted field output')
     parser.add_argument('--large-refinement', action='store_true',
                         help='Add the native 128-pixel transformer and 32³ opacity decoder')
@@ -1238,6 +1231,7 @@ def main():
     color_blocks = []
     foreground_blocks = []
     attention_widths = []
+    decoder_attention_width = 0
     output_blocks = []
     parent_side = 16
     adapter = args.adapter
@@ -1254,6 +1248,7 @@ def main():
         color_blocks = list(old.get('color_blocks', ()))
         foreground_blocks = list(old.get('foreground_blocks', ()))
         attention_widths = list(old.get('attention_widths', ()))
+        decoder_attention_width = old.get('decoder_attention_width', 0)
         output_blocks = list(old.get('output_blocks', ()))
         parent_side = old.get('field_side', 16)
         adapter = old.get('adapter', 0) or adapter
@@ -1267,6 +1262,10 @@ def main():
         if args.attention_grow % 4 or args.grow or args.fine_grow or args.pixel_grow or args.widen_pixel:
             parser.error('Attention width must be a multiple of four and grow on its own')
         attention_widths.append(args.attention_grow)
+    if args.decoder_attention_width:
+        if args.decoder_attention_width < 0 or args.decoder_attention_width % 4 or decoder_attention_width:
+            parser.error('A new decoder attention branch needs a positive width divisible by four')
+        decoder_attention_width = args.decoder_attention_width
     old_pixel_width = None
     if args.widen_pixel:
         if not pixel_widths or args.grow or args.fine_grow or args.pixel_grow:
@@ -1330,6 +1329,7 @@ def main():
         parser.error('An output side requires an appended output block')
     if args.freeze_parent and (old is None or not (args.grow or args.fine_grow or args.pixel_grow
                                                   or args.widen_pixel or args.attention_grow or args.output_grow
+                                                  or args.decoder_attention_width
                                                   or args.large_refinement or args.tune_large_refinement
                                                   or args.tune_output_refinement)):
         parser.error('Freezing the parent requires a checkpoint and an appended or widened block')
@@ -1355,7 +1355,8 @@ def main():
     loss_for_field = opacity_field_loss if monochrome else field_loss
     model = ImageToField(adapter, widths, field_side, fine_widths, pixel_widths, mask_blocks,
                          attention_widths, output_blocks, support_blocks, color_blocks, foreground_blocks,
-                         monochrome=monochrome, large_refinement=large_refinement)
+                         monochrome=monochrome, large_refinement=large_refinement,
+                         decoder_attention_width=decoder_attention_width)
     tuned_block = None
     tensor_bytes = sum(value.numel() * value.element_size() for value in model.state_dict().values())
     if tensor_bytes >= model_byte_limit:
@@ -1374,6 +1375,8 @@ def main():
             allowed.append(f'pixel_refinements.{len(pixel_widths) - 1}.')
         if args.attention_grow:
             allowed.append(f'field_attention.{len(attention_widths) - 1}.')
+        if args.decoder_attention_width:
+            allowed.append('decoder_attention.')
         if args.output_grow:
             allowed.append(f'output_refinements.{len(output_blocks) - 1}.')
         if args.large_refinement:
@@ -1478,6 +1481,8 @@ def main():
 
     if args.sequence_control:
         recipe_snapshot = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
+        if not args.decoder_attention_width:
+            recipe_snapshot.pop('decoder_attention_width')
         sources = {}
         source_paths = [args.parent, ROOT / args.source_dataset]
         if args.overfit_study:
@@ -1695,6 +1700,7 @@ def main():
                         support_blocks=support_blocks,
                         color_blocks=color_blocks, foreground_blocks=foreground_blocks,
                         monochrome=monochrome, large_refinement=large_refinement,
+                        decoder_attention_width=decoder_attention_width,
                         training_objects=names), pending)
         checkpoint_bytes = pending.stat().st_size
         if checkpoint_bytes > model_byte_limit:
@@ -1717,6 +1723,7 @@ def main():
                 color_blocks=color_blocks, project_source_color=args.project_source_color,
                 foreground_blocks=foreground_blocks, foreground_opacity=args.foreground_opacity,
                 attention_widths=attention_widths,
+                decoder_attention_width=decoder_attention_width,
                 output_blocks=output_blocks, output_side=output_side, input_side=model.input_side,
                 training_render_side=render_side,
                 interpolate_opacity=args.interpolate_opacity,

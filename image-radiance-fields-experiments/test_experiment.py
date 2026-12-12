@@ -36,6 +36,18 @@ def test_output_and_gradient():
     field.mean().backward()
     assert model.patch.weight.grad is not None
 
+
+def test_decoder_attention_preserves_output_and_learns_opacity():
+    parent = experiment.ImageToField(monochrome=True).eval()
+    child = experiment.ImageToField(monochrome=True, decoder_attention_width=16).eval()
+    missing, unexpected = child.load_state_dict(parent.state_dict(), strict=False)
+    assert missing and all(key.startswith('decoder_attention.') for key in missing) and not unexpected
+    image = torch.rand(1, 64, 64, 3)
+    with torch.no_grad():
+        assert torch.equal(parent(image), child(image))
+    child(image)[..., 3].mean().backward()
+    assert child.decoder_attention.decode[-1].weight.grad.abs().sum() > 0
+
 def test_added_capacity_preserves_parent():
     torch.manual_seed(1)
     parent = experiment.ImageToField().eval()

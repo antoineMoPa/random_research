@@ -1,9 +1,29 @@
 """Local residual denoisers shared across camera tiles and voxel coordinates."""
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 
 RADII = (1, 4)
+
+
+class FieldPatchAttention(nn.Module):
+    """Decode a coarse 4³ query grid from scene tokens into a voxel-logit residual."""
+
+    def __init__(self, width, token_width=32, channels=4):
+        super().__init__()
+        self.queries = nn.Parameter(torch.randn(64, width) * .02)
+        self.attend = nn.MultiheadAttention(width, 4, kdim=token_width, vdim=token_width, batch_first=True)
+        self.decode = nn.Sequential(nn.Conv3d(width, width, 1), nn.GELU(),
+                                    nn.Conv3d(width, channels, 3, padding=1))
+        nn.init.zeros_(self.decode[-1].weight)
+        nn.init.zeros_(self.decode[-1].bias)
+
+    def forward(self, tokens, side):
+        queries = self.queries.unsqueeze(0).expand(len(tokens), -1, -1)
+        values, _ = self.attend(queries, tokens, tokens, need_weights=False)
+        voxels = values.transpose(1, 2).reshape(len(tokens), -1, 4, 4, 4)
+        return F.interpolate(self.decode(voxels), size=side, mode='trilinear', align_corners=True)
 
 
 class ResidualDenoiser(nn.Module):
