@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D latent experiments</title>
+<style>
+body { background: #f1f1f1; }
+.content { max-width: 1024px; margin-inline: auto; }
+</style>
+</head>
+<body>
+<div class="content">
+<h1>3D latent experiments</h1>
+<p><a href="model-report.html">Model walkthrough and validation audit</a></p>
+<p><a href="pipeline_example.py">Runnable mesh-to-image pipeline example</a></p>
+<ul>
+  <li><a href="000020.py">000020 · One token per voxel</a> · <a href="voxel_attention.py">Layers</a> · <a href="../data/3d-latents/000020/report.html">Isometric comparison</a></li>
+  <li><a href="000019.py">000019 · Patch-free RGBA autoencoder</a> · <a href="conv_voxel.py">Layers</a> · <a href="../data/3d-latents/000019/report.html">Isometric comparison</a></li>
+  <li><a href="000018.py">000018 · Cross-patch 3D convolutions</a> · <a href="../data/3d-latents/000018/report.html">Seam comparison</a> · <a href="../data/3d-latents/000018/control/standard_report_format.html">Filtered 000017</a> · <a href="voxel_artifacts.py">Inference code</a></li>
+  <li><a href="000017.py">000017 · RGBA voxels with shared transformers</a> · <a href="../data/3d-latents/000017/report.html">Isometric comparison</a></li>
+  <li><a href="000016.py">000016 · Shared encoder and decoder weights</a> · <a href="../data/3d-latents/000016/report.html">Report</a></li>
+  <li><a href="000015.py">000015 · Random points, mesh UDF + RGBA and image to latent</a> · <a href="../data/3d-latents/000015/report.html">Report</a> · <a href="mesh_udf.py">Sampler</a></li>
+  <li><a href="000014.py">000014 · SDF + RGBA to latent and image to latent</a> · <a href="../data/3d-latents/000014/voxel2voxel/standard_report_format.html">Voxel report</a> · <a href="../data/3d-latents/000014/image2voxel/standard_report_format.html">Image report</a></li>
+  <li><a href="000013.py">000013 · Global code only</a> · <a href="../data/3d-latents/000013/voxel2voxel/standard_report_format.html">Voxel report</a> · <a href="../data/3d-latents/000013/image2voxel/standard_report_format.html">Image report</a></li>
+  <li><a href="../data/3d-latents/000012/standard_report_format.html">000012 · RGB seam correction</a> · <a href="000012.py">Python script</a></li>
+  <li><a href="000011.py">000011 · Explicit voxel and image training pipeline</a> · <a href="../data/3d-latents/000011/voxel2voxel/standard_report_format.html">Voxel report</a> · <a href="../data/3d-latents/000011/image2voxel/standard_report_format.html">Image report</a></li>
+  <li><a href="../data/3d-latents/000010/standard_report_format.html">000010 · Filled-volume image to 3D</a> · <a href="000010.py">Python script</a></li>
+  <li><a href="../data/3d-latents/000009/standard_report_format.html">000009 · Filled-volume autoencoder</a> · <a href="000009.py">Python script</a></li>
+  <li><a href="../data/3d-latents/000008/standard_report_format.html">000008 · Wider global code · Image to 3D</a> · <a href="000008.py">Python script</a></li>
+  <li><a href="../data/3d-latents/000007/standard_report_format.html">000007 · Wider global code · Voxel autoencoder</a> · <a href="000007.py">Python script</a></li>
+  <li><a href="../data/3d-latents/000006/standard_report_format.html">000006 · Regional image to 3D</a> · <a href="000006.py">Python script</a></li>
+  <li><a href="../data/3d-latents/000005/standard_report_format.html">000005 · Regional voxel autoencoder</a> · <a href="000005.py">Python script</a></li>
+  <li><a href="../data/3d-latents/000004/standard_report_format.html">000004 · Spatial image to 3D</a> · <a href="000004.py">Python script</a></li>
+  <li><a href="../data/3d-latents/000003/standard_report_format.html">000003 · Spatial voxel autoencoder</a> · <a href="000003.py">Python script</a></li>
+  <li><a href="../data/3d-latents/000002/standard_report_format.html">000002 · Baseline image to 3D</a> · <a href="000002.py">Python script</a></li>
+  <li><a href="../data/3d-latents/000001/standard_report_format.html">000001 · Baseline voxel autoencoder</a> · <a href="000001.py">Python script</a></li>
+</ul>
+</div>
+</body>
+</html>

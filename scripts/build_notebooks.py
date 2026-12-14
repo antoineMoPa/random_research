@@ -127,33 +127,83 @@ def notebook_targets(root):
     return targets
 
 
+def report_index(folder, filename, title):
+    """Include saved reports even when the numbered notebook has been retired."""
+    data = folder / 'data'
+    reports = sorted((page for page in data.glob(f'*/{filename}') if page.parent.name.isdecimal()),
+                     key=lambda page: int(page.parent.name), reverse=True)
+    if not reports:
+        return None
+    index = data / 'index.html'
+    lines = ['<!doctype html><html lang="en"><meta charset="utf-8">',
+             '<meta name="viewport" content="width=device-width, initial-scale=1">',
+             f'<title>{title}</title>',
+             '<style>body{background:#f1f1f1}main{max-width:1024px;margin:auto}</style>',
+             '<main><a href="../../index.html">Research home</a>',
+             f'<h1>{title}</h1>', '<ul>']
+    for page in reports:
+        number = int(page.parent.name)
+        links = [f'<a href="{relative_url(page, data)}">Experiment {number}</a>']
+        for suffix, label in [('py', 'Python script'), ('ipynb', 'Notebook')]:
+            source = folder / f'{number:06}.{suffix}'
+            if source.is_file():
+                links.append(f'<a href="{relative_url(source, data)}">{label}</a>')
+        lines.append('  <li>' + ' · '.join(links) + '</li>')
+    atomic_write(index, '\n'.join([*lines, '</ul></main></html>', '']))
+    return index
+
+
 def update_index(root, entries):
     catalog = root / 'experiments/index.html'
-    viewer = root / 'radiance-fields-experiments/model-viewer/index.html'
+    radiance = root / 'radiance-fields-experiments'
+    viewer = radiance / 'model-viewer/index.html'
     viewer_available = viewer.is_file()
+    studies = []
+    for label, folder in [('Object count 1', 'object-sweep'), ('Object count 2', 'object-sweep-2'),
+                          ('Object count 3', 'object-sweep-3'), ('Learning rates and steps', 'training-sweep'),
+                          ('Model sizes', 'sweep')]:
+        page = radiance / 'data' / folder / 'index.html'
+        if page.is_file():
+            studies.append((label, page))
+
+    def study_links(directory):
+        return ' · '.join(f'<a href="{relative_url(page, directory)}">{label}</a>' for label, page in studies)
+
+    collections = [('3D latent experiments', root / '3d-latents-experiments/index.html')]
+    for folder, filename, title in [
+        ('radiance-fields-experiments', 'index.html', 'Radiance field experiments'),
+        ('image-radiance-fields-experiments', 'standard_report_format.html', 'Image-to-radiance-field experiments'),
+    ]:
+        collections.append((title, report_index(root / folder, filename, title)))
+    collections = [(title, path) for title, path in collections if path and path.is_file()]
+    sdf = [entry for entry in entries if entry[1].stem.startswith('neural-sdf')]
+    hover = root / 'pages/3d_games_and_rendering_research/neural-sdf.html'
     lines = ['<!doctype html>', '<html lang="en">', '<head>',
              '  <meta charset="utf-8">', '  <meta name="viewport" content="width=device-width, initial-scale=1">',
-             '  <title>Notebook experiments · Random research</title>',
+             '  <title>3D object autoencoders · Random research</title>',
              '  <style>body{color-scheme:light dark;font:1rem/1.55 system-ui,sans-serif;max-width:64rem;margin:3rem auto;padding:0 1rem}h1{line-height:1.2}li{margin:.6rem 0}small{opacity:.75}</style>',
              '</head>', '<body><main>', '  <nav><a href="../index.html">Research home</a></nav>',
-             '  <h1>Notebook experiments</h1>',
+             '  <h1>3D object autoencoders</h1>',
              '  <p>Open saved results or download a notebook to run locally. Numbered versions are listed in order.</p>']
-    groups = [('Radiance fields', True), ('Other notebooks', False)]
+    for title, path in collections:
+        lines.append(f'  <p><a href="{relative_url(path, catalog.parent)}">{title}</a></p>')
+    groups = [('Radiance fields', True), ('Neural SDF', False), ('Other notebooks', False)]
     legacy_titles = {'neural-radiance-cycle.ipynb': 'Radiance cycle · original three-object baseline'}
     for heading, numbered in groups:
         group = [entry for entry in sorted(entries, key=entry_order)
-                 if (entry[1].parent.name == 'radiance-fields-experiments') == numbered]
+                 if (entry[1].parent.name == 'radiance-fields-experiments') == numbered
+                 and (entry in sdf) == (heading == 'Neural SDF')]
         if not group:
             continue
-        lines += [f'  <section><h2>{heading}</h2>']
+        anchor = ' id="neural-sdf"' if heading == 'Neural SDF' else ''
+        lines.append(f'  <section{anchor}><h2>{heading}</h2>')
+        if heading == 'Neural SDF' and hover.is_file():
+            lines.append(f'    <p><a href="{relative_url(hover, catalog.parent)}">Neural SDF for the hover van</a></p>')
         if numbered:
             if viewer_available:
                 lines.append(f'    <p><a href="{relative_url(viewer, catalog.parent)}">Open the radiance model viewer</a></p>')
-            reports = [('Latest object-count continuation', 'object-sweep-3'), ('Object-count continuation', 'object-sweep-2'), ('Object-count study', 'object-sweep'), ('Learning rates and steps', 'training-sweep'),
-                       ('Model sizes', 'sweep')]
-            links = [f'<a href="{relative_url(root/"radiance-fields-experiments/data"/folder/"index.html",catalog.parent)}">{title}</a>'
-                     for title,folder in reports if (root/'radiance-fields-experiments/data'/folder/'index.html').exists()]
-            if links:lines.append('    <p>'+' · '.join(links)+'</p>')
+            if studies:
+                lines.append('    <p>' + study_links(catalog.parent) + '</p>')
         lines.append('    <ul>')
         for title, source, output in group:
             title = legacy_titles.get(source.name, title)
@@ -161,6 +211,22 @@ def update_index(root, entries):
             pending = '' if output.exists() else ' · results pending'
             lines.append(f'      <li><a href="{relative_url(result_target,catalog.parent)}">{escape(title)}</a>{pending} '
                          f'<small>(<a href="{relative_url(source,catalog.parent)}" download>notebook</a>)</small></li>')
+        if numbered:
+            for script in sorted(radiance.glob('[0-9]*.py')):
+                if not script.stem.isdecimal():
+                    continue
+                number = int(script.stem)
+                report = script.parent / 'data' / str(number) / 'index.html'
+                if report.is_file():
+                    title = f'Experiment {number}'
+                    if number in (101, 102, 103, 104, 105):
+                        count = 8192 if number == 105 else 4096
+                        title += f' · {count:,} objects · 1,024-value radiance latent'
+                        title += {101: ' · 12 passes', 102: ' · 9 passes',
+                                  103: ' · 92 MB · 9 passes', 104: ' · 92 MB · 25% more steps',
+                                  105: ' · 92 MB · 7,759 field steps'}[number]
+                    lines.append(f'      <li><a href="{relative_url(report, catalog.parent)}">{title}</a>'
+                                 f' · <a href="{relative_url(script, catalog.parent)}">Python script</a></li>')
         lines += ['    </ul>', '  </section>']
     archive = root/'pages/graveyard/neural-radiance-cycle.html'
     if archive.exists():
@@ -174,10 +240,18 @@ def update_index(root, entries):
     index = root / 'index.html'
     text = index.read_text(encoding='utf-8')
     section_lines = [START, '    <section aria-labelledby="notebooks-title">',
-        '      <h2 id="notebooks-title">Notebook experiments</h2>',
-        '      <p><a href="experiments/index.html">Browse all notebooks and saved results</a></p>']
+                     '      <h2 id="notebooks-title">3D object autoencoders</h2>', '      <ul>']
+    links = [(title, relative_url(path, root)) for title, path in collections]
+    if sdf:
+        links.append(('Neural signed distance fields (SDF)', 'experiments/index.html#neural-sdf'))
+    links.append(('All experiments and saved results', 'experiments/index.html'))
     if viewer_available:
-        section_lines.append(f'      <p><a href="{relative_url(viewer, index.parent)}">Open the radiance model viewer</a></p>')
+        links.append(('Radiance model viewer', relative_url(viewer, root)))
+    for title, href in links:
+        section_lines.append(f'        <li><a href="{href}">{title}</a></li>')
+    if studies:
+        section_lines.append(f'        <li>Radiance field studies · {study_links(root)}</li>')
+    section_lines.append('      </ul>')
     section = '\n'.join([*section_lines, '    </section>', END])
     if START in text and END in text:
         start, end = text.index(START), text.index(END) + len(END)

@@ -1,3 +1,5 @@
+import { imageCode, fieldCode, decodeCode } from './latent-field.js';
+let lastField;
 import { readExperimentWeights } from './weight-cache.js';
 import { denoise } from './denoiser.js';
 import { imageConditionedField } from './image-field.js';
@@ -73,7 +75,7 @@ function stage(input,name,outputSize) {
  for(let t=0;t<T;t++)for(let j=0;j<W;j++){let v=mb[t];for(let s=0;s<T;s++)v+=mw[t*T+s]*x[s*W+j];mixed[t*W+j]=x[t*W+j]+v;}
  const y=linear(mixed,get('output.weight'),get('output.bias'),W,outchunk);for(let i=0;i<y.length;i++)y[i]=1/(1+Math.exp(-y[i]));return y.slice(0, outputSize);
 }
-self.onmessage = async ({ data: { embedding, image, manifest } }) => {
+self.onmessage = async ({ data: { embedding, image, manifest, reencode } }) => {
   try {
     await load(manifest);
     const fromImage = image !== undefined;
@@ -82,6 +84,14 @@ self.onmessage = async ({ data: { embedding, image, manifest } }) => {
       image = stage(embedding, 'text_to_image', manifest.config.image_side ** 2 * 3);
     }
     const {image_field: imageField, image_side: imageSide, field_side: fieldSide} = manifest.config;
+    if (imageField === 'latent101') {
+      self.postMessage({status: 'Decoding 1,024 latent values…'});
+      const code = reencode ? fieldCode(lastField, tensors) : imageCode(image, tensors);
+      lastField = decodeCode(code, tensors);
+      const field = lastField.slice();
+      self.postMessage({image, field, fieldSide, fromImage, code, reencode}, [image.buffer, field.buffer, code.buffer]);
+      return;
+    }
     if (imageField === 'direct') {
       self.postMessage({ status: 'Running image → radiance field…' });
       const field = imageConditionedField(image, null, {imageSide, fieldSide}, name => tensors[`image_field.${name}`]);

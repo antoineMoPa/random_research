@@ -25,6 +25,9 @@ def accepted_checkpoints():
         if not manifest_file.is_file():
             continue
         record = json.loads(manifest_file.read_text())
+        # 101 uses a separate, explicitly selectable manifest and executor.
+        if record.get('viewer') == 'experimental':
+            continue
         if record.get('config', {}).get('decoder_attention_width'):
             continue
         tuning = directory / 'regularized/tuning-results.json'

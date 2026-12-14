@@ -8,11 +8,17 @@ function modelWeightsURL(model) {
 }
 
 export async function loadModelManifest() {
-  for (const path of ['published/local-weights.json', 'published/weights.json', 'weights.json']) {
-    const response = await fetch(new URL(path, import.meta.url), { cache: 'no-store' });
-    if (response.ok) return response.json();
-  }
-  throw Error('Cannot load the model manifest');
+  // Promote one evaluated checkpoint for all viewer links, including old bookmarks.
+  const base = new URL('published/', import.meta.url);
+  const choice = await fetch(new URL('recommended.json', base), { cache: 'no-store' });
+  if (!choice.ok) throw Error('Cannot load the recommended model.');
+  const { experiment } = await choice.json();
+  if (!Number.isSafeInteger(experiment)) throw Error('Invalid model selection.');
+  const response = await fetch(new URL(`latent-${experiment}.json`, base), { cache: 'no-store' });
+  if (!response.ok) throw Error(`Experiment ${experiment} weights are unavailable.`);
+  const manifest = await response.json();
+  if (manifest.experiment !== experiment) throw Error('Model manifest mismatch.');
+  return manifest;
 }
 
 async function openWeightCache() {

@@ -3,16 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Notebook experiments · Random research</title>
+  <title>3D object autoencoders · Random research</title>
   <style>body{color-scheme:light dark;font:1rem/1.55 system-ui,sans-serif;max-width:64rem;margin:3rem auto;padding:0 1rem}h1{line-height:1.2}li{margin:.6rem 0}small{opacity:.75}</style>
 </head>
 <body><main>
   <nav><a href="../index.html">Research home</a></nav>
-  <h1>Notebook experiments</h1>
+  <h1>3D object autoencoders</h1>
   <p>Open saved results or download a notebook to run locally. Numbered versions are listed in order.</p>
+  <p><a href="../3d-latents-experiments/index.html">3D latent experiments</a></p>
+  <p><a href="../radiance-fields-experiments/data/index.html">Radiance field experiments</a></p>
+  <p><a href="../image-radiance-fields-experiments/data/index.html">Image-to-radiance-field experiments</a></p>
   <section><h2>Radiance fields</h2>
     <p><a href="../radiance-fields-experiments/model-viewer/index.html">Open the radiance model viewer</a></p>
-    <p><a href="../radiance-fields-experiments/data/object-sweep-3/index.html">Latest object-count continuation</a> · <a href="../radiance-fields-experiments/data/object-sweep-2/index.html">Object-count continuation</a> · <a href="../radiance-fields-experiments/data/object-sweep/index.html">Object-count study</a> · <a href="../radiance-fields-experiments/data/training-sweep/index.html">Learning rates and steps</a> · <a href="../radiance-fields-experiments/data/sweep/index.html">Model sizes</a></p>
+    <p><a href="../radiance-fields-experiments/data/object-sweep/index.html">Object count 1</a> · <a href="../radiance-fields-experiments/data/object-sweep-2/index.html">Object count 2</a> · <a href="../radiance-fields-experiments/data/object-sweep-3/index.html">Object count 3</a> · <a href="../radiance-fields-experiments/data/training-sweep/index.html">Learning rates and steps</a> · <a href="../radiance-fields-experiments/data/sweep/index.html">Model sizes</a></p>
     <ul>
       <li><a href="../radiance-fields-experiments/data/1/index.html">Radiance fields · experiment 1 — locked width-48 baseline</a> <small>(<a href="../radiance-fields-experiments/000001.ipynb" download>notebook</a>)</small></li>
       <li><a href="../radiance-fields-experiments/data/11/index.html">Radiance fields · experiment 11 — 5 objects</a> <small>(<a href="../radiance-fields-experiments/000011.ipynb" download>notebook</a>)</small></li>
@@ -30,12 +33,21 @@
       <li><a href="../radiance-fields-experiments/data/98/index.html">Experiment 98 · 2,001 training objects</a> <small>(<a href="../radiance-fields-experiments/000098.ipynb" download>notebook</a>)</small></li>
       <li><a href="../radiance-fields-experiments/data/99/index.html">Experiment 99 · 4,096 training objects</a> <small>(<a href="../radiance-fields-experiments/000099.ipynb" download>notebook</a>)</small></li>
       <li><a href="../radiance-fields-experiments/data/100/index.html">Experiment 100 · 172 training objects</a> <small>(<a href="../radiance-fields-experiments/000100.ipynb" download>notebook</a>)</small></li>
+      <li><a href="../radiance-fields-experiments/data/101/index.html">Experiment 101 · 4,096 objects · 1,024-value radiance latent · 12 passes</a> · <a href="../radiance-fields-experiments/000101.py">Python script</a></li>
+      <li><a href="../radiance-fields-experiments/data/102/index.html">Experiment 102 · 4,096 objects · 1,024-value radiance latent · 9 passes</a> · <a href="../radiance-fields-experiments/000102.py">Python script</a></li>
+      <li><a href="../radiance-fields-experiments/data/103/index.html">Experiment 103 · 4,096 objects · 1,024-value radiance latent · 92 MB · 9 passes</a> · <a href="../radiance-fields-experiments/000103.py">Python script</a></li>
+      <li><a href="../radiance-fields-experiments/data/104/index.html">Experiment 104 · 4,096 objects · 1,024-value radiance latent · 92 MB · 25% more steps</a> · <a href="../radiance-fields-experiments/000104.py">Python script</a></li>
+    </ul>
+  </section>
+  <section id="neural-sdf"><h2>Neural SDF</h2>
+    <p><a href="../pages/3d_games_and_rendering_research/neural-sdf.html">Neural SDF for the hover van</a></p>
+    <ul>
+      <li><a href="../pages/notebooks/neural-sdf-pytorch.html">Neural SDF · PyTorch</a> <small>(<a href="../notebooks/neural-sdf-pytorch.ipynb" download>notebook</a>)</small></li>
+      <li><a href="../pages/notebooks/neural-sdf-multi-object.html">One Neural SDF · three objects selected by text vectors</a> <small>(<a href="../notebooks/neural-sdf-multi-object.ipynb" download>notebook</a>)</small></li>
     </ul>
   </section>
   <section><h2>Other notebooks</h2>
     <ul>
-      <li><a href="../pages/notebooks/neural-sdf-pytorch.html">Neural SDF · PyTorch</a> <small>(<a href="../notebooks/neural-sdf-pytorch.ipynb" download>notebook</a>)</small></li>
-      <li><a href="../pages/notebooks/neural-sdf-multi-object.html">One Neural SDF · three objects selected by text vectors</a> <small>(<a href="../notebooks/neural-sdf-multi-object.ipynb" download>notebook</a>)</small></li>
       <li><a href="../pages/notebooks/neural-radiance-cycle.html">Radiance cycle · original three-object baseline</a> <small>(<a href="../notebooks/neural-radiance-cycle.ipynb" download>notebook</a>)</small></li>
     </ul>
   </section>

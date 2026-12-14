@@ -22,6 +22,21 @@ function paint(canvas, values, tileHeight = canvas.height) {
 }
 const canvas=$('#volume'), gl=canvas.getContext('webgl2'); let yaw=139*Math.PI/180,pitch=35.264*Math.PI/180,zoom=1;
 let draw=()=>{};
+let lastImage, lastCode;
+const roundtrip = $('#latent-roundtrip'), saveCode = $('#latent-save');
+roundtrip.onclick = async () => {
+  if (button.disabled || !lastImage) return;
+  button.disabled = roundtrip.disabled = true;
+  worker.postMessage({manifest: await modelManifest, image: lastImage, reencode: true});
+};
+saveCode.onclick = async () => {
+  const { experiment } = await modelManifest;
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(Array.from(lastCode))], {type:'application/json'}));
+  link.download = `radiance-${experiment}-latent.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
 if(gl){
  const vs=`#version 300 es
  in vec2 p; void main(){gl_Position=vec4(p,0,1);}`;
@@ -74,7 +89,19 @@ if(gl){
      button.disabled = false;
      return;
    }
-   $('#result-image-title').textContent = data.fromImage ? 'Image prompt' : 'First impression';
+   if (data.code) {
+     lastImage = data.image;
+     lastCode = data.code;
+     roundtrip.disabled = saveCode.disabled = false;
+     $('#latent-source').textContent = (data.reencode ? 'Field encoder' : 'Image encoder') +
+       ' · Blue is negative, orange is positive. Brighter values have larger magnitude.';
+     const ctx = $('#latent-map').getContext('2d');
+     lastCode.forEach((v, i) => {
+       ctx.fillStyle = 'hsl(' + (v < 0 ? 210 : 30) + ' 90% ' + (10 + Math.min(65, Math.abs(v) * 24)) + '%)';
+       ctx.fillRect(i % 64 * 8, Math.floor(i / 64) * 6, 8, 6);
+     });
+   }
+   if (!data.reencode) $('#result-image-title').textContent = data.fromImage ? 'Image prompt' : 'First impression';
    paint($('#image'), data.image);
    const views = $('#views');
    views.closest('.panel').hidden = !data.views;
@@ -113,6 +140,7 @@ const confirmation = $('#download-confirmation');
 const promptForm = $('#prompt-form');
 const promptInput = $('#prompt');
 const promptPicker = $('#experiment-prompts');
+const examples = $('#examples');
 const imageInput = $('#prompt-image');
 const imagePreview = $('#image-preview');
 const pasteImage = $('#paste-image');
@@ -122,21 +150,16 @@ let promptImage, previewUrl, imageSelection = 0;
 let experimentDownloadApproved = false;
 let encoderDownloadApproved = false;
 const modelManifest = loadModelManifest().then(model => {
-  $('#views').closest('.panel').hidden = model.config?.image_field === 'direct';
-  if (model.experiment) {
-    const label = `Experiment ${model.experiment}${model.tuned ? ' · regularized' : ''}`;
-    $('#model-label').textContent = label;
-    const experimentLink = $('#experiment-link');
-    const report = `../data/${model.experiment}/${model.tuned ? 'regularized/' : ''}index.html`;
-    experimentLink.href = `../${String(model.experiment).padStart(6, '0')}.ipynb`;
-    experimentLink.textContent = `← ${label}`;
-    fetch(report, { method: 'HEAD' }).then(response => {
-      if (response.ok) experimentLink.href = report;
-    }).catch(() => {});
-    if (model.prompts?.length) {
-      promptPicker.replaceChildren(new Option('Choose an object', ''), ...model.prompts.map(
-        prompt => new Option(prompt.name, prompt.description)));
-    }
+  $('#latent-tools').hidden = false;
+  setupExamples(model.experiment).catch(() => { $('#example-picker').hidden = true; });
+  $('#views').closest('.panel').hidden = true;
+  $('#model-label').textContent = `Experiment ${model.experiment}`;
+  const experimentLink = $('#experiment-link');
+  experimentLink.href = `../data/${model.experiment}/index.html`;
+  experimentLink.textContent = '← Report';
+  if (model.prompts?.length) {
+    promptPicker.replaceChildren(new Option('Choose an object', ''), ...model.prompts.map(
+      prompt => new Option(prompt.name, prompt.description)));
   }
   return model;
 }).catch(error => {
@@ -152,7 +175,36 @@ promptInput.addEventListener('input', () => {
   promptPicker.value = promptInput.value;
   if (promptPicker.selectedIndex < 0) promptPicker.selectedIndex = 0;
 });
-function setPromptImage(file) {
+async function setupExamples(experiment) {
+  const base = `../data/${experiment}/`;
+  const rows = await (await fetch(base + 'examples.json')).json();
+  rows.forEach(({name, group}, i) => examples.add(new Option(name + ' · ' + group, String(i))));
+  $('#example-picker').hidden = false;
+  examples.onchange = async () => {
+    const index = examples.value;
+    if (!index) return;
+    const selection = ++imageSelection;
+    try {
+      const response = await fetch(base + rows[index].file);
+      if (!response.ok) throw Error('Missing sample');
+      const blob = await response.blob();
+      if (selection !== imageSelection) return;
+      imageInput.value = '';
+      setPromptImage(blob, index);
+      status.textContent = 'Sample image ready. Generate to run the image encoder.';
+    } catch {
+      if (selection === imageSelection) status.textContent = 'Could not load the sample image.';
+    }
+  };
+  const requested = new URLSearchParams(location.search).get('example');
+  if (requested && rows[requested]?.file && !imageSelection) {
+    examples.value = requested;
+    await examples.onchange();
+  }
+}
+
+function setPromptImage(file, example = '') {
+  examples.value = example;
   imageSelection++;
   promptImage = file;
   if (previewUrl) URL.revokeObjectURL(previewUrl);

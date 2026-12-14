@@ -343,7 +343,7 @@ def ray_samples(yaw, pitch, side, steps, device, *, fov=None):
 
 
 def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64, *, return_alpha=False, fov=None,
-                 detach_rgb_weights=False):
+                 detach_rgb_weights=False, alpha_aware=False):
     """Differentiable trilinear ray integration; density independent of step count."""
     if field.ndim!=5 or len(set(field.shape[1:4]))!=1 or field.shape[-1]!=4 or field.shape[1]<2:
         raise ValueError('Expected cubic [batch,N,N,N,4] field with N >= 2')
@@ -353,6 +353,9 @@ def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64, *, return_a
     xyz,delta = ray_samples(yaw,pitch,side,steps,field.device,fov=fov)
     # grid_sample D/H/W corresponds to world X/Y/Z: reorder grid coordinates.
     grid = xyz[...,[2,1,0]].reshape(-1,side,side,steps,3).expand(batch,-1,-1,-1,-1)
+    if alpha_aware:
+        # Interpolate color mass, so empty cells cannot tint a neighboring surface.
+        field = torch.cat((field[..., :3] * field[..., 3:], field[..., 3:]), dim=-1)
     values = F.grid_sample(field.permute(0,4,1,2,3),grid,align_corners=True,padding_mode='zeros')
     values = values.permute(0,2,3,4,1).reshape(batch,side*side,steps,4)
     sigma = -torch.log1p(-values[...,3].clamp(0,1-1e-6))/(2/(n-1))
@@ -363,7 +366,10 @@ def render_field(field, yaw=ISO[0], pitch=ISO[1], side=24, steps=64, *, return_a
     remaining = trans[..., -1]
     rgb_weights = weights.detach() if detach_rgb_weights else weights
     background_weight = remaining.detach() if detach_rgb_weights else remaining
-    rgb = (rgb_weights[...,None]*values[...,:3]).sum(-2)
+    color = values[..., :3]
+    if alpha_aware:
+        color = color / values[..., 3:].clamp_min(1e-6)
+    rgb = (rgb_weights[...,None]*color).sum(-2)
     image = (rgb+background_weight[..., None]*bg).reshape(batch,side,side,3)
     return (image, 1 - remaining.reshape(batch,side,side)) if return_alpha else image
 

@@ -60,7 +60,7 @@ def object_specs(root, extra_objects=(), yaw_degrees=None):
     return specs
 
 
-def surface_field(obj, side, samples=300_000, seed=731565, *, opacity_only=False):
+def surface_field(obj, side, samples=300_000, seed=731565, *, opacity_only=False, shaded=True):
     """Rasterize a one-cell-thick surface shell. Not a watertight solid inference.
 
     Mean material opacity per occupied node is opacity over reference spacing h.
@@ -77,11 +77,12 @@ def surface_field(obj, side, samples=300_000, seed=731565, *, opacity_only=False
     if opacity_only:
         opacity = np.bincount(index, weights=rgba[:, 3], minlength=side**3) / counts
         return torch.from_numpy(opacity.reshape(side, side, side).astype('float32'))
-    normals = (mesh.vertex_normals[mesh.faces[face]]*bary[...,None]).sum(1)
-    lengths = np.sqrt((normals*normals).sum(1,keepdims=True))
-    unit = normals/np.maximum(lengths,1e-8)
-    light = np.array([-0.4,0.8,0.6])/np.sqrt(1.16)
-    rgba[:,:3] *= (0.42+0.58*np.maximum(0,unit@light))[:,None]
+    if shaded:
+        normals = (mesh.vertex_normals[mesh.faces[face]]*bary[...,None]).sum(1)
+        lengths = np.sqrt((normals*normals).sum(1,keepdims=True))
+        unit = normals/np.maximum(lengths,1e-8)
+        light = np.array([-0.4,0.8,0.6])/np.sqrt(1.16)
+        rgba[:,:3] *= (0.42+0.58*np.maximum(0,unit@light))[:,None]
     channels = [np.bincount(index,weights=rgba[:,i],minlength=side**3)/counts for i in range(4)]
     return torch.from_numpy(np.stack(channels,-1).reshape(side,side,side,4).astype('float32'))
 

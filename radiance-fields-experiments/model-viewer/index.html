@@ -1,11 +1,11 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Radiance model viewer</title><link rel="stylesheet" href="style.css"></head><body>
-<main><header><a id="experiment-link" href="../../experiments/index.html">← Experiments</a><p class="eyebrow" id="model-label">Bundled model</p><h1>Imagine an object.</h1><p>Turn a description or an image into a rotatable radiance field. Everything runs in your browser.</p></header>
+<main><header><a id="experiment-link" href="../../experiments/index.html">← Experiments</a><p class="eyebrow" id="model-label">Loading model…</p><h1>Imagine an object.</h1><p>Turn a description or an image into a rotatable radiance field. Everything runs in your browser.</p></header>
 <form id="prompt-form" class="input">
 <div class="prompt-fields">
 <div>
 <label for="prompt">Object description</label><input id="prompt" value="An apple." maxlength="1000" placeholder="Describe an object">
 <div class="experiment-prompt-picker">
-  <label for="experiment-prompts">Notebook prompt</label>
+  <label for="experiment-prompts">Experiment prompt</label>
   <select id="experiment-prompts">
     <option value="">Choose an experiment 30 object</option>
     <option value="An orange and cream hovering delivery van with blue windows.">Car</option>
@@ -32,11 +32,13 @@
     <option value="A tall airport control tower with a broad observation room.">Control tower</option>
     <option value="A four-legged fox with pointed ears and a bushy tail.">Fox</option>
   </select>
-  <p class="hint">Choose an object to fill in its exact notebook description. You can edit the description before generating.</p>
+  <p class="hint">Choose an object to fill in its exact training description. You can edit the description before generating.</p>
 </div>
 </div>
 <div>
-  <label for="prompt-image">Object image</label>
+  <div id="example-picker" hidden><label for="examples">Example images</label>
+<select id="examples"><option value="">Choose a sample image</option></select></div>
+<label for="prompt-image">Object image</label>
   <input id="prompt-image" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="image-hint">
   <p class="hint" id="image-hint">Choose a PNG, JPEG, or WebP, or paste a copied image with Ctrl+V or ⌘V. An image takes precedence over the description.</p>
   <img id="image-preview" alt="Object image preview" hidden>
@@ -57,4 +59,10 @@
     <button value="download">Download and generate</button>
   </form>
 </dialog>
-<section class="results"><div class="volume panel"><div class="panel-head"><div><span>01 / RADIANCE FIELD</span><h2>Explore the object</h2></div><span>DRAG TO ROTATE</span></div><canvas id="volume" width="512" height="512" aria-label="Rotatable generated radiance field"></canvas><p class="hint">Drag to rotate · scroll to zoom · the field is a learned approximation, not a mesh.</p></div><div class="side"><div class="panel"><div class="panel-head"><div><span>02 / IMAGE</span><h2 id="result-image-title">First impression</h2></div></div><canvas id="image" width="64" height="64" aria-labelledby="result-image-title"></canvas></div><div class="panel"><div class="panel-head"><div><span>03 / SIX VIEWS</span><h2>Imagined perspectives</h2></div></div><canvas id="views" width="192" height="128"></canvas><div class="labels"><span>−X</span><span>+X</span><span>−Y</span><span>+Y</span><span>−Z</span><span>+Z</span></div></div></div></section><footer>Predictions may be blurry or unlike the prompt.</footer></main><script type="module" src="app.js"></script></body></html>
+<section class="results"><div class="volume panel"><div class="panel-head"><div><span>01 / RADIANCE FIELD</span><h2>Explore the object</h2></div><span>DRAG TO ROTATE</span></div><canvas id="volume" width="512" height="512" aria-label="Rotatable generated radiance field"></canvas><p class="hint">Drag to rotate · scroll to zoom · the field is a learned approximation, not a mesh.</p></div><div class="side"><div class="panel"><div class="panel-head"><div><span>02 / IMAGE</span><h2 id="result-image-title">First impression</h2></div></div><canvas id="image" width="64" height="64" aria-labelledby="result-image-title"></canvas></div><div class="panel"><div class="panel-head"><div><span>03 / SIX VIEWS</span><h2>Imagined perspectives</h2></div></div><canvas id="views" width="192" height="128"></canvas><div class="labels"><span>−X</span><span>+X</span><span>−Y</span><span>+Y</span><span>−Z</span><span>+Z</span></div></div></div></section><section id="latent-tools" class="panel" hidden>
+<h2>1,024-value code</h2>
+<p id="latent-source">Generate an object to inspect its code.</p>
+<canvas id="latent-map" width="512" height="96" style="width:100%;max-width:512px" aria-label="Latent values in row order"></canvas>
+<p><button id="latent-roundtrip" disabled>Encode and decode current field</button>
+<button id="latent-save" disabled>Save code as JSON</button></p>
+</section><footer>Predictions may be blurry or unlike the prompt.</footer></main><script type="module" src="app.js"></script></body></html>
