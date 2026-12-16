@@ -1,0 +1,59 @@
+{
+  "experiment": 110,
+  "parent_experiment": 100,
+  "dataset_experiment": 105,
+  "checkpoint": "runs/latent/training.pt",
+  "checkpoint_sha256": "c1223c390d0a1b361ad895d584c5107df2a482977c50420df847d2d672451ce1",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "prompt_set": "prompt-sets/2ec3b467e7472c2c91ff9facaf5ecae208ab209ac63ccfdfda3fcb4c80568099.json",
+  "object_count": 8192,
+  "training_entry_count": 8234,
+  "parameters": 68189884,
+  "parameters_by_module": {
+    "stages": 1028088,
+    "field_encoder": 17992992,
+    "planes": 41816484,
+    "rgba": 472,
+    "image_encoder": 7351848
+  },
+  "weight_bytes": 137490160,
+  "config": {
+    "text_dim": 384,
+    "image_side": 64,
+    "field_side": 64,
+    "tokens": 8,
+    "width": 208,
+    "heads": 4,
+    "blocks": 2,
+    "denoiser_width": 0,
+    "image_field": "latent101",
+    "decoder_attention_width": 0,
+    "field_width": 252,
+    "rgba_width": 36,
+    "latent_dim": 1024,
+    "latent_widths": [
+      288,
+      420,
+      552
+    ]
+  },
+  "baseline": 109,
+  "schedule": {
+    "steps": 11639,
+    "image_steps": 11625,
+    "text_steps": 11625,
+    "seed": 101,
+    "passes": 8.481175613310663,
+    "learning_rates": {
+      "text": 0.00033,
+      "field": 0.0011,
+      "field_min": 0.00011000000000000002,
+      "image": 0.0007700000000000001,
+      "image_min": 5.500000000000001e-05
+    }
+  },
+  "training_seconds": 510.6711383200018,
+  "quality_accepted": false,
+  "quality_criterion": "mean",
+  "viewer": "experimental"
+}

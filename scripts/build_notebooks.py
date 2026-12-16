@@ -161,6 +161,7 @@ def update_index(root, entries):
     studies = []
     for label, folder in [('Object count 1', 'object-sweep'), ('Object count 2', 'object-sweep-2'),
                           ('Object count 3', 'object-sweep-3'), ('Learning rates and steps', 'training-sweep'),
+                          ('90.9M hyperparameter sweep', 'sweep-111'),
                           ('Model sizes', 'sweep')]:
         page = radiance / 'data' / folder / 'index.html'
         if page.is_file():
@@ -219,12 +220,18 @@ def update_index(root, entries):
                 report = script.parent / 'data' / str(number) / 'index.html'
                 if report.is_file():
                     title = f'Experiment {number}'
-                    if number in (101, 102, 103, 104, 105):
-                        count = 8192 if number == 105 else 4096
+                    if 101 <= number <= 111:
+                        count = 8192 if number >= 105 else 4096
                         title += f' · {count:,} objects · 1,024-value radiance latent'
                         title += {101: ' · 12 passes', 102: ' · 9 passes',
                                   103: ' · 92 MB · 9 passes', 104: ' · 92 MB · 25% more steps',
-                                  105: ' · 92 MB · 7,759 field steps'}[number]
+                                  105: ' · 92 MB · 7,759 field steps',
+                                  106: ' · 92 MB · 1.10× base learning rates',
+                                  107: ' · 92 MB · 1.21× base learning rates',
+                                  108: ' · 92 MB · 1.331× base learning rates',
+                                  109: ' · 92 MB · 106 rates, 50% more steps',
+                                  110: ' · 1.5× model size',
+                                  111: ' · 2× model size'}[number]
                     lines.append(f'      <li><a href="{relative_url(report, catalog.parent)}">{title}</a>'
                                  f' · <a href="{relative_url(script, catalog.parent)}">Python script</a></li>')
         lines += ['    </ul>', '  </section>']

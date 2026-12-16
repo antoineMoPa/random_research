@@ -30,7 +30,7 @@ def read(path):
 
 
 class LatentFields(nn.Module):
-    def __init__(self, config, widths=DEFAULT_WIDTHS):
+    def __init__(self, config, widths=DEFAULT_WIDTHS, rgba_width=24):
         super().__init__()
         self.stages = nn.ModuleDict({'text_to_image': DenseAttention((384,), (64, 64, 3), config)})
         self.stages.requires_grad_(False)
@@ -38,7 +38,7 @@ class LatentFields(nn.Module):
         self.field_encoder = nn.Sequential(nn.Linear(3 * 64 * 64 * 5, field), nn.ReLU(),
                                            nn.Linear(field, 1024), nn.LayerNorm(1024))
         self.planes = nn.Sequential(nn.Linear(1024, plane), nn.ReLU(), nn.Linear(plane, 3 * 64 * 64 * 8))
-        self.rgba = nn.Sequential(nn.Linear(8, 24), nn.ReLU(), nn.Linear(24, 4))
+        self.rgba = nn.Sequential(nn.Linear(8, rgba_width), nn.ReLU(), nn.Linear(rgba_width, 4))
         self.image_encoder = nn.Sequential(nn.Flatten(), nn.Linear(64 * 64 * 3, image), nn.ReLU(),
                                            nn.Linear(image, 1024), nn.LayerNorm(1024))
         with torch.no_grad():
@@ -84,7 +84,7 @@ def corpus99():
     return corpus, index['text']
 
 
-def fit(model, corpus, text, device, run, steps, text_steps, image_steps):
+def fit(model, corpus, text, device, run, steps, text_steps, image_steps, rates, save_intermediate=True):
     # Keep nonempty samples on the GPU, reconstructing the exact dense minibatch on demand.
     sparse = []
     projections, pictures = [], []
@@ -106,7 +106,7 @@ def fit(model, corpus, text, device, run, steps, text_steps, image_steps):
     history = []
     text = text.to(device)
     teacher = model.stages['text_to_image'].requires_grad_(True)
-    opt = torch.optim.AdamW(teacher.parameters(), lr=.0003, fused=True)
+    opt = torch.optim.AdamW(teacher.parameters(), lr=rates['text'], fused=True)
     for step in range(1, text_steps+1):
         idx = torch.randint(len(images), (24,), device=device)
         target = images[idx]
@@ -121,10 +121,11 @@ def fit(model, corpus, text, device, run, steps, text_steps, image_steps):
             history.append(dict(text_step=step, weighted_mse=loss.item()))
     teacher.requires_grad_(False)
     generated = torch.cat([teacher(t) for t in text.split(64)])
-    torch.save(teacher.state_dict(), run / 'text.pt')
+    if save_intermediate:
+        torch.save(teacher.state_dict(), run / 'text.pt')
     opt = torch.optim.AdamW([*model.field_encoder.parameters(), *model.planes.parameters(),
-                            *model.rgba.parameters()], lr=.001, fused=True)
-    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps, eta_min=.0001)
+                            *model.rgba.parameters()], lr=rates['field'], fused=True)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps, eta_min=rates['field_min'])
     # Keep the shuffled prefix when a step budget ends partway through a pass.
     passes = (steps * 6 + len(corpus) - 1) // len(corpus)
     order = torch.cat([torch.randperm(len(corpus)) for _ in range(passes)])[:steps * 6].view(-1, 6)
@@ -159,9 +160,10 @@ def fit(model, corpus, text, device, run, steps, text_steps, image_steps):
         module.requires_grad_(False)
     del sparse
     codes = torch.cat([model.field_encoder(batch.float()) for batch in inputs.split(64)]).detach()
-    torch.save(model.state_dict(), run / 'autoencoder.pt')
-    opt = torch.optim.AdamW(model.image_encoder.parameters(), lr=.0007, fused=True)
-    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, image_steps, eta_min=.00005)
+    if save_intermediate:
+        torch.save(model.state_dict(), run / 'autoencoder.pt')
+    opt = torch.optim.AdamW(model.image_encoder.parameters(), lr=rates['image'], fused=True)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, image_steps, eta_min=rates['image_min'])
     for step in range(1, image_steps + 1):
         idx = torch.randint(len(corpus), (32,), device=device)
         image = torch.where(torch.rand(32, 1, 1, 1, device=device) < .5, images[idx], generated[idx])
@@ -178,7 +180,9 @@ def fit(model, corpus, text, device, run, steps, text_steps, image_steps):
     return history, perf_counter() - started
 
 
-def main(number=101, widths=DEFAULT_WIDTHS, steps=8276, text_steps=6200, image_steps=6200, dataset=None):
+def main(number=101, widths=DEFAULT_WIDTHS, steps=8276, text_steps=6200, image_steps=6200,
+         dataset=None, lr_scale=1.0, text_width=None, rgba_width=24,
+         field_lr_scale=1.0, image_lr_scale=1.0, save_intermediate=True):
     run = DATA / str(number) / "runs/latent"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report-only', action='store_true')
@@ -194,13 +198,23 @@ def main(number=101, widths=DEFAULT_WIDTHS, steps=8276, text_steps=6200, image_s
         dataset_number = 99
     else:
         corpus, text, dataset_file, prompt_set = dataset()
-        dataset_number = number
+        dataset_number = int(dataset_file.relative_to(DATA).parts[0])
     # Caption embedding can initialize additional modules. Reset before model creation.
     torch.manual_seed(101)
     passes = steps * 6 / len(corpus)
     print(number, passes, "passes,", steps, "field steps on", len(corpus), "entries")
     config = Config.from_dict(parent['config'])
-    model = LatentFields(config, widths)
+    if text_width is not None:
+        # Replay 109's CPU initialization to reproduce its subsequent field shuffles.
+        reference = LatentFields(config, read(DATA / '109/provenance.json')['config']['latent_widths'])
+        shuffle_state = torch.get_rng_state()
+        teacher = reference.stages['text_to_image']
+        del reference
+        config = Config.from_dict(dict(parent['config'], width=text_width))
+        torch.manual_seed(101)
+    model = LatentFields(config, widths, rgba_width)
+    if text_width is not None:
+        torch.set_rng_state(shuffle_state)
     params = sum(p.numel() for p in model.parameters())
     size = sum(p.numel() * (2 if p.numel() > 100000 else 4) for p in model.parameters())
     print(widths, params, 'parameters,', size, 'viewer bytes')
@@ -212,14 +226,34 @@ def main(number=101, widths=DEFAULT_WIDTHS, steps=8276, text_steps=6200, image_s
         checkpoint = PARENT / parent['checkpoint']
         assert digest(checkpoint) == parent['checkpoint_sha256']
         base = torch.load(checkpoint, weights_only=True, map_location='cpu', mmap=True)
-        model.stages.load_state_dict({k.removeprefix('stages.'): v for k, v in base['state'].items()
-                                      if k.startswith('stages.text_to_image.')})
+        prefix = 'stages.text_to_image.'
+        state = {k.removeprefix(prefix): v for k, v in base['state'].items() if k.startswith(prefix)}
+        target = model.stages['text_to_image']
+        if text_width is None:
+            target.load_state_dict(state)
+        else:
+            from widen_text import widen_text
+            teacher.load_state_dict(state)
+            widen_text(target, teacher)
+            with torch.no_grad():
+                torch.testing.assert_close(target(text[:16]), teacher(text[:16]), atol=2e-5, rtol=2e-5)
+            print('Verified initial text outputs against experiment 100')
+        del state, base
         model.cuda()
-        history, elapsed = fit(model, corpus, text, 'cuda', run, steps, text_steps, image_steps)
+        rates = dict(text=.0003 * lr_scale, field=.001 * lr_scale, field_min=.0001 * lr_scale,
+                     image=.0007 * lr_scale, image_min=.00005 * lr_scale)
+        for stage, scale in [('field', field_lr_scale), ('image', image_lr_scale)]:
+            rates[stage] *= scale
+            rates[stage + '_min'] *= scale
+        print('AdamW learning rates', rates)
+        history, elapsed = fit(model, corpus, text, 'cuda', run, steps, text_steps, image_steps, rates, save_intermediate)
         print('Training seconds', elapsed)
+        pending = path.with_suffix('.pending')
         torch.save(dict(state=model.state_dict(), history=history, seed=101, steps=steps,
-                        passes=passes, widths=widths, training_seconds=elapsed,
-                        image_steps=image_steps, text_steps=text_steps, parent=100, dataset=dataset_number), path)
+                        passes=passes, widths=widths, text_width=config.width, rgba_width=rgba_width,
+                        training_seconds=elapsed, learning_rates=rates,
+                        image_steps=image_steps, text_steps=text_steps, parent=100, dataset=dataset_number), pending)
+        pending.replace(path)
     from latent_report import finish
     finish(model.eval(), corpus, text, parent, path, dataset_file, number, prompt_set)
 

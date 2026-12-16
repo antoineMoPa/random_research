@@ -36,13 +36,14 @@ for (var name of ['image', 'text', 'roundtrip']) {
 @torch.inference_mode()
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--experiment', type=int, choices=(101, 102, 103, 104, 105), default=101)
+    parser.add_argument('--experiment', type=int, choices=range(101, 118), default=101)
     number = parser.parse_args().experiment
     manifest_file = VIEWER / f'published/latent-{number}.json'
     parent = experiment.read(experiment.PARENT / 'provenance.json')
     manifest = json.loads(manifest_file.read_text())
     widths = manifest['config'].get('latent_widths', experiment.DEFAULT_WIDTHS)
-    model = experiment.LatentFields(experiment.Config.from_dict(parent['config']), widths)
+    config = experiment.Config.from_dict(dict(parent['config'], width=manifest['config']['width']))
+    model = experiment.LatentFields(config, widths, manifest['config'].get('rgba_width', 24))
     path = experiment.DATA / str(number) / 'runs/latent/training.pt'
     assert experiment.digest(path) == manifest['checkpoint_sha256']
     state = torch.load(path, weights_only=True, map_location='cpu')['state']

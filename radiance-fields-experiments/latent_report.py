@@ -36,7 +36,8 @@ def export(model, corpus, parent, path, number):
     folder = HERE / 'model-viewer/published'
     folder.mkdir(exist_ok=True)
     key = digest(path)
-    config = {**parent['config'], 'image_field': 'latent101', 'decoder_attention_width': 0,
+    config = {**parent['config'], 'width': model.stages['text_to_image'].width,
+              'rgba_width': model.rgba[0].out_features, 'image_field': 'latent101', 'decoder_attention_width': 0,
               'latent_dim': 1024, 'latent_widths': [model.field_encoder[0].out_features,
                   model.planes[0].out_features, model.image_encoder[1].out_features]}
     manifest = dict(experiment=number, checkpoint_sha256=key, tensors={}, config=config,
@@ -139,14 +140,59 @@ def pictures(model, corpus, number, out_dir, baseline):
     return blocks, metrics
 
 
+def unseen_comparison(number):
+    """Show paired measurements so large changes on one object are visible."""
+    if number in (110, 111):
+        labels = {n: f"{read(DATA / str(n) / 'provenance.json')['parameters']/1e6:.2f}M" for n in range(109, number + 1)}
+        title = 'Model size and unseen objects'
+        note = 'Every run uses the same 8,192 training subjects, step counts, learning rates and 1,024-value code.'
+    elif number == 109:
+        labels = {104: '4,096 objects', 106: '8,192 objects', 109: '8,192 objects · 50% more steps'}
+        title = 'Training duration and unseen objects'
+        note = 'Compare 106 and 109 to isolate training duration. Experiment 104 uses fewer objects and lower rates.'
+    else:
+        labels = {n: f'{1.1 ** (n-105):.4g}×' for n in range(105, number + 1)}
+        title = 'Learning rates and unseen objects'
+        note = 'Each run uses the same 8,192 training objects and seed. Multipliers are relative to 105.'
+    runs = list(labels)
+    scores = [read(DATA / str(n) / 'image-scores.json')['unseen'] for n in runs]
+    names = scores[0].keys()
+    assert all(items.keys() == names for items in scores)
+    headings = ''.join(f'<th><a href="../{n}/index.html">{n}</a> · {labels[n]}</th>'
+                       for n in runs)
+    parts = [f'<h2>{title}</h2>',
+             f'<p>{note} '
+             'Each score averages three novel views predicted from a single image. '
+             'Bold marks the best score per row.</p>']
+    for key, label, best in [('novel_rgb_rmse', 'RGB error · lower is better', min),
+                             ('novel_silhouette_iou', 'Silhouette IoU · higher is better', max)]:
+        parts.append(f'<h3>{label}</h3><table><tr><th>Subject</th>{headings}</tr>')
+        rows = {name: [items[name]['Image'][key] for items in scores] for name in names}
+        rows['Mean'] = [mean(column) for column in zip(*rows.values())]
+        for name, values in rows.items():
+            parts.append(f'<tr><th scope="row">{escape(name)}</th>')
+            for value in values:
+                score = f'{value:.4f}'
+                if value == best(values):
+                    score = f'<strong>{score}</strong>'
+                parts.append(f'<td>{score}</td>')
+            parts.append('</tr>')
+        parts.append('</table>')
+    return ''.join(parts)
+
+
 @torch.inference_mode()
 def finish(model, corpus, text, parent, path, dataset_file, number, prompt_set):
     out_dir = DATA / str(number)
-    baseline = number - 1 if number > 101 else 99
+    sweep_trial = 112 <= number <= 117
+    baseline = 111 if sweep_trial else {101: 99, 109: 106}.get(number, number - 1)
     prior = DATA / str(baseline)
     checkpoint = torch.load(path, weights_only=True, mmap=True, map_location='cpu')
     schedule = {k: checkpoint[k] for k in ('steps', 'image_steps', 'text_steps', 'seed')}
     schedule['passes'] = schedule['steps'] * 6 / len(corpus)
+    rates = checkpoint.get('learning_rates', dict(text=.0003, field=.001, field_min=.0001,
+                                                  image=.0007, image_min=.00005))
+    schedule['learning_rates'] = rates
     elapsed = checkpoint.get('training_seconds')
     manifest = export(model, corpus, parent, path, number)
     object_count = len(unique_objects(corpus.specs))
@@ -188,13 +234,14 @@ def finish(model, corpus, text, parent, path, dataset_file, number, prompt_set):
     passed = score_and_gate(TextPipeline(model), NovelViews(corpus), groups, out_dir, baseline)
     gates = read(out_dir / 'quality-gate.json')['prompts']
     old = read(prior / 'quality-gate.json')['prompts']
-    params = sum(p.numel() for p in model.parameters())
+    counts = {name: sum(p.numel() for p in module.parameters()) for name, module in model.named_children()}
+    params = sum(counts.values())
     weight_bytes = manifest['weight_bytes']
     field, plane, image = manifest['config']['latent_widths']
     write_json(out_dir / 'provenance.json', dict(experiment=number, parent_experiment=100, dataset_experiment=checkpoint['dataset'],
         checkpoint=str(path.relative_to(out_dir)), checkpoint_sha256=digest(path), dataset_sha256=digest(dataset_file),
         prompt_set=prompt_set, object_count=object_count, training_entry_count=len(corpus),
-        parameters=params, weight_bytes=weight_bytes, config=manifest['config'],
+        parameters=params, parameters_by_module=counts, weight_bytes=weight_bytes, config=manifest['config'],
         baseline=baseline, schedule=schedule, training_seconds=elapsed,
         quality_accepted=passed, quality_criterion='mean', viewer='experimental'))
     timing = f'Training took {elapsed:.1f} seconds excluding data loading and evaluation.' if elapsed else ''
@@ -204,7 +251,17 @@ def finish(model, corpus, text, parent, path, dataset_file, number, prompt_set):
         103: 'Compared with 102, the field encoder widens from 128 to 192 units, the plane decoder from 192 to 280 and the image encoder from 256 to 368. Training steps stay fixed.',
         105: 'The training set doubles from 4,096 to 8,192 objects. The model and step counts match 104. Each object receives about half as many passes. <a href="sources.jsonl">Added mesh credits and hashes</a> · <a href="../../prepare_105.py">Dataset preparation</a>',
         104: 'This run starts from the same initialization as 103 and increases all three step counts by 25%, rounded to whole batches.',
-    }[number]
+        110: 'First size increase. Each component targets 1.5× the parameters of 109.',
+        111: 'Second size increase. Each component targets twice the parameters of 109.',
+        109: 'Compared with 106, all three stages train for 50% more steps. The same seed, data and learning rates apply. The field and image encoders follow longer cosine schedules with the same minimum rates.',
+        **{n: f'All three AdamW learning rates increase by 10% over {n-1}, including both cosine decay minimums. The data, seed, model and step counts stay fixed.'
+           for n in (106, 107, 108)},
+    }.get(number, 'Hyperparameter sweep at the 111 model size. <a href="../sweep-111/index.html">Sweep results</a>')
+    if number in (110, 111):
+        comparison += (' The wider <a href="../../widen_text.py">text network</a> starts with the same outputs '
+                       'as the original pretrained network. All added channels train from the first stage.')
+    sweep = unseen_comparison(number) if 107 <= number <= 111 else ''
+    script = 'sweep_111.py' if sweep_trial else f'{number:06}.py'
     expanded = number == 105
     extra_column = '<th>105 · all entries</th>' if expanded else ''
     current_label = '105 · original entries' if expanded else str(number)
@@ -213,15 +270,15 @@ def finish(model, corpus, text, parent, path, dataset_file, number, prompt_set):
     th,td{{text-align:left;padding:5px}}.views{{width:100%;table-layout:fixed}}.views th:first-child{{width:12%}}
     img{{width:100%}}th{{overflow-wrap:anywhere}}</style><main>
     <h1>{number} · Radiance field latents</h1><p><a href="../../model-viewer/index.html">Open recommended model</a>
-    · <a href="../../{number:06}.py">Training script</a> · <a href="../../000101.py">Layers and training loop</a>
+    · <a href="../../{script}">Training script</a> · <a href="../../000101.py">Layers and training loop</a>
     · <a href="../{baseline}/index.html">Experiment {baseline}</a></p>
     <p>{comparison}</p>
     <p>{params:,} parameters · {weight_bytes / 1e6:.2f} MB of viewer weights · {timing}</p>
-    <table><tr><th>Stage</th><th>Layers</th><th>Steps</th></tr>
-    <tr><td>Text to RGB</td><td>384 → attention → 64 × 64 × 3</td><td>{schedule['text_steps']:,}</td></tr>
-    <tr><td>Field autoencoder</td><td>61,440 → {field} → 1,024 → {plane} → 98,304<br>Per voxel 8 → 24 → 4</td>
-    <td>{schedule['steps']:,} (≈ {schedule['passes']:.2f} passes)</td></tr>
-    <tr><td>Image to code</td><td>12,288 → {image} → 1,024</td><td>{schedule['image_steps']:,}</td></tr></table>
+    <table><tr><th>Stage</th><th>Layers</th><th>Steps</th><th>Learning rate</th></tr>
+    <tr><td>Text to RGB</td><td>384 → {manifest['config']['blocks']} attention blocks (width {manifest['config']['width']}, {manifest['config']['heads']} heads) → 64 × 64 × 3</td><td>{schedule['text_steps']:,}</td><td>{rates['text']:g} constant</td></tr>
+    <tr><td>Field autoencoder</td><td>61,440 → {field} → 1,024 → {plane} → 98,304<br>Per voxel 8 → {manifest['config']['rgba_width']} → 4</td>
+    <td>{schedule['steps']:,} (≈ {schedule['passes']:.2f} passes)</td><td>{rates['field']:g} → {rates['field_min']:.6f}</td></tr>
+    <tr><td>Image to code</td><td>12,288 → {image} → 1,024</td><td>{schedule['image_steps']:,}</td><td>{rates['image']:g} → {rates['image_min']:.6f}</td></tr></table>
     <p>{object_count:,} objects across {len(corpus):,} entries including color variants.
     The field encoder measures color, opacity and depth along three axes of the 64³ grid and produces
     a 1,024-value code. The decoder generates three 64² feature planes. A shared dense network converts
@@ -232,7 +289,7 @@ def finish(model, corpus, text, parent, path, dataset_file, number, prompt_set):
     Lower foreground RGB error and higher silhouette overlap are better. Image rows use
     only a single RGB view. Field rows use the full 3D target as input to the autoencoder.</p>
     <table><tr><th>Objects</th><th>Run</th><th>RGB RMSE</th><th>Silhouette IoU</th></tr>''', *table,
-    f'''</table><h2>Text to 3D</h2><p>The older test varies wording for training subjects.
+    f'''</table>{sweep}<h2>Text to 3D</h2><p>The older test varies wording for training subjects.
     Its threshold is 0.15937 mean RGB RMSE. The unseen images above test different objects.</p>
     <table><tr><th>Prompt group</th><th>{baseline}</th><th>{current_label}</th>{extra_column}</tr>''']
     for key, gate in gates.items():

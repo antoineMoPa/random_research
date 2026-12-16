@@ -49,7 +49,7 @@ export function decodeCode(code, tensors) {
   if (code.length !== 1024 || !code.every(Number.isFinite)) throw Error('Invalid latent vector');
   const planes = dense(dense(code, tensors, 'planes.0', true), tensors, 'planes.2');
   const field = new Float32Array(64 ** 3 * 4);
-  const sum = new Float32Array(8), h = new Float32Array(24), logits = new Float32Array(4);
+  const sum = new Float32Array(8), h = new Float32Array(tensors['rgba.0.bias'].length), logits = new Float32Array(4);
   const w1 = tensors['rgba.0.weight'], b1 = tensors['rgba.0.bias'];
   const w2 = tensors['rgba.2.weight'], b2 = tensors['rgba.2.bias'];
   let i = 0;
