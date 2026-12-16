@@ -30,17 +30,17 @@ def read(path):
 
 
 class LatentFields(nn.Module):
-    def __init__(self, config, widths=DEFAULT_WIDTHS, rgba_width=24):
+    def __init__(self, config, widths=DEFAULT_WIDTHS, rgba_width=24, *, latent_dim=1024):
         super().__init__()
         self.stages = nn.ModuleDict({'text_to_image': DenseAttention((384,), (64, 64, 3), config)})
         self.stages.requires_grad_(False)
         field, plane, image = widths
         self.field_encoder = nn.Sequential(nn.Linear(3 * 64 * 64 * 5, field), nn.ReLU(),
-                                           nn.Linear(field, 1024), nn.LayerNorm(1024))
-        self.planes = nn.Sequential(nn.Linear(1024, plane), nn.ReLU(), nn.Linear(plane, 3 * 64 * 64 * 8))
+                                           nn.Linear(field, latent_dim), nn.LayerNorm(latent_dim))
+        self.planes = nn.Sequential(nn.Linear(latent_dim, plane), nn.ReLU(), nn.Linear(plane, 3 * 64 * 64 * 8))
         self.rgba = nn.Sequential(nn.Linear(8, rgba_width), nn.ReLU(), nn.Linear(rgba_width, 4))
         self.image_encoder = nn.Sequential(nn.Flatten(), nn.Linear(64 * 64 * 3, image), nn.ReLU(),
-                                           nn.Linear(image, 1024), nn.LayerNorm(1024))
+                                           nn.Linear(image, latent_dim), nn.LayerNorm(latent_dim))
         with torch.no_grad():
             self.rgba[-1].bias[3] = -4
 
