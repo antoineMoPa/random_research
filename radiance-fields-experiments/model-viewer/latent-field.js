@@ -46,7 +46,7 @@ export function fieldCode(field, tensors) {
 }
 
 export function decodeCode(code, tensors) {
-  if (code.length !== 1024 || !code.every(Number.isFinite)) throw Error('Invalid latent vector');
+  if (code.length !== tensors['field_encoder.3.bias'].length || !code.every(Number.isFinite)) throw Error('Invalid latent vector');
   const planes = dense(dense(code, tensors, 'planes.0', true), tensors, 'planes.2');
   const field = new Float32Array(64 ** 3 * 4);
   const sum = new Float32Array(8), h = new Float32Array(tensors['rgba.0.bias'].length), logits = new Float32Array(4);

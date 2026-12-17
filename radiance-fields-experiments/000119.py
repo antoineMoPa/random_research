@@ -140,7 +140,11 @@ def fit(model, corpus, pairs, rates):
     return train_batches(model, fields, images, batches, STEPS, rates)
 
 
-def train_batches(model, fields, images, batches, steps, rates):
+def train_batches(model, fields, images, batches, steps, rates, *, encode=None):
+    if encode is None:
+        def encode(target):
+            return model.field_encoder(model.projections(target).half().float())
+
     optimizer = torch.optim.AdamW(model.parameters(), lr=rates['field'], fused=True)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=rates['field_min'])
     history = []
@@ -154,7 +158,7 @@ def train_batches(model, fields, images, batches, steps, rates):
         target = target.view(BATCH_SIZE, SIDE, SIDE, SIDE, 4)
         optimizer.zero_grad(set_to_none=True)
         with torch.autocast('cuda', dtype=torch.bfloat16):
-            decoded = model.decode(model.field_encoder(model.projections(target).half().float()))
+            decoded = model.decode(encode(target))
         alpha = target[..., 3]
         predicted = decoded[..., 3]
         color = ((decoded[..., :3] - target[..., :3]).abs().mean(-1) * alpha).sum() / alpha.sum()

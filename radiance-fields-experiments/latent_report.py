@@ -33,18 +33,22 @@ def digest(path):
 
 
 def export(model, corpus, parent, path, number):
-    folder = HERE / 'model-viewer/published'
-    folder.mkdir(exist_ok=True)
-    key = digest(path)
     config = {**parent['config'], 'width': model.stages['text_to_image'].width,
               'rgba_width': model.rgba[0].out_features, 'image_field': 'latent101', 'decoder_attention_width': 0,
               'latent_dim': 1024, 'latent_widths': [model.field_encoder[0].out_features,
                   model.planes[0].out_features, model.image_encoder[1].out_features]}
-    manifest = dict(experiment=number, checkpoint_sha256=key, tensors={}, config=config,
-                    prompts=[dict(name=s['name'], description=s['description']) for s in corpus.specs])
+    prompts = [dict(name=s['name'], description=s['description']) for s in corpus.specs]
+    return export_state(model.state_dict(), config, path, number, prompts=prompts)
+
+
+def export_state(state, config, path, number, **metadata):
+    folder = HERE / 'model-viewer/published'
+    folder.mkdir(exist_ok=True)
+    key = digest(path)
+    manifest = dict(experiment=number, checkpoint_sha256=key, tensors={}, config=config, **metadata)
     tmp = folder / f'latent-{number}.pending'
     with tmp.open('wb') as out:
-        for name, tensor in model.state_dict().items():
+        for name, tensor in state.items():
             half = tensor.numel() > 100000
             manifest['tensors'][name] = dict(offset=out.tell(), shape=list(tensor.shape),
                                              dtype='float16' if half else 'float32')

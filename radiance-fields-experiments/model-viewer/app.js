@@ -146,11 +146,25 @@ const imagePreview = $('#image-preview');
 const pasteImage = $('#paste-image');
 const clearImage = $('#clear-image');
 const imageTypes = new Set(imageInput.accept.split(','));
-let promptImage, previewUrl, imageSelection = 0;
+let promptImage, previewUrl, imageSelection = 0, imageOnly = false;
 let experimentDownloadApproved = false;
 let encoderDownloadApproved = false;
 const modelManifest = loadModelManifest().then(model => {
+  imageOnly = Boolean(model.config.image_only);
   $('#latent-tools').hidden = false;
+  const latentDim = model.config.latent_dim ?? 1024;
+  $('#latent-title').textContent = `${latentDim.toLocaleString()}-value code`;
+  $('#latent-map').height = Math.ceil(latentDim / 64) * 6;
+  if (imageOnly) {
+    $('#text-inputs').hidden = true;
+    $('.prompt-fields').dataset.imageOnly = 'true';
+    $('#viewer-title').textContent = 'Image to voxels';
+    $('#viewer-intro').textContent = 'Choose an example or upload an image, then rotate the reconstructed 3D field.';
+    $('#image-hint').textContent = 'Choose a PNG, JPEG or WebP, or paste a copied image.';
+    $('#viewer-footer').textContent = 'The reconstructed field is generated from a single view.';
+    button.textContent = 'Reconstruct voxels →';
+    if (gl) status.textContent = 'Choose an example or upload an image.';
+  }
   setupExamples(model.experiment).catch(() => { $('#example-picker').hidden = true; });
   $('#views').closest('.panel').hidden = true;
   $('#model-label').textContent = `Experiment ${model.experiment}`;
@@ -197,8 +211,9 @@ async function setupExamples(experiment) {
     }
   };
   const requested = new URLSearchParams(location.search).get('example');
-  if (requested && rows[requested]?.file && !imageSelection) {
-    examples.value = requested;
+  const selected = requested || (imageOnly ? '0' : '');
+  if (selected && rows[selected]?.file && !imageSelection) {
+    examples.value = selected;
     await examples.onchange();
   }
 }
@@ -213,7 +228,8 @@ function setPromptImage(file, example = '') {
   else imagePreview.removeAttribute('src');
   imagePreview.hidden = !file;
   const fromImage = Boolean(file);
-  button.textContent = fromImage ? 'Generate from image →' : 'Generate from text →';
+  button.textContent = imageOnly ? 'Reconstruct voxels →' :
+    fromImage ? 'Generate from image →' : 'Generate from text →';
   clearImage.hidden = !fromImage;
 }
 imageInput.addEventListener('change', () => setPromptImage(imageInput.files[0]));
@@ -273,9 +289,10 @@ promptForm.addEventListener('submit', async event => {
   const file = promptImage;
   const prompt = promptInput.value.trim();
   const fromImage = Boolean(file);
-  if (!file && !prompt) {
-    status.textContent = 'Enter an object description or choose an image.';
-    promptInput.focus();
+  if (!file && (imageOnly || !prompt)) {
+    status.textContent = imageOnly ? 'Choose an example or upload an image.' :
+      'Enter an object description or choose an image.';
+    (imageOnly ? imageInput : promptInput).focus();
     return;
   }
   button.disabled = true;

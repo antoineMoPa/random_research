@@ -24,7 +24,8 @@ globalThis.self = { postMessage(data) {
   }
 }};
 await import('./worker.js');
-for (var name of ['image', 'text', 'roundtrip']) {
+const routes = manifest.config.image_only ? ['image', 'roundtrip'] : ['image', 'text', 'roundtrip'];
+for (var name of routes) {
   const bytes = fs.readFileSync(dir + (name === 'text' ? 'embedding' : 'source'));
   const x = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
   const input = name === 'text' ? {embedding:x} : {image:x, reencode:name === 'roundtrip'};
@@ -36,14 +37,20 @@ for (var name of ['image', 'text', 'roundtrip']) {
 @torch.inference_mode()
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--experiment', type=int, choices=range(101, 118), default=101)
+    parser.add_argument('--experiment', type=int, choices=(*range(101, 118), 122), default=101)
     number = parser.parse_args().experiment
     manifest_file = VIEWER / f'published/latent-{number}.json'
     parent = experiment.read(experiment.PARENT / 'provenance.json')
     manifest = json.loads(manifest_file.read_text())
-    widths = manifest['config'].get('latent_widths', experiment.DEFAULT_WIDTHS)
-    config = experiment.Config.from_dict(dict(parent['config'], width=manifest['config']['width']))
-    model = experiment.LatentFields(config, widths, manifest['config'].get('rgba_width', 24))
+    options = manifest['config']
+    if options.get('image_only'):
+        model = importlib.import_module('000122').build_model(options['latent_dim'])
+        routes = ('image', 'roundtrip')
+    else:
+        widths = options.get('latent_widths', experiment.DEFAULT_WIDTHS)
+        config = experiment.Config.from_dict(dict(parent['config'], width=options['width']))
+        model = experiment.LatentFields(config, widths, options.get('rgba_width', 24))
+        routes = ('image', 'text', 'roundtrip')
     path = experiment.DATA / str(number) / 'runs/latent/training.pt'
     assert experiment.digest(path) == manifest['checkpoint_sha256']
     state = torch.load(path, weights_only=True, map_location='cpu')['state']
@@ -56,7 +63,7 @@ def main():
         image.numpy().tofile(folder / 'source')
         text[0].numpy().tofile(folder / 'embedding')
         subprocess.run(['node', '--input-type=module', '-e', WORKER, directory, manifest_file], check=True, cwd=VIEWER)
-        for route in ('image', 'text', 'roundtrip'):
+        for route in routes:
             source = model.stages['text_to_image'](text[:1]) if route == 'text' else image
             code = model.encode(field) if route == 'roundtrip' else model.image_code(source)
             field = model.decode(code)

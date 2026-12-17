@@ -1,0 +1,138 @@
+.architecture {
+  margin: 1.5rem 0 2rem;
+  font: 15px/1.5 system-ui, sans-serif;
+  color: #192326;
+}
+.architecture h2 { margin: 0; font-size: 1.75rem; letter-spacing: -.03em; }
+.architecture h2 + p { margin: .25rem 0 .9rem; color: #495559; }
+.arch-explorer { border: 1px solid #26393a; border-radius: 12px; overflow: hidden; }
+.arch-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem;
+  padding: .75rem 1rem;
+  color: #e5eee9;
+  background: #152024;
+}
+.arch-routes, .arch-steps { display: flex; flex-wrap: wrap; gap: .35rem; }
+.arch-toolbar button, .arch-toolbar select, .arch-steps button {
+  font: inherit;
+  font-size: .8rem;
+  padding: .35rem .65rem;
+  border: 1px solid #4c6264;
+  border-radius: 5px;
+}
+.arch-toolbar button, .arch-toolbar select { color: inherit; background: #1d2a2e; }
+.arch-toolbar label { display: flex; align-items: center; gap: .5rem; font-size: .8rem; }
+.arch-example { min-width: 0; max-width: min(14rem, 48vw); }
+.arch-explorer button { cursor: pointer; }
+.arch-explorer :focus-visible { outline: 2px solid #568bde; outline-offset: 2px; }
+.arch-routes button[aria-pressed="true"] { background: #d4ebdf; color: #132522; border-color: #d4ebdf; }
+.arch-scroll { overflow-x: auto; background: #10191d; }
+.arch-scroll:focus-visible { outline-offset: -3px; }
+.arch-scroll-hint { display: none; }
+@media (max-width: 812px) {
+  .arch-scroll-hint {
+    display: block;
+    margin: 0;
+    padding: .4rem 1rem;
+    color: #d4e3dd;
+    background: #152024;
+    font-size: .75rem;
+  }
+}
+.arch-graph {
+  --image: #96baff;
+  --field: #f1be78;
+  --shared: #93dec5;
+  position: relative;
+  display: grid;
+  grid-template: repeat(2, 116px) / 1fr 1.25fr 1fr 1fr 1fr 1fr;
+  align-items: center;
+  gap: 14px clamp(24px, 3vw, 42px);
+  box-sizing: border-box;
+  min-width: 794px;
+  padding: 18px;
+  background: radial-gradient(circle, #344446 1px, transparent 1px) 0 0 / 16px 16px, #10191d;
+}
+.arch-graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.arch-node {
+  --accent: var(--shared);
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  min-height: 80px;
+  padding: .55rem .25rem;
+  border-radius: 8px;
+  border: 1px solid #405356;
+  background: #1b262a;
+  color: #eff7f3;
+  font: inherit;
+  font-size: .81rem;
+  line-height: 1.3;
+}
+.arch-node:hover, .arch-node[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #253438;
+}
+.arch-node[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--accent); }
+.arch-node.is-muted { --accent: #9cadb0; color: #b3c2c5; }
+.arch-node[data-node="rgb"], .arch-node[data-node="image"] { --accent: var(--image); grid-row: 1; }
+.arch-node[data-node="voxels"], .arch-node[data-node="field"] { --accent: var(--field); grid-row: 2; }
+.arch-node[data-node="rgb"], .arch-node[data-node="voxels"] { grid-column: 1; }
+.arch-node[data-node="image"], .arch-node[data-node="field"] { grid-column: 2; }
+.arch-node[data-node="latent"] { grid-area: 1 / 3 / 3 / 4; }
+.arch-node[data-node="planes"] { grid-area: 1 / 4 / 3 / 5; }
+.arch-node[data-node="rgba"] { grid-area: 1 / 5 / 3 / 6; }
+.arch-node[data-node="output"] { grid-area: 1 / 6 / 3 / 7; }
+.arch-node img { width: 58px; height: 58px; object-fit: contain; border-radius: 4px; }
+.arch-node small { color: #c2d0ce; font-size: .65rem; }
+.arch-shape { color: var(--accent); font: .69rem/1.4 ui-monospace, monospace; }
+.arch-vector {
+  width: 58px;
+  height: 27px;
+  border: 1px solid #76b49f;
+  border-radius: 3px;
+  background: repeating-linear-gradient(90deg, #23463e 0 3px, #8dc8b5 3px 4px);
+}
+.arch-planes { display: flex; gap: 3px; margin: 3px 0; }
+.arch-planes i {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 21px;
+  border: 1px solid #78bba8;
+  border-radius: 2px;
+  background: #22443d;
+  color: #cee7df;
+  font: .57rem/1.5 ui-monospace, monospace;
+  transform: skewY(-12deg);
+}
+.arch-inspector { padding: 1rem; background: #fafcfb; }
+.arch-stage { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+.arch-stage h3, .arch-layer h4 { margin: 0; }
+.arch-stage h3 { font-size: 1rem; }
+.arch-steps button { border-color: #b5c4bf; color: #243934; background: transparent; }
+.arch-steps button[aria-pressed="true"] { background: #dcece5; border-color: #50756a; }
+.arch-layer { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #d6dfda; }
+.arch-layer p { margin: .35rem 0; }
+.arch-layer dl { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: .4rem 0; }
+.arch-layer dt { font-size: .75rem; color: #4c5d57; }
+.arch-layer dd { margin: 0; font: .83rem/1.5 ui-monospace, monospace; }
+.arch-weights { margin: .6rem 0 0; }
+.arch-weights a { display: inline-block; vertical-align: top; }
+.arch-weights a img { width: auto; max-width: 100%; max-height: 146px; display: block; image-rendering: pixelated; }
+.arch-selected .arch-layer { display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; }
+.arch-layer-meta { flex: 1 1 230px; min-width: 0; }
+.arch-selected .arch-weights { flex: 1 1 310px; min-width: 0; margin: 0; }
+.arch-selected .arch-weights a { width: min(100%, 30rem); }
+.arch-selected .arch-weights a img { width: 100%; max-height: none; }
+.arch-weights figcaption { margin-top: .35rem; color: #43554e; font-size: .8rem; }
+.arch-scale img { width: 56px; height: 7px; vertical-align: middle; }
+.arch-reference { margin-top: .8rem; }
+.arch-reference summary { cursor: pointer; }

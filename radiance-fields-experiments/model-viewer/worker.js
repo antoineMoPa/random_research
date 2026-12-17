@@ -79,13 +79,14 @@ self.onmessage = async ({ data: { embedding, image, manifest, reencode } }) => {
   try {
     await load(manifest);
     const fromImage = image !== undefined;
+    if (!fromImage && manifest.config.image_only) throw Error('Choose an image to reconstruct.');
     if (!fromImage) {
       self.postMessage({ status: 'Running text → image…' });
       image = stage(embedding, 'text_to_image', manifest.config.image_side ** 2 * 3);
     }
     const {image_field: imageField, image_side: imageSide, field_side: fieldSide} = manifest.config;
     if (imageField === 'latent101') {
-      self.postMessage({status: 'Decoding 1,024 latent values…'});
+      self.postMessage({status: `Decoding ${(manifest.config.latent_dim ?? 1024).toLocaleString()} latent values…`});
       const code = reencode ? fieldCode(lastField, tensors) : imageCode(image, tensors);
       lastField = decodeCode(code, tensors);
       const field = lastField.slice();
