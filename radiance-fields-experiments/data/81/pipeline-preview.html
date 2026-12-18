@@ -13,17 +13,19 @@
 <body>
 <main>
   <h1>Experiment 81 · Full radiance pipeline</h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+
   <p>81 training entries. Each row follows a source prompt through the mesh
      targets, generated image, six views, physical voxel render, learned reconstruction,
      and closest retrieved description.</p>
   <figure>
-    <img src="pipeline-preview.webp" alt="Full radiance pipeline table for 81 training entries." width="2264" height="16383">
-    <figcaption><a href="pipeline-preview.webp">Open the full-resolution image</a></figcaption>
+
+    <figcaption><a href="#archived-images">Open the full-resolution image</a></figcaption>
   </figure>
   <section id="unseen-fields" aria-labelledby="unseen-fields-title">
     <h2 id="unseen-fields-title">Unseen-object field reconstruction</h2>
     <p>Both models receive the same single image for each held-out mesh. RGB error and silhouette overlap use three novel views. Surface voxel IoU compares the predicted field and mesh-derived surface grid at an opacity threshold of 0.1.</p>
-    <figure><img src="unseen-field-reconstruction.webp" alt="Source images, reference mesh views, and field renders for every held-out object"></figure>
+    <figure></figure>
     <table>
       <thead><tr><th>Object</th><th>Foreground RGB error ↓</th><th>Silhouette overlap ↑</th><th>Surface voxel IoU ↑</th></tr></thead>
       <tbody><tr><th scope="row">Mean</th><td>0.2458 → 0.2439</td><td>0.3273 → 0.3616</td><td>0.0831 → 0.0983</td></tr>

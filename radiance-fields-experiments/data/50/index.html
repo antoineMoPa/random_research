@@ -7515,7 +7515,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Experiment-50-%C2%B7-Replay-deformed-shapes">Experiment 50 · Replay deformed shapes<a class="anchor-link" href="#Experiment-50-%C2%B7-Replay-deformed-shapes">¶</a></h1><p>Continue from accepted Experiment 49 with its 56-object dataset and deformation magnitudes. Train for 1,728 steps at <code>2e-4</code>, about twice the previous continuation. Reuse the first 216 batches of sampled deformation and rotation parameters over eight passes. Render the source image and its image-path targets from the same deformed field each step. Source placement and backgrounds vary between visits.</p>
+<h1 id="Experiment-50-%C2%B7-Replay-deformed-shapes">Experiment 50 · Replay deformed shapes<a class="anchor-link" href="#Experiment-50-%C2%B7-Replay-deformed-shapes">¶</a></h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+<p>Continue from accepted Experiment 49 with its 56-object dataset and deformation magnitudes. Train for 1,728 steps at <code>2e-4</code>, about twice the previous continuation. Reuse the first 216 batches of sampled deformation and rotation parameters over eight passes. Render the source image and its image-path targets from the same deformed field each step. Source placement and backgrounds vary between visits.</p>
 <div class="highlight"><pre><span></span>scripts/run_radiance_gpu.sh<span class="w"> </span><span class="m">50</span><span class="w"> </span>--parent<span class="w"> </span><span class="m">49</span><span class="w"> </span>--steps<span class="w"> </span><span class="m">1728</span><span class="w"> </span>--learning-rate<span class="w"> </span><span class="m">0</span>.0002<span class="w"> </span>--preserve-dataset<span class="w"> </span>--match-image-rotation<span class="w"> </span>--expand-image-poses<span class="w"> </span>--image-deformations<span class="w"> </span>--broad-deformation-waves<span class="w"> </span>--deformation-replay-steps<span class="w"> </span><span class="m">216</span>
 </pre></div>
 </div>
@@ -7809,9 +7811,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput celltag_full-pipeline-preview" data-mime-type="text/markdown">
-<h2 id="Physical-views-and-full-pipeline">Physical views and full pipeline<a class="anchor-link" href="#Physical-views-and-full-pipeline">¶</a></h2><img alt="Experiments 49 and 50 compared at two novel views against the wave-deformed mesh references." src="broad-wave-image-to-3d-preview.webp"/>
-<p><a href="broad-wave-image-to-multiview-preview.webp">Wave six-view comparisons</a> · <a href="image-to-3d-preview.webp">Fixed benchmark novel views</a> · <a href="image-to-multiview-preview.webp">Fixed benchmark six-view comparisons</a> · <a href="pipeline-preview.html">Full canonical text-to-3D report</a>.</p>
-<img alt="The full canonical radiance cycle for all 56 training entries." src="pipeline-preview.webp"/>
+<h2 id="Physical-views-and-full-pipeline">Physical views and full pipeline<a class="anchor-link" href="#Physical-views-and-full-pipeline">¶</a></h2>
+<p><a href="#archived-images">Wave six-view comparisons</a> · <a href="#archived-images">Fixed benchmark novel views</a> · <a href="#archived-images">Fixed benchmark six-view comparisons</a> · <a href="pipeline-preview.html">Full canonical text-to-3D report</a>.</p>
+
 </div>
 </div>
 </div>

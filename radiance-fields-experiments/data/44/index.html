@@ -7515,7 +7515,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Experiment-44-%C2%B7-Source-image-background-variation">Experiment 44 · Source image background variation<a class="anchor-link" href="#Experiment-44-%C2%B7-Source-image-background-variation">¶</a></h1><p>Continue from Experiment 43’s accepted checkpoint and dataset. For each of the 55 isometric mesh inputs, resample either the original backdrop (25% of the time) or a solid RGB color, linear gradient, or radial gradient with equal probability among those three styles. Linear gradients vary their angle, midpoint, and spread. Radial gradients vary their center and radius. Blend in the new backdrop using the mesh alpha, including partially transparent surfaces.</p>
+<h1 id="Experiment-44-%C2%B7-Source-image-background-variation">Experiment 44 · Source image background variation<a class="anchor-link" href="#Experiment-44-%C2%B7-Source-image-background-variation">¶</a></h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+<p>Continue from Experiment 43’s accepted checkpoint and dataset. For each of the 55 isometric mesh inputs, resample either the original backdrop (25% of the time) or a solid RGB color, linear gradient, or radial gradient with equal probability among those three styles. Linear gradients vary their angle, midpoint, and spread. Radial gradients vary their center and radius. Blend in the new backdrop using the mesh alpha, including partially transparent surfaces.</p>
 <p>Train the image-to-multiview and image-to-text stages on the augmented inputs. Keep the existing text-to-field cycle, render targets, embeddings, and cameras as supervision. Continue on host CUDA for 750 steps at the parent’s learning rate of <code>2e-4</code>.</p>
 <div class="highlight"><pre><span></span>scripts/run_radiance_gpu.sh<span class="w"> </span><span class="m">44</span><span class="w"> </span>--parent<span class="w"> </span><span class="m">43</span><span class="w"> </span>--steps<span class="w"> </span><span class="m">750</span><span class="w"> </span>--learning-rate<span class="w"> </span><span class="m">0</span>.0002<span class="w"> </span>--preserve-dataset<span class="w"> </span>--image-backgrounds
 </pre></div>
@@ -7528,7 +7530,7 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="Example-source-images">Example source images<a class="anchor-link" href="#Example-source-images">¶</a></h2><img alt="The same delivery van on its original background, two solid colors, two linear gradients, and two off-center radial gradients." src="background-preview.webp" width="896"/>
+<h2 id="Example-source-images">Example source images<a class="anchor-link" href="#Example-source-images">¶</a></h2>
 <p>Original, solid teal, solid lavender, diagonal linear, steep linear, low-left radial, and high-right radial.</p>
 </div>
 </div>
@@ -7672,7 +7674,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput celltag_full-pipeline-preview" data-mime-type="text/markdown">
 <h2 id="Full-pipeline-results">Full pipeline results<a class="anchor-link" href="#Full-pipeline-results">¶</a></h2><p><a href="pipeline-preview.html">Open the full report</a>.</p>
-<img alt="Full pipeline results for all 55 training targets." src="pipeline-preview.webp"/>
+
 </div>
 </div>
 </div>

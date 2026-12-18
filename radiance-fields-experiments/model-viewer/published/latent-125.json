@@ -1,0 +1,274 @@
+{
+  "experiment": 125,
+  "checkpoint_sha256": "22e1a39378ec5e264dded10686c2792b39ecab49f2b6231241f5a5b9ae1b32dc",
+  "tensors": {
+    "field_encoder.0.weight": {
+      "offset": 0,
+      "shape": [
+        4096,
+        16384
+      ],
+      "dtype": "float16"
+    },
+    "field_encoder.0.bias": {
+      "offset": 134217728,
+      "shape": [
+        4096
+      ],
+      "dtype": "float32"
+    },
+    "field_encoder.1.weight": {
+      "offset": 134234112,
+      "shape": [
+        4096
+      ],
+      "dtype": "float32"
+    },
+    "field_encoder.1.bias": {
+      "offset": 134250496,
+      "shape": [
+        4096
+      ],
+      "dtype": "float32"
+    },
+    "planes.0.weight": {
+      "offset": 134266880,
+      "shape": [
+        16384,
+        4096
+      ],
+      "dtype": "float16"
+    },
+    "planes.0.bias": {
+      "offset": 268484608,
+      "shape": [
+        16384
+      ],
+      "dtype": "float32"
+    },
+    "planes.4.weight": {
+      "offset": 268550144,
+      "shape": [
+        32,
+        64,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "planes.4.bias": {
+      "offset": 268623872,
+      "shape": [
+        32
+      ],
+      "dtype": "float32"
+    },
+    "planes.7.weight": {
+      "offset": 268624000,
+      "shape": [
+        24,
+        32,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "planes.7.bias": {
+      "offset": 268651648,
+      "shape": [
+        24
+      ],
+      "dtype": "float32"
+    },
+    "rgba.0.weight": {
+      "offset": 268651744,
+      "shape": [
+        48,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "rgba.0.bias": {
+      "offset": 268653280,
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "rgba.2.weight": {
+      "offset": 268653472,
+      "shape": [
+        4,
+        48
+      ],
+      "dtype": "float32"
+    },
+    "rgba.2.bias": {
+      "offset": 268654240,
+      "shape": [
+        4
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.1.weight": {
+      "offset": 268654256,
+      "shape": [
+        16,
+        5,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.1.bias": {
+      "offset": 268657136,
+      "shape": [
+        16
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.3.weight": {
+      "offset": 268657200,
+      "shape": [
+        32,
+        16,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.3.bias": {
+      "offset": 268675632,
+      "shape": [
+        32
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.5.weight": {
+      "offset": 268675760,
+      "shape": [
+        64,
+        32,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.5.bias": {
+      "offset": 268749488,
+      "shape": [
+        64
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.1.weight": {
+      "offset": 268749744,
+      "shape": [
+        4096,
+        16384
+      ],
+      "dtype": "float16"
+    },
+    "image_encoder.1.bias": {
+      "offset": 402967472,
+      "shape": [
+        4096
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.2.weight": {
+      "offset": 402983856,
+      "shape": [
+        4096
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.2.bias": {
+      "offset": 403000240,
+      "shape": [
+        4096
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.1.weight": {
+      "offset": 403016624,
+      "shape": [
+        8,
+        7,
+        3,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.1.bias": {
+      "offset": 403022672,
+      "shape": [
+        8
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.3.weight": {
+      "offset": 403022704,
+      "shape": [
+        8,
+        8,
+        3,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.3.bias": {
+      "offset": 403029616,
+      "shape": [
+        8
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.5.weight": {
+      "offset": 403029648,
+      "shape": [
+        16,
+        8,
+        3,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.5.bias": {
+      "offset": 403043472,
+      "shape": [
+        16
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.7.weight": {
+      "offset": 403043536,
+      "shape": [
+        32,
+        16,
+        3,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.7.bias": {
+      "offset": 403098832,
+      "shape": [
+        32
+      ],
+      "dtype": "float32"
+    }
+  },
+  "config": {
+    "image_field": "latent125",
+    "image_only": true,
+    "image_side": 64,
+    "field_side": 64,
+    "latent_dim": 4096
+  },
+  "weight_bytes": 403098960
+}

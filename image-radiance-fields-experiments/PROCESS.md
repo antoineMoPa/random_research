@@ -9,9 +9,11 @@
 
 - After each experiment, remove old `intermediates.pt` files and caches. Keep datasets and reports.
 
-## Checkpoint retention
+## Retention
 
 After verifying experiment N, prune local training checkpoints older than N−1. Preserve datasets, recipes, scores, reports, and published viewer weights.
+
+After verifying experiment N, delete report images from N−4 and earlier. Preserve HTML, scores, provenance, datasets, and viewer weights.
 
 Train on host CUDA with `python image-radiance-fields-experiments/experiment.py`.
 

@@ -7515,7 +7515,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Experiment-51-%C2%B7-Road-van-paint-and-lower-learning-rate">Experiment 51 · Road van paint and lower learning rate<a class="anchor-link" href="#Experiment-51-%C2%B7-Road-van-paint-and-lower-learning-rate">¶</a></h1><p>Continue from accepted Experiment 50. Append red, blue, purple, and teal body paint variants of the wheeled Road van. Keep the original orange Road van and the other 55 existing training entries. All variants use the same geometry, ivory roof, blue windows, tires, rims, and lamps. Only the body paint and its darker front accent change.</p>
+<h1 id="Experiment-51-%C2%B7-Road-van-paint-and-lower-learning-rate">Experiment 51 · Road van paint and lower learning rate<a class="anchor-link" href="#Experiment-51-%C2%B7-Road-van-paint-and-lower-learning-rate">¶</a></h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+<p>Continue from accepted Experiment 50. Append red, blue, purple, and teal body paint variants of the wheeled Road van. Keep the original orange Road van and the other 55 existing training entries. All variants use the same geometry, ivory roof, blue windows, tires, rims, and lamps. Only the body paint and its darker front accent change.</p>
 <p>Train for 1,728 steps at <code>1.6e-4</code>, 20% below Experiment 50. Keep the 216-step deformation and rotation replay, independent source offsets and backdrops, and image-path matched targets.</p>
 <div class="highlight"><pre><span></span>scripts/run_radiance_gpu.sh<span class="w"> </span><span class="m">51</span><span class="w"> </span>--parent<span class="w"> </span><span class="m">50</span><span class="w"> </span>--steps<span class="w"> </span><span class="m">1728</span><span class="w"> </span>--learning-rate<span class="w"> </span><span class="m">0</span>.00016<span class="w"> </span>--match-image-rotation<span class="w"> </span>--expand-image-poses<span class="w"> </span>--image-deformations<span class="w"> </span>--broad-deformation-waves<span class="w"> </span>--deformation-replay-steps<span class="w"> </span><span class="m">216</span>
 </pre></div>
@@ -7854,9 +7856,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput celltag_full-pipeline-preview" data-mime-type="text/markdown">
-<h2 id="Physical-views-and-full-pipeline">Physical views and full pipeline<a class="anchor-link" href="#Physical-views-and-full-pipeline">¶</a></h2><img alt="Red, blue, purple, and teal wheeled Road vans, comparing mesh reference images to renders from Experiments 50 and 51 for full descriptions and short color labels." src="road-van-paint-preview.webp"/>
-<p><a href="broad-wave-image-to-3d-preview.webp">Wave novel views</a> · <a href="broad-wave-image-to-multiview-preview.webp">Wave six views</a> · <a href="image-to-3d-preview.webp">Fixed benchmark novel views</a> · <a href="pipeline-preview.html">Full canonical text-to-3D report</a>.</p>
-<img alt="The full canonical radiance cycle for all 60 training entries." src="pipeline-preview.webp"/>
+<h2 id="Physical-views-and-full-pipeline">Physical views and full pipeline<a class="anchor-link" href="#Physical-views-and-full-pipeline">¶</a></h2>
+<p><a href="#archived-images">Wave novel views</a> · <a href="#archived-images">Wave six views</a> · <a href="#archived-images">Fixed benchmark novel views</a> · <a href="pipeline-preview.html">Full canonical text-to-3D report</a>.</p>
+
 </div>
 </div>
 </div>

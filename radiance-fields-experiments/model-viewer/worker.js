@@ -1,4 +1,5 @@
-import { imageCode, fieldCode, decodeCode } from './latent-field.js';
+import * as classic from './latent-field.js';
+import * as funnel from './funnel-field.js';
 let lastField;
 import { readExperimentWeights } from './weight-cache.js';
 import { denoise } from './denoiser.js';
@@ -85,10 +86,11 @@ self.onmessage = async ({ data: { embedding, image, manifest, reencode } }) => {
       image = stage(embedding, 'text_to_image', manifest.config.image_side ** 2 * 3);
     }
     const {image_field: imageField, image_side: imageSide, field_side: fieldSide} = manifest.config;
-    if (imageField === 'latent101') {
+    if (imageField === 'latent101' || imageField === 'latent125') {
+      const codec = imageField === 'latent125' ? funnel : classic;
       self.postMessage({status: `Decoding ${(manifest.config.latent_dim ?? 1024).toLocaleString()} latent values…`});
-      const code = reencode ? fieldCode(lastField, tensors) : imageCode(image, tensors);
-      lastField = decodeCode(code, tensors);
+      const code = reencode ? codec.fieldCode(lastField, tensors) : codec.imageCode(image, tensors);
+      lastField = codec.decodeCode(code, tensors);
       const field = lastField.slice();
       self.postMessage({image, field, fieldSide, fromImage, code, reencode}, [image.buffer, field.buffer, code.buffer]);
       return;

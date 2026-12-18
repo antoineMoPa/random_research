@@ -13,10 +13,12 @@
 <body>
 <main>
   <h1>Radiance cycle · Full pipeline results</h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+
   <p>2043 training entries. Each row follows a source prompt through the mesh
      targets, generated image, six views, physical voxel render, learned reconstruction,
      and closest retrieved description.</p>
-  <figure><img loading="lazy" decoding="async" src="pipeline-preview.webp" alt="Full radiance pipeline table for 2043 training entries. Rows 1–60." width="2640" height="14184"><figcaption><a href="pipeline-preview.webp">Open full-resolution rows 1–60</a></figcaption></figure>
+  <figure><figcaption><a href="#archived-images">Open full-resolution rows 1–60</a></figcaption></figure>
   <figure><img loading="lazy" decoding="async" src="pipeline-preview-002.webp" alt="Full radiance pipeline table for 2043 training entries. Rows 61–120." width="2640" height="14184"><figcaption><a href="pipeline-preview-002.webp">Open full-resolution rows 61–120</a></figcaption></figure>
   <figure><img loading="lazy" decoding="async" src="pipeline-preview-003.webp" alt="Full radiance pipeline table for 2043 training entries. Rows 121–180." width="2640" height="14184"><figcaption><a href="pipeline-preview-003.webp">Open full-resolution rows 121–180</a></figcaption></figure>
   <figure><img loading="lazy" decoding="async" src="pipeline-preview-004.webp" alt="Full radiance pipeline table for 2043 training entries. Rows 181–240." width="2640" height="14184"><figcaption><a href="pipeline-preview-004.webp">Open full-resolution rows 181–240</a></figcaption></figure>
@@ -55,7 +57,7 @@
   <section id="unseen-fields" aria-labelledby="unseen-fields-title">
     <h2 id="unseen-fields-title">Unseen-object field reconstruction</h2>
     <p>Both models receive the same single image for each held-out mesh. RGB error and silhouette overlap use three novel views. Surface voxel IoU compares the predicted field and mesh-derived surface grid at an opacity threshold of 0.1.</p>
-    <figure><img loading="lazy" decoding="async" src="unseen-field-reconstruction.webp" alt="Source images, reference mesh views, and field renders for every held-out object"></figure>
+    <figure></figure>
     <table>
       <thead><tr><th>Object</th><th>Foreground RGB error ↓</th><th>Silhouette overlap ↑</th><th>Surface voxel IoU ↑</th></tr></thead>
       <tbody><tr><th scope="row">Mean</th><td>0.1910 → 0.2140</td><td>0.3925 → 0.3615</td><td>0.1198 → 0.1084</td></tr>

@@ -1,11 +1,19 @@
 // Matches the 64³ NHWC / XYZC PyTorch pipeline in 000101.py.
 import { project } from './denoiser.js';
 
-function dense(x, tensors, prefix, relu = false) {
+export function dense(x, tensors, prefix, relu = false) {
   const bias = tensors[prefix + '.bias'];
   const y = new Float32Array(bias.length);
   project(x, tensors[prefix + '.weight'], bias, y, relu);
   return y;
+}
+
+export function normalize(z, tensors, prefix) {
+  const mean = z.reduce((a, b) => a + b, 0) / z.length;
+  const variance = z.reduce((a, b) => a + (b - mean) ** 2, 0) / z.length;
+  const scale = Math.sqrt(variance + 1e-5);
+  const w = tensors[prefix + '.weight'], b = tensors[prefix + '.bias'];
+  return z.map((v, i) => (v - mean) * w[i] / scale + b[i]);
 }
 
 function encode(x, tensors, name) {
@@ -13,11 +21,7 @@ function encode(x, tensors, name) {
   const start = name === 'image_encoder' ? 1 : 0;
   const h = dense(x, tensors, name + '.' + start, true);
   const z = dense(h, tensors, name + '.' + (start + 2));
-  const mean = z.reduce((a, b) => a + b, 0) / z.length;
-  const variance = z.reduce((a, b) => a + (b - mean) ** 2, 0) / z.length;
-  const scale = Math.sqrt(variance + 1e-5);
-  const w = tensors[name + '.' + (start + 3) + '.weight'], b = tensors[name + '.' + (start + 3) + '.bias'];
-  return z.map((v, i) => (v - mean) * w[i] / scale + b[i]);
+  return normalize(z, tensors, name + '.' + (start + 3));
 }
 
 export function imageCode(image, tensors) {
@@ -48,6 +52,10 @@ export function fieldCode(field, tensors) {
 export function decodeCode(code, tensors) {
   if (code.length !== tensors['field_encoder.3.bias'].length || !code.every(Number.isFinite)) throw Error('Invalid latent vector');
   const planes = dense(dense(code, tensors, 'planes.0', true), tensors, 'planes.2');
+  return decodePlanes(planes, tensors);
+}
+
+export function decodePlanes(planes, tensors) {
   const field = new Float32Array(64 ** 3 * 4);
   const sum = new Float32Array(8), h = new Float32Array(tensors['rgba.0.bias'].length), logits = new Float32Array(4);
   const w1 = tensors['rgba.0.weight'], b1 = tensors['rgba.0.bias'];

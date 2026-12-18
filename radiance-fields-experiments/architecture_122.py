@@ -51,6 +51,8 @@ def sample_matrix(weight):
 
 def architecture_html(out, state, samples):
     """Read trained tensors. Dimensions are per example, with the batch axis omitted."""
+    if 'field_encoder.0.queries' in state:
+        return attention_architecture_html(out, state, samples)
     folder = out / 'architecture'
     folder.mkdir(exist_ok=True)
     gradient = np.linspace(-1, 1, 128)[None, :]
@@ -230,9 +232,6 @@ def architecture_html(out, state, samples):
               note='The same weights map every voxel’s features to RGB and opacity.'),
     ))
 
-    def group(stage, title, layers):
-        return f'<section data-stage="{stage}"><h3>{title}</h3>{layers}</section>'
-
     reference = ''.join((
         group('rgb', 'RGB input', layer('RGB input', None, rgb)),
         group('voxels', 'Voxel input', layer('Voxel input', None, grid,
@@ -248,13 +247,6 @@ def architecture_html(out, state, samples):
               note='The preview shows the saved isometric reconstruction for the selected route.')),
     ))
 
-    def node(stage, title, dimensions, visual='', caption=''):
-        return (f'<button class="arch-node" type="button" data-node="{stage}" aria-pressed="false">'
-                f'{visual}<strong>{title}</strong><span class="arch-shape">{dimensions}</span>{caption}</button>')
-
-    def preview(stage):
-        return f'<img data-preview="{stage}" alt="">'
-
     graph = ''.join((
         node('rgb', 'RGB input', '64 × 64 × 3', preview('rgb')),
         node('voxels', 'Voxel input', '64³ × 4', preview('voxels')),
@@ -266,9 +258,26 @@ def architecture_html(out, state, samples):
         node('rgba', 'RGBA head', f'{features} → {voxel_hidden} → 4 per voxel'),
         node('output', 'Decoded field', '64³ × 4', preview('output'), '<small data-output-route>From RGB</small>'),
     ))
+    parameters = sum(tensor.numel() for tensor in state.values())
+    return explorer_html(graph, reference, samples, parameters)
+
+
+def group(stage, title, layers):
+    return f'<section data-stage="{stage}"><h3>{title}</h3>{layers}</section>'
+
+
+def node(stage, title, dimensions, visual='', caption=''):
+    return (f'<button class="arch-node" type="button" data-node="{stage}" aria-pressed="false">'
+            f'{visual}<strong>{title}</strong><span class="arch-shape">{dimensions}</span>{caption}</button>')
+
+
+def preview(stage):
+    return f'<img data-preview="{stage}" alt="">'
+
+
+def explorer_html(graph, reference, samples, parameters):
     options = ''.join(f'<option value="{i}" data-file="{escape(sample["file"])}">{escape(sample["name"])}</option>'
                       for i, sample in enumerate(samples))
-    parameters = sum(tensor.numel() for tensor in state.values())
     return f"""<section id="architecture" class="architecture" aria-labelledby="architecture-heading">
 <h2 id="architecture-heading">Model architecture</h2>
 <p>{parameters:,} parameters. Tensor dimensions omit the batch axis.</p>
@@ -296,3 +305,120 @@ def architecture_html(out, state, samples):
 <details class="arch-reference" open><summary>All layer dimensions and weight maps</summary>{reference}</details>
 </section>
 <script>{ARCHITECTURE_JS}</script>"""
+
+
+def attention_architecture_html(out, state, samples):
+    """Visualize the full-resolution cross-attention encoder and decoder."""
+    folder = out / 'architecture'
+    folder.mkdir(exist_ok=True)
+    Image.fromarray(colorize(np.linspace(-1, 1, 128)[None, :], 1)).save(folder / 'scale.png')
+    token_count, width = state['field_encoder.0.queries'].shape
+    latent = token_count * width
+    token_shape = f'{token_count} × {width}'
+    vector = f'{latent:,} values'
+    position = json.loads(Path(__file__).with_name('position_features_124.json').read_text())
+    position_note = ('Sine/cosine pairs use periods of '
+                     + ', '.join(map(str, position['periods'])) + f' cells and offset {position["offset"]}.')
+
+    def layer(title, source, target, key=None, note=''):
+        dimensions = (f'<dl><div><dt>Input</dt><dd>{source}</dd></div>'
+                      f'<div><dt>Output</dt><dd>{target}</dd></div></dl>') if source else f'<p>{target}</p>'
+        details = f'<p>{note}</p>' if note else ''
+        weight_map = ''
+        if key:
+            weight = state[key]
+            bias = state.get(key.removesuffix('.weight') + '.bias') if key.endswith('.weight') else None
+            count = weight.numel() + (bias.numel() if bias is not None else 0)
+            if weight.ndim == 1:
+                panels = [weight.view(-1, 64)]
+                if bias is not None:
+                    panels.append(bias.view(-1, 64))
+                label = 'Scale / shift in code index order'
+            elif weight.ndim == 2:
+                panels = [sample_matrix(weight)]
+                label = 'Rows are outputs, columns are inputs (evenly sampled when large)'
+            else:
+                kernels = weight[0]
+                if weight.ndim == 5:
+                    kernels = kernels[..., kernels.shape[-1] // 2]
+                panels = kernels.unbind(0)
+                label = 'Output channel 0, one kernel tile per input channel'
+            filename = key.replace('.', '-') + '.png'
+            limits = write_map(folder / filename, panels)
+            shape = ' × '.join(f'{x:,}' for x in weight.shape)
+            details += f'<p>{count:,} parameters</p>'
+            weight_map = (f'<figure class="arch-weights"><a href="architecture/{filename}">'
+                          f'<img src="architecture/{filename}" alt="Weights for {key}" loading="lazy"></a>'
+                          f'<figcaption><code>{key}</code> · {shape}<br>{label}<br>'
+                          '<span class="arch-scale">− <img src="architecture/scale.png" alt=""> +</span> '
+                          f'Color limits {limits}</figcaption></figure>')
+        return (f'<article class="arch-layer"><div class="arch-layer-meta"><h4>{title}</h4>'
+                f'{dimensions}{details}</div>{weight_map}</article>')
+
+    def encoder_layers(prefix, rank, channels):
+        source_grid = f'64^{rank} × {channels}'
+        grid = f'64^{rank}'
+        positions_count = 10 * rank
+        feature_grid = f'{grid} × {channels + 8}'
+        projected = f'{grid} × {width}'
+        readout = prefix + '.0'
+        hidden = state[prefix + '.1.weight'].shape[0]
+        return ''.join((
+            layer('Convolution + GELU', source_grid, f'{grid} × 8', readout + '.local.0.weight',
+                  'Stride 1 with padding preserves every spatial position.'),
+            layer('Convolution + GELU', f'{grid} × 8', f'{grid} × 8', readout + '.local.2.weight'),
+            layer('Keys', feature_grid, projected, readout + '.key.weight',
+                  'Concatenate the original pixel or voxel with the convolution features.'),
+            layer('Key positions', f'{grid} × {positions_count}', projected, readout + '.key_position.weight',
+                  position_note),
+            layer('Values', feature_grid, projected, readout + '.value.weight'),
+            layer('Value positions', f'{grid} × {positions_count}', projected, readout + '.value_position.weight'),
+            layer('Global cross-attention', projected, token_shape, readout + '.queries',
+                  'The learned query bank attends to every spatial position with four heads.'),
+            layer('Flatten latent tokens', token_shape, vector),
+            layer('Linear + GELU', vector, f'{hidden:,} values', prefix + '.1.weight'),
+            layer('Linear', f'{hidden:,} values', vector, prefix + '.3.weight'),
+            layer('LayerNorm', vector, vector, prefix + '.4.weight'),
+        ))
+
+    mixed = state['decoder.mixer.0.weight'].shape[0]
+    grid = '64³'
+    rgb = '64² × 3'
+    rgba = '64³ × 4'
+    voxel_features = f'{grid} × {width}'
+    decoder = ''.join((
+        layer('Linear + GELU', vector, f'{mixed:,} values', 'decoder.mixer.0.weight'),
+        layer('Linear + residual', f'{mixed:,} values', vector, 'decoder.mixer.2.weight'),
+        layer('Reshape latent tokens', vector, token_shape),
+        layer('Position queries + GELU', f'{grid} × 30', voxel_features, 'decoder.query.0.weight', position_note),
+        layer('Position queries', voxel_features, voxel_features, 'decoder.query.2.weight'),
+        layer('Latent keys', token_shape, token_shape, 'decoder.key.weight'),
+        layer('Latent values', token_shape, token_shape, 'decoder.value.weight'),
+        layer('Global cross-attention', f'{grid} queries into {token_count} latent tokens', voxel_features,
+              note='Four attention heads independently query the same latent tokens at every voxel coordinate.'),
+    ))
+    head = ''.join((
+        layer('Linear + GELU', voxel_features, voxel_features, 'decoder.rgba.0.weight'),
+        layer('Linear + sigmoid', voxel_features, rgba, 'decoder.rgba.2.weight'),
+    ))
+    reference = ''.join((
+        group('rgb', 'RGB input', layer('RGB input', None, rgb)),
+        group('voxels', 'Voxel input', layer('Voxel input', None, rgba)),
+        group('image', 'Image encoder', encoder_layers('image_encoder', 2, 3)),
+        group('field', 'Voxel encoder', encoder_layers('field_encoder', 3, 4)),
+        group('latent', 'Latent code', layer('Normalized global code', None, token_shape)),
+        group('planes', 'Voxel attention', decoder),
+        group('rgba', 'RGBA head', head),
+        group('output', 'Decoded field', layer('Decoded field', None, rgba)),
+    ))
+    graph = ''.join((
+        node('rgb', 'RGB input', rgb, preview('rgb')),
+        node('voxels', 'Voxel input', rgba, preview('voxels')),
+        node('image', 'Image encoder', f'64² → {token_count} tokens'),
+        node('field', 'Voxel encoder', f'64³ → {token_count} tokens'),
+        node('latent', 'Latent code', token_shape, '<span class="arch-vector" aria-hidden="true"></span>'),
+        node('planes', 'Voxel attention', f'{token_count} → 64³'),
+        node('rgba', 'RGBA head', f'{width} → 4 per voxel'),
+        node('output', 'Decoded field', rgba, preview('output'), '<small data-output-route>From RGB</small>'),
+    ))
+    return explorer_html(graph, reference, samples, sum(t.numel() for t in state.values()))

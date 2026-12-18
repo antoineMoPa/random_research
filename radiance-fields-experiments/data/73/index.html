@@ -7515,7 +7515,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Experiment-73-%C2%B7-63%25-orbit-render-inputs">Experiment 73 · 63% orbit-render inputs<a class="anchor-link" href="#Experiment-73-%C2%B7-63%25-orbit-render-inputs">¶</a></h1><p>Continue accepted Experiment 72 for 650 steps. Use frozen Experiment 67 orbit renders on 409 image batches. Keep the same source degradation mix and clean mesh supervision. One in four remaining mesh batches uses framing augmentation.</p>
+<h1 id="Experiment-73-%C2%B7-63%25-orbit-render-inputs">Experiment 73 · 63% orbit-render inputs<a class="anchor-link" href="#Experiment-73-%C2%B7-63%25-orbit-render-inputs">¶</a></h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+<p>Continue accepted Experiment 72 for 650 steps. Use frozen Experiment 67 orbit renders on 409 image batches. Keep the same source degradation mix and clean mesh supervision. One in four remaining mesh batches uses framing augmentation.</p>
 <p>Evaluate the same frozen orbit renders and mesh-rendered prompts on eight known and eight unseen objects. The unknown-object orbits start from a single clean mesh image.</p>
 <p><a href="../orbit-mix-sweep/performance.png">Sweep graph</a> · <a href="../orbit-mix-sweep/scores.csv">Sweep scores</a></p>
 <div class="highlight"><pre><span></span>scripts/run_radiance_gpu.sh<span class="w"> </span><span class="m">73</span><span class="w"> </span>--parent<span class="w"> </span><span class="m">72</span><span class="w"> </span>--steps<span class="w"> </span><span class="m">650</span><span class="w"> </span>--learning-rate<span class="w"> </span><span class="m">0</span>.00013<span class="w"> </span>--preserve-dataset<span class="w"> </span>--match-image-rotation<span class="w"> </span>--expand-image-poses<span class="w"> </span>--image-deformations<span class="w"> </span>--broad-deformation-waves<span class="w"> </span>--deformation-replay-steps<span class="w"> </span><span class="m">216</span><span class="w"> </span>--patterned-backgrounds<span class="w"> </span>--short-prompts<span class="w"> </span>--normalize-framing<span class="w"> </span>--angle-growth-round<span class="w"> </span><span class="m">4</span><span class="w"> </span>--multiview-mix<span class="w"> </span><span class="m">15</span><span class="w"> </span>--degrade-source-images<span class="w"> </span>--train-orbit-sources<span class="w"> </span>--orbit-source-percent<span class="w"> </span><span class="m">63</span><span class="w"> </span>--orbit-source-experiment<span class="w"> </span><span class="m">67</span>
@@ -7633,8 +7635,8 @@ a.anchor-link {
 </tr>
 </tbody>
 </table>
-<p><a href="quality-gate.json">Quality gate</a> · <a href="relative-quality-gate.json">Parent comparison</a> · <a href="short-prompt-scores.json">Short prompts</a> · <a href="varied-angles-image-to-3d-scores.json">Camera angles</a> · <a href="varied-angles-image-to-multiview-preview.webp">View predictions</a> · <a href="pipeline-preview.html">Full pipeline</a> · <a href="provenance.json">Recipe and provenance</a></p>
-<img alt="Held-out views with varied angles." src="varied-angles-image-to-3d-preview.webp"/>
+<p><a href="quality-gate.json">Quality gate</a> · <a href="relative-quality-gate.json">Parent comparison</a> · <a href="short-prompt-scores.json">Short prompts</a> · <a href="varied-angles-image-to-3d-scores.json">Camera angles</a> · <a href="#archived-images">View predictions</a> · <a href="pipeline-preview.html">Full pipeline</a> · <a href="provenance.json">Recipe and provenance</a></p>
+
 <h2 id="Single-image-reconstruction-on-eight-held-out-objects">Single-image reconstruction on eight held-out objects<a class="anchor-link" href="#Single-image-reconstruction-on-eight-held-out-objects">¶</a></h2><p>Both models receive the same single image for each condition. The mesh views and field targets stay clean.</p>
 <table>
 <thead>
@@ -7696,8 +7698,8 @@ a.anchor-link {
 </tr>
 </tbody>
 </table>
-<p><a href="degraded-source-image-to-3d-scores.json">Per-object scores</a> · <a href="degraded-source-image-to-multiview-preview.webp">Generated six-view images</a></p>
-<img alt="Reconstruction comparison from degraded source images." src="degraded-source-image-to-3d-preview.webp"/>
+<p><a href="degraded-source-image-to-3d-scores.json">Per-object scores</a> · <a href="#archived-images">Generated six-view images</a></p>
+
 <h2 id="Reconstruction-from-model-generated-orbit-renders">Reconstruction from model-generated orbit renders<a class="anchor-link" href="#Reconstruction-from-model-generated-orbit-renders">¶</a></h2><p>Both models receive the same renders from frozen Experiment 67. The Road van uses “A van”.</p>
 <table>
 <thead>
@@ -7755,7 +7757,7 @@ a.anchor-link {
 </tbody>
 </table>
 <p><a href="model-orbit-image-to-3d-scores.json">Per-object scores</a></p>
-<img alt="Field reconstruction from parent-generated source images." src="model-orbit-image-to-3d-preview.webp"/>
+
 </div>
 </div>
 </div>
@@ -7766,7 +7768,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput celltag_full-pipeline-preview" data-mime-type="text/markdown">
 <h2 id="Full-radiance-pipeline">Full radiance pipeline<a class="anchor-link" href="#Full-radiance-pipeline">¶</a></h2><p><a href="pipeline-preview.html">Open the full-resolution report</a></p>
-<img alt="Full radiance pipeline table for all 81 training entries." src="pipeline-preview.webp"/>
+
 </div>
 </div>
 </div>
@@ -7777,7 +7779,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h2 id="Unseen-object-field-reconstruction">Unseen-object field reconstruction<a class="anchor-link" href="#Unseen-object-field-reconstruction">¶</a></h2><p>Both models receive the same single image for each held-out mesh. RGB and silhouette scores use three novel views. Surface voxel IoU uses the mesh-derived grid and a fixed opacity threshold of 0.1.</p>
-<img alt="Source images, mesh references, and 3D field renders for the unseen objects." src="unseen-field-reconstruction.webp"/>
+
 <table>
 <thead>
 <tr>

@@ -7515,7 +7515,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Experiment-94-%C2%B7-Expand-the-object-dataset-by-8%25">Experiment 94 · Expand the object dataset by 8%<a class="anchor-link" href="#Experiment-94-%C2%B7-Expand-the-object-dataset-by-8%25">¶</a></h1><p>Start from accepted Experiment 93, adding 15 meshes to its 183 existing entries. Keep model size fixed; train the full model for 2,250 random batches of eight at learning rate 0.0003 with inherited augmentations and four random-camera silhouette targets. The frozen parent supplies recycled training images for existing entries; new objects appear in mesh-image batches, comprising half of each such batch.</p>
+<h1 id="Experiment-94-%C2%B7-Expand-the-object-dataset-by-8%25">Experiment 94 · Expand the object dataset by 8%<a class="anchor-link" href="#Experiment-94-%C2%B7-Expand-the-object-dataset-by-8%25">¶</a></h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+<p>Start from accepted Experiment 93, adding 15 meshes to its 183 existing entries. Keep model size fixed; train the full model for 2,250 random batches of eight at learning rate 0.0003 with inherited augmentations and four random-camera silhouette targets. The frozen parent supplies recycled training images for existing entries; new objects appear in mesh-image batches, comprising half of each such batch.</p>
 <p>Added asset IDs: trellis-440c083477c0488d8f8553e0c767039f, trellis-7579788f646f461eba027c4d8800ea38, trellis-e0e3c90db74648308613d93713b2d3c8, trellis-9d1babf173c54843aba740e8f912aa90, trellis-6b486ff516d64a5a89339e39624f6323, trellis-dfb1da4308414e3581d49424c2915b0e, trellis-293a2f6ab0f94ccd9ce6081c5ab8d8ce, trellis-53199c2d13e043ab82bfc7807260f6a2, trellis-70659923adc74413ba983516139e222d, trellis-fe36e57eab7948cda439e965f88fa8bb, trellis-1ffbe666d90842519fc252414cd89d29, trellis-364bd4240112459f9c8be9a4cd212400, trellis-ad13466405f6415eb2e62de8f8f35ce9, trellis-c6b92756511647a2b94ba83822bdcead, trellis-4c0540ee74d04153b679e5ecbbead36b. <a href="../radiance_cycle/trellis-assets.json">Mesh sources, authors and licenses</a>.</p>
 <div class="highlight"><pre><span></span>scripts/run_radiance_gpu.sh<span class="w"> </span><span class="m">94</span><span class="w"> </span>--parent<span class="w"> </span><span class="m">93</span><span class="w"> </span>--steps<span class="w"> </span><span class="m">2250</span><span class="w"> </span>--learning-rate<span class="w"> </span><span class="m">0</span>.0003<span class="w"> </span>--batch-size<span class="w"> </span><span class="m">8</span><span class="w"> </span>--focus-new-meshes<span class="w"> </span>--match-image-rotation<span class="w"> </span>--expand-image-poses<span class="w"> </span>--image-deformations<span class="w"> </span>--broad-deformation-waves<span class="w"> </span>--deformation-replay-steps<span class="w"> </span><span class="m">216</span><span class="w"> </span>--patterned-backgrounds<span class="w"> </span>--short-prompts<span class="w"> </span>--normalize-framing<span class="w"> </span>--angle-growth-round<span class="w"> </span><span class="m">4</span><span class="w"> </span>--multiview-mix<span class="w"> </span><span class="m">15</span><span class="w"> </span>--degrade-source-images<span class="w"> </span>--train-orbit-sources<span class="w"> </span>--orbit-source-percent<span class="w"> </span><span class="m">79</span><span class="w"> </span>--silhouette-cameras<span class="w"> </span><span class="m">4</span><span class="w"> </span>--add-objects<span class="w"> </span>trellis-440c083477c0488d8f8553e0c767039f<span class="w"> </span>trellis-7579788f646f461eba027c4d8800ea38<span class="w"> </span>trellis-e0e3c90db74648308613d93713b2d3c8<span class="w"> </span>trellis-9d1babf173c54843aba740e8f912aa90<span class="w"> </span>trellis-6b486ff516d64a5a89339e39624f6323<span class="w"> </span>trellis-dfb1da4308414e3581d49424c2915b0e<span class="w"> </span>trellis-293a2f6ab0f94ccd9ce6081c5ab8d8ce<span class="w"> </span>trellis-53199c2d13e043ab82bfc7807260f6a2<span class="w"> </span>trellis-70659923adc74413ba983516139e222d<span class="w"> </span>trellis-fe36e57eab7948cda439e965f88fa8bb<span class="w"> </span>trellis-1ffbe666d90842519fc252414cd89d29<span class="w"> </span>trellis-364bd4240112459f9c8be9a4cd212400<span class="w"> </span>trellis-ad13466405f6415eb2e62de8f8f35ce9<span class="w"> </span>trellis-c6b92756511647a2b94ba83822bdcead<span class="w"> </span>trellis-4c0540ee74d04153b679e5ecbbead36b<span class="w"> </span>--launch-deadline<span class="w"> </span><span class="m">1796935819</span><span class="w"> </span>--fit-only
 </pre></div>
@@ -7632,8 +7634,8 @@ a.anchor-link {
 </tr>
 </tbody>
 </table>
-<p><a href="quality-gate.json">Quality gate</a> · <a href="relative-quality-gate.json">Parent comparison</a> · <a href="short-prompt-scores.json">Short prompts</a> · <a href="varied-angles-image-to-3d-scores.json">Camera angles</a> · <a href="varied-angles-image-to-multiview-preview.webp">View predictions</a> · <a href="pipeline-preview.html">Full pipeline</a> · <a href="provenance.json">Recipe and provenance</a></p>
-<img alt="Held-out views with varied angles." src="varied-angles-image-to-3d-preview.webp"/>
+<p><a href="quality-gate.json">Quality gate</a> · <a href="relative-quality-gate.json">Parent comparison</a> · <a href="short-prompt-scores.json">Short prompts</a> · <a href="varied-angles-image-to-3d-scores.json">Camera angles</a> · <a href="#archived-images">View predictions</a> · <a href="pipeline-preview.html">Full pipeline</a> · <a href="provenance.json">Recipe and provenance</a></p>
+
 <h2 id="Single-image-reconstruction-on-eight-held-out-objects">Single-image reconstruction on eight held-out objects<a class="anchor-link" href="#Single-image-reconstruction-on-eight-held-out-objects">¶</a></h2><p>Both models receive the same single image for each condition. The mesh views and field targets stay clean.</p>
 <table>
 <thead>
@@ -7695,8 +7697,8 @@ a.anchor-link {
 </tr>
 </tbody>
 </table>
-<p><a href="degraded-source-image-to-3d-scores.json">Per-object scores</a> · <a href="degraded-source-image-to-multiview-preview.webp">Generated six-view images</a></p>
-<img alt="Reconstruction comparison from degraded source images." src="degraded-source-image-to-3d-preview.webp"/>
+<p><a href="degraded-source-image-to-3d-scores.json">Per-object scores</a> · <a href="#archived-images">Generated six-view images</a></p>
+
 <h2 id="Reconstruction-from-model-generated-orbit-renders">Reconstruction from model-generated orbit renders<a class="anchor-link" href="#Reconstruction-from-model-generated-orbit-renders">¶</a></h2><p>Both models receive the same renders from frozen Experiment 67. The Road van uses “A van”.</p>
 <table>
 <thead>
@@ -7754,7 +7756,7 @@ a.anchor-link {
 </tbody>
 </table>
 <p><a href="model-orbit-image-to-3d-scores.json">Per-object scores</a></p>
-<img alt="Field reconstruction from parent-generated source images." src="model-orbit-image-to-3d-preview.webp"/>
+
 </div>
 </div>
 </div>
@@ -7765,10 +7767,10 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput celltag_full-pipeline-preview" data-mime-type="text/markdown">
 <h2 id="Full-radiance-pipeline">Full radiance pipeline<a class="anchor-link" href="#Full-radiance-pipeline">¶</a></h2><p><a href="pipeline-preview.html">Open the full-resolution report</a></p>
-<img alt="Full radiance pipeline table, part 1 of 4." src="pipeline-preview.webp"/>
-<img alt="Full radiance pipeline table, part 2 of 4." src="pipeline-preview-002.webp"/>
-<img alt="Full radiance pipeline table, part 3 of 4." src="pipeline-preview-003.webp"/>
-<img alt="Full radiance pipeline table, part 4 of 4." src="pipeline-preview-004.webp"/>
+
+
+
+
 </div>
 </div>
 </div>
@@ -7779,7 +7781,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h2 id="Unseen-object-field-reconstruction">Unseen-object field reconstruction<a class="anchor-link" href="#Unseen-object-field-reconstruction">¶</a></h2><p>Both models receive the same single image for each held-out mesh. RGB and silhouette scores use three novel views. Surface voxel IoU uses the mesh-derived grid and a fixed opacity threshold of 0.1.</p>
-<img alt="Source images, mesh references, and 3D field renders for the unseen objects." src="unseen-field-reconstruction.webp"/>
+
 <table>
 <thead>
 <tr>

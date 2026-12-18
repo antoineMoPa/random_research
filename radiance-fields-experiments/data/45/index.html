@@ -7515,7 +7515,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Experiment-45-%C2%B7-Source-position-and-angle-variation">Experiment 45 · Source position and angle variation<a class="anchor-link" href="#Experiment-45-%C2%B7-Source-position-and-angle-variation">¶</a></h1><p>Continue from Experiment 44’s accepted checkpoint with its data, architecture, and background augmentation. For 75% of training image inputs, draw one of eight pre-rendered camera poses for each object and resample its horizontal and vertical shift each step. Each shift is bounded by ±5% of the corresponding frame dimension (±3.2 pixels at 64 px), and yaw, pitch, and roll offsets are independently bounded by ±18° (5% of a full turn). Apply shifts to premultiplied RGBA before compositing. The target six views, voxel grids, image and text targets, and camera conventions remain canonical.</p>
+<h1 id="Experiment-45-%C2%B7-Source-position-and-angle-variation">Experiment 45 · Source position and angle variation<a class="anchor-link" href="#Experiment-45-%C2%B7-Source-position-and-angle-variation">¶</a></h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+<p>Continue from Experiment 44’s accepted checkpoint with its data, architecture, and background augmentation. For 75% of training image inputs, draw one of eight pre-rendered camera poses for each object and resample its horizontal and vertical shift each step. Each shift is bounded by ±5% of the corresponding frame dimension (±3.2 pixels at 64 px), and yaw, pitch, and roll offsets are independently bounded by ±18° (5% of a full turn). Apply shifts to premultiplied RGBA before compositing. The target six views, voxel grids, image and text targets, and camera conventions remain canonical.</p>
 <p>Continue for 750 steps on host CUDA at <code>2e-4</code>.</p>
 <div class="highlight"><pre><span></span>scripts/run_radiance_gpu.sh<span class="w"> </span><span class="m">45</span><span class="w"> </span>--parent<span class="w"> </span><span class="m">44</span><span class="w"> </span>--steps<span class="w"> </span><span class="m">750</span><span class="w"> </span>--learning-rate<span class="w"> </span><span class="m">0</span>.0002<span class="w"> </span>--preserve-dataset<span class="w"> </span>--image-pose
 </pre></div>
@@ -7786,9 +7788,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="Six-predicted-views-and-physical-renders">Six predicted views and physical renders<a class="anchor-link" href="#Six-predicted-views-and-physical-renders">¶</a></h2><img alt="Image prompts, reference mesh views, and both checkpoints' predicted six views." src="image-to-multiview-preview.webp"/>
+<h2 id="Six-predicted-views-and-physical-renders">Six predicted views and physical renders<a class="anchor-link" href="#Six-predicted-views-and-physical-renders">¶</a></h2>
 <p>Each row below shows the same perturbed input and two novel views of the predicted fields from Experiments 44 and 45, alongside the reference mesh renders.</p>
-<img alt="Apple, synthetic tomato, spruce, and runabout image inputs next to reference mesh views and both checkpoints' novel-view renders." src="image-to-3d-preview.webp"/>
+
 </div>
 </div>
 </div>
@@ -7799,7 +7801,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput celltag_full-pipeline-preview" data-mime-type="text/markdown">
 <h2 id="Full-pipeline-report">Full pipeline report<a class="anchor-link" href="#Full-pipeline-report">¶</a></h2><p><a href="pipeline-preview.html">Open the full report</a>.</p>
-<img alt="The full radiance cycle for all 55 training entries." src="pipeline-preview.webp"/>
+
 </div>
 </div>
 </div>

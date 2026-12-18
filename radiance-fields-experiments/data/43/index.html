@@ -7515,7 +7515,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Experiment-43-%C2%B7-64%C2%B3-voxel-grid">Experiment 43 · 64³ voxel grid<a class="anchor-link" href="#Experiment-43-%C2%B7-64%C2%B3-voxel-grid">¶</a></h1><p>Double the side of Experiment 42’s radiance field from 32 to 64. Each field has 262,144 voxels with four RGB and opacity channels. Revoxelize the same 55 original and recolored meshes at 64³ with 640,000 surface samples per mesh. Keep the image targets, prompts, cameras, and physical-render quality gate.</p>
+<h1 id="Experiment-43-%C2%B7-64%C2%B3-voxel-grid">Experiment 43 · 64³ voxel grid<a class="anchor-link" href="#Experiment-43-%C2%B7-64%C2%B3-voxel-grid">¶</a></h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+<p>Double the side of Experiment 42’s radiance field from 32 to 64. Each field has 262,144 voxels with four RGB and opacity channels. Revoxelize the same 55 original and recolored meshes at 64³ with 640,000 surface samples per mesh. Keep the image targets, prompts, cameras, and physical-render quality gate.</p>
 <p>Each parent voxel initializes eight child voxels in the decoder. Approximate the change in reference opacity by scaling its odds for the new grid spacing. Initialize the reconstruction input by averaging each group of eight child voxels and compensating for the initial opacity scaling. Transfer Adam moments for parameters with unchanged shapes. Train on CUDA for 3,000 additional steps at Experiment 42’s selected learning rate of <code>2e-4</code>.</p>
 </div>
 </div>
@@ -7679,7 +7681,7 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput celltag_full-pipeline-preview" data-mime-type="text/markdown">
-<img alt="Full pipeline results for the 55 training targets." src="pipeline-preview.webp"/>
+
 </div>
 </div>
 </div>

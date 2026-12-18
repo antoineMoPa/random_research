@@ -7515,7 +7515,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Experiment-46-%C2%B7-Match-target-rotation-to-the-source-image">Experiment 46 · Match target rotation to the source image<a class="anchor-link" href="#Experiment-46-%C2%B7-Match-target-rotation-to-the-source-image">¶</a></h1><p>Continue from Experiment 45’s accepted checkpoint and dataset. From the first optimizer step, every image in the image-supervised batch samples one of eight pre-rendered yaw, pitch, and roll variations per object, each bounded by ±18°. Resample source position within ±5% of the width and height and retain the background augmentation.</p>
+<h1 id="Experiment-46-%C2%B7-Match-target-rotation-to-the-source-image">Experiment 46 · Match target rotation to the source image<a class="anchor-link" href="#Experiment-46-%C2%B7-Match-target-rotation-to-the-source-image">¶</a></h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+<p>Continue from Experiment 45’s accepted checkpoint and dataset. From the first optimizer step, every image in the image-supervised batch samples one of eight pre-rendered yaw, pitch, and roll variations per object, each bounded by ±18°. Resample source position within ±5% of the width and height and retain the background augmentation.</p>
 <p>Use the same rotation for the six mesh-view targets, the target voxel field, and the learned reconstruction target. The voxel field uses trilinear sampling of premultiplied RGB and alpha. The output is centered, so image-plane translation remains a framing variation. The text-driven cycle retains its canonical targets.</p>
 <p>Continue for 750 steps at <code>2e-4</code>.</p>
 <div class="highlight"><pre><span></span>scripts/run_radiance_gpu.sh<span class="w"> </span><span class="m">46</span><span class="w"> </span>--parent<span class="w"> </span><span class="m">45</span><span class="w"> </span>--steps<span class="w"> </span><span class="m">750</span><span class="w"> </span>--learning-rate<span class="w"> </span><span class="m">0</span>.0002<span class="w"> </span>--preserve-dataset<span class="w"> </span>--match-image-rotation
@@ -7812,10 +7814,10 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h2 id="Six-predicted-views-and-physical-renders">Six predicted views and physical renders<a class="anchor-link" href="#Six-predicted-views-and-physical-renders">¶</a></h2><p>With shifts, angles, and backgrounds combined, Experiment 46 lowered novel-view foreground RGB error for familiar and unseen meshes while reducing silhouette overlap for both. The synthetic tomato had the same tradeoff. Both reference frames show weaker silhouettes, and the rendered examples remain distorted.</p>
-<p>The mesh references in the images below follow the image rotation. <a href="canonical-image-to-3d-preview.webp">Canonical-reference novel views</a> and <a href="canonical-image-to-multiview-preview.webp">canonical-reference six-view comparisons</a> show the same predictions against unrotated targets.
+<p>The mesh references in the images below follow the image rotation. <a href="#archived-images">Canonical-reference novel views</a> and <a href="#archived-images">canonical-reference six-view comparisons</a> show the same predictions against unrotated targets.
  The two checkpoints receive the same image in each row.</p>
-<img alt="Image prompts, rotated mesh views, and both checkpoints' predicted six views." src="image-to-multiview-preview.webp"/>
-<img alt="Apple, tomato, spruce, and runabout image prompts next to both checkpoints and rotated mesh reference renders at two novel viewpoints." src="image-to-3d-preview.webp"/>
+
+
 </div>
 </div>
 </div>
@@ -7826,7 +7828,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput celltag_full-pipeline-preview" data-mime-type="text/markdown">
 <h2 id="Full-pipeline-report">Full pipeline report<a class="anchor-link" href="#Full-pipeline-report">¶</a></h2><p><a href="pipeline-preview.html">Open the canonical text-to-3D report</a>.</p>
-<img alt="The full canonical radiance cycle for all 55 training entries." src="pipeline-preview.webp"/>
+
 </div>
 </div>
 </div>

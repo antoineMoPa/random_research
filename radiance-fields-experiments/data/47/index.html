@@ -7515,7 +7515,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Experiment-47-%C2%B7-Broader-rotation-matched-source-poses">Experiment 47 · Broader rotation-matched source poses<a class="anchor-link" href="#Experiment-47-%C2%B7-Broader-rotation-matched-source-poses">¶</a></h1><p>Continue from Experiment 46’s accepted checkpoint and dataset. Retain its eight noncanonical camera poses per object and add two with at least one angle beyond 18°, bounded by ±20.7° per yaw, pitch, or roll axis. Sample from all ten poses for every image in the image-supervised batch from the first optimizer step. Increase the horizontal and vertical shift bounds from ±5% to ±5.75% of the frame and retain the background augmentation.</p>
+<h1 id="Experiment-47-%C2%B7-Broader-rotation-matched-source-poses">Experiment 47 · Broader rotation-matched source poses<a class="anchor-link" href="#Experiment-47-%C2%B7-Broader-rotation-matched-source-poses">¶</a></h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+<p>Continue from Experiment 46’s accepted checkpoint and dataset. Retain its eight noncanonical camera poses per object and add two with at least one angle beyond 18°, bounded by ±20.7° per yaw, pitch, or roll axis. Sample from all ten poses for every image in the image-supervised batch from the first optimizer step. Increase the horizontal and vertical shift bounds from ±5% to ±5.75% of the frame and retain the background augmentation.</p>
 <p>Use the same rotation for the six target mesh views, the target voxel grid, and the learned image target. Keep the output centered and keep canonical supervision for the text-driven cycle. Continue both paths for 863 steps at <code>2e-4</code>, up from 750 steps.</p>
 <div class="highlight"><pre><span></span>scripts/run_radiance_gpu.sh<span class="w"> </span><span class="m">47</span><span class="w"> </span>--parent<span class="w"> </span><span class="m">46</span><span class="w"> </span>--steps<span class="w"> </span><span class="m">863</span><span class="w"> </span>--learning-rate<span class="w"> </span><span class="m">0</span>.0002<span class="w"> </span>--preserve-dataset<span class="w"> </span>--match-image-rotation<span class="w"> </span>--expand-image-poses
 <span class="nv">PYTHONPATH</span><span class="o">=</span>radiance-fields-experiments/data<span class="w"> </span>.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>radiance_cycle.pose_evaluation<span class="w"> </span><span class="m">47</span><span class="w"> </span>--device<span class="w"> </span>cuda<span class="w"> </span>--canonical-targets
@@ -7811,9 +7813,9 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h2 id="Six-predicted-views-and-physical-renders">Six predicted views and physical renders<a class="anchor-link" href="#Six-predicted-views-and-physical-renders">¶</a></h2><p>With shift, angle, and background changes combined, the eight unseen meshes had six-view RGB RMSE of 0.273 → 0.260, novel-view RGB RMSE of 0.276 → 0.268, and novel-view silhouette IoU of 0.350 → 0.343. The synthetic tomato had novel-view RGB RMSE of 0.165 → 0.155 and silhouette IoU of 0.573 → 0.556.</p>
-<p>The mesh references below follow the input rotation. <a href="canonical-image-to-3d-preview.webp">Canonical-reference novel views</a> and <a href="canonical-image-to-multiview-preview.webp">canonical-reference six-view comparisons</a> use the same predictions.</p>
-<img alt="Image prompts, rotated mesh views, and both checkpoints' predicted six views." src="image-to-multiview-preview.webp"/>
-<img alt="Apple, tomato, spruce, and runabout image prompts next to both checkpoints and rotated mesh reference renders at two novel viewpoints." src="image-to-3d-preview.webp"/>
+<p>The mesh references below follow the input rotation. <a href="#archived-images">Canonical-reference novel views</a> and <a href="#archived-images">canonical-reference six-view comparisons</a> use the same predictions.</p>
+
+
 </div>
 </div>
 </div>
@@ -7824,7 +7826,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput celltag_full-pipeline-preview" data-mime-type="text/markdown">
 <h2 id="Full-pipeline-report">Full pipeline report<a class="anchor-link" href="#Full-pipeline-report">¶</a></h2><p><a href="pipeline-preview.html">Open the canonical text-to-3D report</a>.</p>
-<img alt="The full canonical radiance cycle for all 55 training entries." src="pipeline-preview.webp"/>
+
 </div>
 </div>
 </div>

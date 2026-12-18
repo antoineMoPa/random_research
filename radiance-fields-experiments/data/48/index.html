@@ -7515,7 +7515,9 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="Experiment-48-%C2%B7-Matched-online-3D-deformations">Experiment 48 · Matched online 3D deformations<a class="anchor-link" href="#Experiment-48-%C2%B7-Matched-online-3D-deformations">¶</a></h1><p>Continue the accepted Experiment 47 checkpoint for 863 steps at <code>2e-4</code>. In every optimizer step, draw a deformation family and parameters independently for each image example. The six families are uniform scale, sinusoidal cross-section scale at three spatial periods, 3D offset, affine scale and shear, box taper, and a random 3×3×3 control lattice. The saved recipe records the amplitude bounds and seeds.</p>
+<h1 id="Experiment-48-%C2%B7-Matched-online-3D-deformations">Experiment 48 · Matched online 3D deformations<a class="anchor-link" href="#Experiment-48-%C2%B7-Matched-online-3D-deformations">¶</a></h1>
+<p id="archived-images">Report images pruned under the four-experiment retention policy.</p>
+<p>Continue the accepted Experiment 47 checkpoint for 863 steps at <code>2e-4</code>. In every optimizer step, draw a deformation family and parameters independently for each image example. The six families are uniform scale, sinusoidal cross-section scale at three spatial periods, 3D offset, affine scale and shear, box taper, and a random 3×3×3 control lattice. The saved recipe records the amplitude bounds and seeds.</p>
 <p>Apply pose and deformation to the field in a single alpha-aware, trilinear resampling. Render the source, all six target views, and the learned image target from that field. Apply the inherited input framing and backgrounds to the source image. The text-prompt chain retains the canonical targets. The image path uses volume-rendered supervision at 48 px and 32 ray steps, resized to the model’s 64 px images. This changes the image renderer as well as the training transforms.</p>
 <div class="highlight"><pre><span></span>scripts/run_radiance_gpu.sh<span class="w"> </span><span class="m">48</span><span class="w"> </span>--parent<span class="w"> </span><span class="m">47</span><span class="w"> </span>--steps<span class="w"> </span><span class="m">863</span><span class="w"> </span>--learning-rate<span class="w"> </span><span class="m">0</span>.0002<span class="w"> </span>--preserve-dataset<span class="w"> </span>--match-image-rotation<span class="w"> </span>--expand-image-poses<span class="w"> </span>--image-deformations
 <span class="nv">PYTHONPATH</span><span class="o">=</span>radiance-fields-experiments/data<span class="w"> </span>.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>radiance_cycle.pose_evaluation<span class="w"> </span><span class="m">48</span><span class="w"> </span>--device<span class="w"> </span>cuda<span class="w"> </span>--deformations
@@ -7529,7 +7531,7 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="Deformation-magnitude">Deformation magnitude<a class="anchor-link" href="#Deformation-magnitude">¶</a></h2><img alt="One original van and six strong examples sampled from Experiment 48’s deformation ranges. Cyan dashed lines show the baseline silhouette." src="deformation-magnitude.webp"/>
+<h2 id="Deformation-magnitude">Deformation magnitude<a class="anchor-link" href="#Deformation-magnitude">¶</a></h2>
 <p>The preview isolates the deformations at the same camera and background. The labels give peak 3D displacement among occupied voxels as a percentage of the voxel box width. These are strong in-range samples for the van.</p>
 </div>
 </div>
@@ -7788,8 +7790,8 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="Physical-views-of-the-deformed-meshes">Physical views of the deformed meshes<a class="anchor-link" href="#Physical-views-of-the-deformed-meshes">¶</a></h2><img alt="Experiments 47 and 48 compared with deformed reference meshes in two novel views." src="deformed-image-to-3d-preview.webp"/>
-<p><a href="deformed-image-to-multiview-preview.webp">Deformed six-view comparisons</a> · <a href="image-to-3d-preview.webp">Fixed benchmark novel views</a> · <a href="image-to-multiview-preview.webp">Fixed benchmark six-view comparisons</a>.</p>
+<h2 id="Physical-views-of-the-deformed-meshes">Physical views of the deformed meshes<a class="anchor-link" href="#Physical-views-of-the-deformed-meshes">¶</a></h2>
+<p><a href="#archived-images">Deformed six-view comparisons</a> · <a href="#archived-images">Fixed benchmark novel views</a> · <a href="#archived-images">Fixed benchmark six-view comparisons</a>.</p>
 </div>
 </div>
 </div>
@@ -7800,7 +7802,7 @@ a.anchor-link {
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput celltag_full-pipeline-preview" data-mime-type="text/markdown">
 <h2 id="Full-pipeline-report">Full pipeline report<a class="anchor-link" href="#Full-pipeline-report">¶</a></h2><p><a href="pipeline-preview.html">Open the canonical text-to-3D report</a>.</p>
-<img alt="The full canonical radiance cycle for all 55 training entries." src="pipeline-preview.webp"/>
+
 </div>
 </div>
 </div>

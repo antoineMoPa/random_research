@@ -5,6 +5,7 @@ from importlib import import_module
 from statistics import mean
 from time import perf_counter
 
+import numpy as np
 from PIL import Image
 import torch
 from torch.nn import functional as F
@@ -156,9 +157,30 @@ def evaluate(model, corpus, out):
     return scores, samples
 
 
+def rendered_chroma_ratio(folder, samples, method):
+    """Mean relative RGB channel spread on colorful, overlapping foreground pixels."""
+    ratios = []
+    for index in range(len(samples)):
+        for view in (0, 1):
+            target_path = folder / f'Target-{index}-{view}.png'
+            prediction_path = folder / f'{method}-{index}-{view}.png'
+            if not target_path.is_file() or not prediction_path.is_file():
+                return None
+            target = np.asarray(Image.open(target_path).convert('RGB'), dtype=np.float32)
+            prediction = np.asarray(Image.open(prediction_path).convert('RGB'), dtype=np.float32)
+            target_chroma = np.ptp(target, axis=-1)
+            predicted_chroma = np.ptp(prediction, axis=-1)
+            background = np.array([17, 19, 26])
+            visible = ((target_chroma > 30) & (np.abs(target - background).max(axis=-1) > 25)
+                       & (np.abs(prediction - background).max(axis=-1) > 25))
+            if visible.any():
+                ratios.append(float(predicted_chroma[visible].mean() / target_chroma[visible].mean()))
+    return mean(ratios) if ratios else None
+
+
 def report(out, number, record, scores, samples, state):
     architecture = architecture_html(out, state, samples)
-    baseline_number = {123: 122, 124: 122, 125: 123}.get(number)
+    baseline_number = {123: 122, 124: 122, 125: 123, 126: 125}.get(number)
     baseline = training.read(out.parent / str(baseline_number) / 'voxel-scores.json') if baseline_number else None
     viewer_link = record.get('viewer') == 'experimental'
 
@@ -197,6 +219,19 @@ def report(out, number, record, scores, samples, state):
     viewer = '<a href="../../model-viewer/index.html">Viewer</a> · ' if viewer_link else ''
     comparison = (f' Changes are in percentage points relative to <a href="../{baseline_number}/index.html">experiment {baseline_number}</a>.'
                   if baseline else '')
+    color_report = ''
+    if number == 126:
+        color_rows = []
+        for candidate in (125, 126):
+            ratios = [rendered_chroma_ratio(out.parent / str(candidate), samples, method) for method in ('Image', 'Field')]
+            if all(value is not None for value in ratios):
+                color_rows.append(f'<tr><th scope="row">{candidate}</th>' + ''.join(f'<td>{ratio:.1%}</td>' for ratio in ratios) + '</tr>')
+        if color_rows:
+            color_report = ('<h2>Rendered color contrast</h2><p>Mean relative RGB channel spread on colorful pixels visible '
+                            'in both the reconstruction and target, across the same held-out views. '
+                            'A value near 100% indicates similar chroma.</p>'
+                            '<table><tr><th>Experiment</th><th>Image → voxel</th><th>Voxel → voxel</th></tr>'
+                            + ''.join(color_rows) + '</table>')
     page = f'''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{number} · Image and voxel reconstruction</title>
@@ -216,6 +251,7 @@ Training images are canonical mesh renders for singles and canonical voxel rende
 opacity ≥ 0.5. Silhouette IoU averages three novel output views.{comparison}</p>
 <table><tr><th>Group</th><th>Image voxel IoU ↑</th><th>Field voxel IoU ↑</th>
 <th>Image silhouette IoU ↑</th><th>Field silhouette IoU ↑</th></tr>{''.join(rows)}</table>
+{color_report}
 {''.join(renders)}</main></html>'''
     pending = out / 'index.pending'
     pending.write_text(page, encoding='utf-8')

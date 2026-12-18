@@ -37,14 +37,15 @@ for (var name of routes) {
 @torch.inference_mode()
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--experiment', type=int, choices=(*range(101, 118), 122), default=101)
+    parser.add_argument('--experiment', type=int, choices=(*range(101, 118), 122, 125), default=101)
     number = parser.parse_args().experiment
     manifest_file = VIEWER / f'published/latent-{number}.json'
     parent = experiment.read(experiment.PARENT / 'provenance.json')
     manifest = json.loads(manifest_file.read_text())
     options = manifest['config']
     if options.get('image_only'):
-        model = importlib.import_module('000122').build_model(options['latent_dim'])
+        recipe = '000125' if options['image_field'] == 'latent125' else '000122'
+        model = importlib.import_module(recipe).build_model(options['latent_dim'])
         routes = ('image', 'roundtrip')
     else:
         widths = options.get('latent_widths', experiment.DEFAULT_WIDTHS)
@@ -53,8 +54,9 @@ def main():
         routes = ('image', 'text', 'roundtrip')
     path = experiment.DATA / str(number) / 'runs/latent/training.pt'
     assert experiment.digest(path) == manifest['checkpoint_sha256']
-    state = torch.load(path, weights_only=True, map_location='cpu')['state']
+    state = torch.load(path, mmap=True, weights_only=True, map_location='cpu')['state']
     model.load_state_dict(state)
+    del state
     model.eval()
     corpus, text = experiment.corpus99()
     image = corpus.target('image', 0)[None]
