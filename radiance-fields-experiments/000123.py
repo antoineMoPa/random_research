@@ -4,6 +4,7 @@ Train the voxel autoencoder from scratch, then fit the image encoder against
 its frozen codes. Reuse 122's composed-scene dataset, losses, and evaluation.
 """
 
+from functools import partial
 from importlib import import_module
 
 import torch
@@ -31,7 +32,6 @@ class AddCoordinates(nn.Module):
 class SpatialEncoders(pipeline.training.LatentFields):
     def __init__(self, config, widths, rgba_width, *, latent_dim):
         super().__init__(config, widths, rgba_width, latent_dim=latent_dim)
-        self.stages.clear()
         # XY/XYZ axes survive both overlapping convolutions as a feature grid.
         # The flattened grid sizes match 122's dense input widths.
         self.image_encoder[0] = nn.Sequential(
@@ -55,13 +55,8 @@ class SpatialEncoders(pipeline.training.LatentFields):
         return self.field_encoder(self.field_stem(field))
 
 
-def build_model(dim):
-    training = pipeline.training
-    architecture = training.read(training.DATA / '117/provenance.json')['config']
-    config = dict(training.read(training.PARENT / 'provenance.json')['config'], width=architecture['width'])
-    return SpatialEncoders(training.Config.from_dict(config), architecture['latent_widths'],
-                           architecture['rgba_width'], latent_dim=dim)
+build_model = partial(pipeline.build_model, model_type=SpatialEncoders)
 
 
 if __name__ == '__main__':
-    pipeline.main(number=NUMBER, model_factory=build_model, spatial_encoders=True)
+    pipeline.main(number=NUMBER, model_factory=build_model, encoder_kind='spatial_convolution')

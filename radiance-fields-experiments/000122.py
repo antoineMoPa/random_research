@@ -32,11 +32,11 @@ def save_checkpoint(path, **record):
     pending.replace(path)
 
 
-def build_model(dim):
+def build_model(dim, model_type=training.LatentFields):
     architecture = training.read(training.DATA / '117/provenance.json')['config']
     config = dict(training.read(training.PARENT / 'provenance.json')['config'], width=architecture['width'])
-    model = training.LatentFields(training.Config.from_dict(config), architecture['latent_widths'],
-                                  architecture['rgba_width'], latent_dim=dim)
+    model = model_type(training.Config.from_dict(config), architecture['latent_widths'],
+                       architecture['rgba_width'], latent_dim=dim)
     model.stages.clear()
     return model
 
@@ -158,11 +158,24 @@ def evaluate(model, corpus, out):
 
 def report(out, number, record, scores, samples, state):
     architecture = architecture_html(out, state, samples)
+    baseline_number = {123: 122, 124: 122, 125: 123}.get(number)
+    baseline = training.read(out.parent / str(baseline_number) / 'voxel-scores.json') if baseline_number else None
+    viewer_link = record.get('viewer') == 'experimental'
+
+    def group_scores(entries):
+        return [mean(example[method][metric] for example in entries.values())
+                for metric in ('voxel_iou', 'silhouette_iou') for method in ('Image', 'Field')]
+
     rows = []
     for group, entries in scores.items():
-        values = [mean(example[method][metric] for example in entries.values())
-                  for metric in ('voxel_iou', 'silhouette_iou') for method in ('Image', 'Field')]
-        rows.append(f'<tr><th scope="row">{group}</th>' + ''.join(f'<td>{value:.1%}</td>' for value in values) + '</tr>')
+        values = group_scores(entries)
+        if baseline:
+            assert entries.keys() == baseline[group].keys()
+            cells = ''.join(f'<td>{value:.1%} ({(value - old) * 100:+.1f} pp)</td>'
+                            for value, old in zip(values, group_scores(baseline[group]), strict=True))
+        else:
+            cells = ''.join(f'<td>{value:.1%}</td>' for value in values)
+        rows.append(f'<tr><th scope="row">{group}</th>{cells}</tr>')
     renders = []
     for group in scores:
         renders.append(f'<h2>{group}</h2><div class="scroll"><table class="views"><tr><th>Object and view</th>'
@@ -175,12 +188,15 @@ def report(out, number, record, scores, samples, state):
             for angle, view in enumerate(('Isometric', 'Novel')):
                 renders.append(f'<tr><th scope="row">{name}<br>{view}</th>')
                 if angle == 0:
-                    renders.append(f'<td rowspan="2"><img src="{sample["file"]}" alt="Input for {name}">'
-                                   f'<a href="../../model-viewer/index.html?example={i}">Try in viewer</a></td>')
+                    link = f'<a href="../../model-viewer/index.html?example={i}">Try in viewer</a>' if viewer_link else ''
+                    renders.append(f'<td rowspan="2"><img src="{sample["file"]}" alt="Input for {name}">{link}</td>')
                 renders.extend(f'<td><img src="{method}-{i}-{angle}.png" alt="{method} for {name}"></td>'
                                for method in ('Target', 'Image', 'Field'))
                 renders.append('</tr>')
         renders.append('</table></div>')
+    viewer = '<a href="../../model-viewer/index.html">Viewer</a> · ' if viewer_link else ''
+    comparison = (f' Changes are in percentage points relative to <a href="../{baseline_number}/index.html">experiment {baseline_number}</a>.'
+                  if baseline else '')
     page = f'''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{number} · Image and voxel reconstruction</title>
@@ -189,8 +205,7 @@ td,th{{text-align:left;padding:.35rem}}.scroll{{overflow:auto}}.views{{width:100
 img{{width:100%}}
 {ARCHITECTURE_CSS}</style>
 <main><h1>{number} · Image and voxel reconstruction</h1>
-<p><a href="../../{number:06}.py">Training script</a> · <a href="../../model-viewer/index.html">Viewer</a> ·
-<a href="voxel-scores.json">Per-scene scores</a></p>
+<p><a href="../../{number:06}.py">Training script</a> · {viewer}<a href="voxel-scores.json">Per-scene scores</a></p>
 {architecture}
 <p>The voxel autoencoder trained for {record['field_steps']:,} steps on {record['training_entries']:,} fields.
 The image encoder then trained for {record['image_steps']:,} steps to predict the voxel encoder's
@@ -198,7 +213,7 @@ The image encoder then trained for {record['image_steps']:,} steps to predict th
 Training images are canonical mesh renders for singles and canonical voxel renders for compositions.</p>
 <h2>Unseen geometry</h2>
 <p>Both routes decode the same 64³ output grid. Each group contains eight inputs. Voxel IoU uses
-opacity ≥ 0.5. Silhouette IoU averages three novel output views.</p>
+opacity ≥ 0.5. Silhouette IoU averages three novel output views.{comparison}</p>
 <table><tr><th>Group</th><th>Image voxel IoU ↑</th><th>Field voxel IoU ↑</th>
 <th>Image silhouette IoU ↑</th><th>Field silhouette IoU ↑</th></tr>{''.join(rows)}</table>
 {''.join(renders)}</main></html>'''
@@ -207,7 +222,7 @@ opacity ≥ 0.5. Silhouette IoU averages three novel output views.</p>
     pending.replace(out / 'index.html')
 
 
-def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, spatial_encoders=False, viewer_config=None):
+def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_kind=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--initialize-from', type=int, help='Warm-start both stages from a full checkpoint')
     reports = parser.add_mutually_exclusive_group()
@@ -272,11 +287,11 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, spatial_en
             model.cuda()
             model.image_encoder.requires_grad_(False)
             print(f'Voxel stage · {field_steps:,} steps · {dim:,} latent values', flush=True)
-            if spatial_encoders:
-                record['encoder'] = 'spatial_convolution'
+            if encoder_kind:
+                record['encoder'] = encoder_kind
             field_history, record['field_training_seconds'] = scenes.fit(
                 model, corpus, pairs, quads, field_steps, field_rates,
-                encode=model.encode if spatial_encoders else None)
+                encode=model.encode if encoder_kind else None)
             save_checkpoint(intermediate, state=model.state_dict(), record=record, field_history=field_history)
         print(f'Image stage · {IMAGE_STEPS:,} steps', flush=True)
         image_history, record['image_training_seconds'] = train_images(model, corpus, pairs, quads)
@@ -293,15 +308,14 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, spatial_en
     fields.write_json(out / 'examples.json', samples)
     record.update(checkpoint=str(checkpoint.relative_to(out)), checkpoint_sha256=training.digest(checkpoint),
                   parameters=sum(p.numel() for p in model.parameters()))
-    if not spatial_encoders or viewer_config:
+    if not encoder_kind:
         record['viewer'] = 'experimental'
     fields.write_json(out / 'provenance.json', record)
     state = model.state_dict()
     report(out, number, record, scores, samples, state)
-    if not spatial_encoders or viewer_config:
-        config = dict(image_field='latent101', image_only=True, image_side=64, field_side=64, latent_dim=dim)
-        config.update(viewer_config or {})
-        export_state(state, config, checkpoint, number)
+    if not encoder_kind:
+        export_state(state, dict(image_field='latent101', image_only=True, image_side=64, field_side=64,
+                                latent_dim=dim), checkpoint, number)
     print('Report written', out / 'index.html', flush=True)
 
 

@@ -1,6 +1,7 @@
 """Build the model explorer and weight maps for an image/voxel report."""
 
 from html import escape
+import json
 from pathlib import Path
 
 import numpy as np
@@ -54,22 +55,25 @@ def architecture_html(out, state, samples):
     folder.mkdir(exist_ok=True)
     gradient = np.linspace(-1, 1, 128)[None, :]
     Image.fromarray(colorize(gradient, 1)).save(folder / 'scale.png')
-    latent, image_hidden = state['image_encoder.3.weight'].shape
-    _, field_hidden = state['field_encoder.2.weight'].shape
+    funnel = 'field_stem.7.weight' in state
+    image_code_key = 'image_encoder.1' if funnel else 'image_encoder.3'
+    field_code_key = 'field_encoder.0' if funnel else 'field_encoder.2'
+    latent, image_hidden = state[image_code_key + '.weight'].shape
+    _, field_hidden = state[field_code_key + '.weight'].shape
     plane_hidden, _ = state['planes.0.weight'].shape
-    plane_values = state['planes.2.weight'].shape[0]
     voxel_hidden, features = state['rgba.0.weight'].shape
+    plane_values = 3 * 64**2 * features if funnel else state['planes.2.weight'].shape[0]
     convolutional = 'field_stem.1.weight' in state
     fourier = 'field_position.0.weight' in state
-    if (state['image_encoder.1.weight'].shape[1] != 64**2 * 3
+    if not funnel and (state['image_encoder.1.weight'].shape[1] != 64**2 * 3
             or state['field_encoder.0.weight'].shape[1] != 3 * 64**2 * 5
             or plane_values != 3 * 64**2 * features):
         raise ValueError('Unexpected input or plane layout')
 
-    icon_views = {
-        'planes.2': (state['planes.2.weight'][:,0].view(3,64,64,features)[...,0].unbind(0),
-                     'Hidden unit 0 to feature channel 0, XY / XZ / YZ'),
-    }
+    icon_views = {}
+    if not funnel:
+        icon_views['planes.2'] = (state['planes.2.weight'][:,0].view(3,64,64,features)[...,0].unbind(0),
+                                  'Hidden unit 0 to feature channel 0, XY / XZ / YZ')
     if not convolutional:
         icon_views.update({
             'image_encoder.1': (state['image_encoder.1.weight'][0].view(64,64,3).unbind(-1),
@@ -138,60 +142,85 @@ def architecture_html(out, state, samples):
                    'and a signed depth moment. Multiple surfaces along that axis contribute to the same summary.')
 
     if convolutional:
-        def convolution_layers(prefix, source, rank, position, target):
+        def convolution_layers(prefix, source, rank, position, target, sizes):
             def shape(channels, side):
                 return ' × '.join(map(str, [channels] + [side] * rank))
 
             first = state[prefix + '.1.weight']
-            second = state[prefix + '.3.weight']
-            return ''.join((
-                layer('Add coordinates', source, shape(first.shape[1], 64),
-                      note=f'Append normalized {position} coordinates, then move channels first.'),
-                layer('Conv + ReLU at 32', shape(first.shape[1], 64), shape(first.shape[0], 32),
-                      prefix + '.1', note='Overlapping kernel, stride 2, padding 1.'),
-                layer('Conv + ReLU at 16', shape(second.shape[1], 32), shape(second.shape[0], 16),
-                      prefix + '.3', note='Overlapping kernel, stride 2, padding 1.'),
-                layer('Flatten feature grid', shape(second.shape[0], 16), target),
-            ))
+            previous_side = 64
+            layers = [layer('Add coordinates', source, shape(first.shape[1], 64),
+                            note=f'Append normalized {position} coordinates, then move channels first.')]
+            for i, side in enumerate(sizes):
+                key = f'{prefix}.{2 * i + 1}'
+                weight = state[key + '.weight']
+                target_shape = shape(weight.shape[0], side)
+                layers.append(layer(f'Conv + ReLU at {side}', shape(weight.shape[1], previous_side), target_shape,
+                                    key, note=f'Overlapping kernel, stride {previous_side // side}, padding 1.'))
+                previous_side = side
+            layers.append(layer('Flatten feature grid', target_shape, target))
+            return ''.join(layers)
 
-        rgb_vector, voxel_vector = 'Image feature vector (12,288)', 'Voxel feature vector (61,440)'
-        image_input = convolution_layers('image_encoder.0', rgb, 2, 'XY', rgb_vector)
-        voxel_input = convolution_layers('field_stem', grid, 3, 'XYZ', voxel_vector)
+        if funnel:
+            rgb_vector = f'Image feature vector ({image_hidden:,})'
+            voxel_vector = f'Voxel feature vector ({field_hidden:,})'
+            image_input = convolution_layers('image_encoder.0', rgb, 2, 'XY', rgb_vector, (64, 32, 16))
+            voxel_input = convolution_layers('field_stem', grid, 3, 'XYZ', voxel_vector, (64, 32, 16, 8))
+        else:
+            rgb_vector, voxel_vector = 'Image feature vector (12,288)', 'Voxel feature vector (61,440)'
+            image_input = convolution_layers('image_encoder.0', rgb, 2, 'XY', rgb_vector, (32, 16))
+            voxel_input = convolution_layers('field_stem', grid, 3, 'XYZ', voxel_vector, (32, 16))
     elif fourier:
+        position = json.loads(Path(__file__).with_name('position_features_124.json').read_text())
+        periods = ', '.join(map(str, position['periods']))
+        sampling = f'Periods in grid cells are {periods}. Sample each axis at index + {position["offset"]}.'
         image_input = ''.join((
             layer('RGB and XY Fourier features', rgb, 'Position-conditioned pixels (64 × 64 × 16)',
-                  'image_encoder.0.mixer.0', note='Center the RGB input and append sine/cosine pairs for both axes.'),
+                  'image_encoder.0.mixer.0', note='Center the RGB input and append sine/cosine pairs for both axes. '
+                  + sampling),
             layer('Residual pixel features', 'Position-conditioned pixels (64 × 64 × 16)', rgb_vector,
                   'image_encoder.0.mixer.2', note='Add learned per-pixel details to centered RGB and flatten.'),
         ))
         voxel_input = ''.join((
             layer('Project with depth Fourier features', grid, 'Position-conditioned plane features (3 × 64 × 64 × 16)',
                   'field_position.0', note='Combine the usual projection summaries with plane coordinates and '
-                  'opacity-weighted sine/cosine depth moments.'),
+                  'opacity-weighted sine/cosine depth moments. ' + sampling),
             layer('Residual plane features', 'Position-conditioned plane features (3 × 64 × 64 × 16)', voxel_vector,
                   'field_position.2', note='Add learned details to the five projection channels and flatten.'),
         ))
 
-    image_encoder = ''.join((
-        image_input,
-        layer('Linear + ReLU', rgb_vector, f'Image features ({image_hidden:,})', 'image_encoder.1'),
-        layer('Linear', f'Image features ({image_hidden:,})', f'Raw image code ({latent:,})', 'image_encoder.3'),
-        layer('LayerNorm', f'Raw image code ({latent:,})', code,
-              'image_encoder.4', normalization=True),
-    ))
-    voxel_encoder = ''.join((
-        voxel_input,
-        layer('Linear + ReLU', voxel_vector, f'Field features ({field_hidden:,})', 'field_encoder.0'),
-        layer('Linear', f'Field features ({field_hidden:,})', f'Raw field code ({latent:,})', 'field_encoder.2'),
-        layer('LayerNorm', f'Raw field code ({latent:,})', code,
-              'field_encoder.3', normalization=True),
-    ))
-    plane_decoder = ''.join((
-        layer('Linear + ReLU', code, f'Decoder features ({plane_hidden:,})', 'planes.0'),
-        layer('Linear', f'Decoder features ({plane_hidden:,})',
-              f'Flat plane coefficients ({plane_values:,})', 'planes.2'),
-        layer('Reshape', f'Flat plane coefficients ({plane_values:,})', planes),
-    ))
+    if funnel:
+        image_encoder = image_input + layer('Linear', rgb_vector, f'Raw image code ({latent:,})', image_code_key)
+        image_encoder += layer('LayerNorm', f'Raw image code ({latent:,})', code, 'image_encoder.2', normalization=True)
+        voxel_encoder = voxel_input + layer('Linear', voxel_vector, f'Raw field code ({latent:,})', field_code_key)
+        voxel_encoder += layer('LayerNorm', f'Raw field code ({latent:,})', code, 'field_encoder.1', normalization=True)
+        plane_decoder = ''.join((
+            layer('Linear + ReLU', code, f'Decoder features ({plane_hidden:,})', 'planes.0'),
+            layer('Reshape', f'Decoder features ({plane_hidden:,})', '64 × 16 × 16'),
+            layer('Upsample + Conv + ReLU', '64 × 16 × 16', '32 × 32 × 32', 'planes.4',
+                  note='Bilinear 2× interpolation followed by an overlapping 3 × 3 convolution.'),
+            layer('Upsample + Conv', '32 × 32 × 32', '24 × 64 × 64', 'planes.7',
+                  note='Bilinear 2× interpolation followed by an overlapping 3 × 3 convolution.'),
+            layer('Rearrange channels into planes', '24 × 64 × 64', planes),
+        ))
+    else:
+        image_encoder = ''.join((
+            image_input,
+            layer('Linear + ReLU', rgb_vector, f'Image features ({image_hidden:,})', 'image_encoder.1'),
+            layer('Linear', f'Image features ({image_hidden:,})', f'Raw image code ({latent:,})', image_code_key),
+            layer('LayerNorm', f'Raw image code ({latent:,})', code, 'image_encoder.4', normalization=True),
+        ))
+        voxel_encoder = ''.join((
+            voxel_input,
+            layer('Linear + ReLU', voxel_vector, f'Field features ({field_hidden:,})', 'field_encoder.0'),
+            layer('Linear', f'Field features ({field_hidden:,})', f'Raw field code ({latent:,})', field_code_key),
+            layer('LayerNorm', f'Raw field code ({latent:,})', code, 'field_encoder.3', normalization=True),
+        ))
+        plane_decoder = ''.join((
+            layer('Linear + ReLU', code, f'Decoder features ({plane_hidden:,})', 'planes.0'),
+            layer('Linear', f'Decoder features ({plane_hidden:,})',
+                  f'Flat plane coefficients ({plane_values:,})', 'planes.2'),
+            layer('Reshape', f'Flat plane coefficients ({plane_values:,})', planes),
+        ))
     rgba_head = ''.join((
         layer('Sum plane features', planes, voxel_features,
               note='At each (x, y, z), add the XY, XZ, and YZ feature vectors at its three corresponding coordinates.'),
@@ -229,8 +258,8 @@ def architecture_html(out, state, samples):
     graph = ''.join((
         node('rgb', 'RGB input', '64 × 64 × 3', preview('rgb')),
         node('voxels', 'Voxel input', '64³ × 4', preview('voxels')),
-        node('image', 'Image encoder', f'12,288 → {image_hidden:,} → {latent:,}'),
-        node('field', 'Voxel encoder', f'61,440 → {field_hidden:,} → {latent:,}'),
+        node('image', 'Image encoder', f'{image_hidden:,} → {latent:,}' if funnel else f'12,288 → {image_hidden:,} → {latent:,}'),
+        node('field', 'Voxel encoder', f'{field_hidden:,} → {latent:,}' if funnel else f'61,440 → {field_hidden:,} → {latent:,}'),
         node('latent', 'Latent code', f'{latent:,} values', '<span class="arch-vector" aria-hidden="true"></span>'),
         node('planes', 'Plane decoder', f'3 × 64² × {features}',
              '<span class="arch-planes" aria-hidden="true"><i>XY</i><i>XZ</i><i>YZ</i></span>'),

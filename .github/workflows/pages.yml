@@ -28,8 +28,29 @@ jobs:
       - name: Verify weight objects
         run: git lfs fsck
       - uses: actions/configure-pages@v5
+      - name: Stage site with the recommended viewer weights
+        shell: bash
+        run: |
+          published=radiance-fields-experiments/model-viewer/published
+          experiment=$(jq -er '.experiment | numbers' "$published/recommended.json")
+          manifest="$published/latent-$experiment.json"
+          key=$(jq -er '.checkpoint_sha256 | strings | select(test("^[0-9a-f]{64}$"))' "$manifest")
+          bytes=$(jq -er '.weight_bytes | numbers' "$manifest")
+          test "$(stat -c '%s' "$published/$key.bin")" -eq "$bytes"
+
+          site="$RUNNER_TEMP/pages-site"
+          mkdir -p "$site"
+          # Publish every tracked report and the current model. Older weight
+          # binaries are still available in Git LFS.
+          git ls-files -z | rsync -a --from0 --files-from=- \
+            --include="/$published/$key.bin" \
+            --exclude="/$published/*.bin" . "$site/"
+          test "$(stat -c '%s' "$site/$published/$key.bin")" -eq "$bytes"
+          du -sh "$site"
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: .
+          path: ${{ runner.temp }}/pages-site
       - uses: actions/deploy-pages@v4
         id: deployment
+        with:
+          timeout: 1800000
