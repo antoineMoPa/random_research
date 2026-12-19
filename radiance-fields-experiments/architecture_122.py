@@ -38,7 +38,7 @@ def write_map(path, panels):
         mosaic[:, start:start + image.shape[1]] = image
         start += image.shape[1] + 3
     bitmap = Image.fromarray(mosaic)
-    bitmap.resize((max(264, bitmap.width), max(70, bitmap.height)), Image.Resampling.NEAREST).save(path)
+    bitmap.resize((max(264, bitmap.width), max(70, bitmap.height)), Image.Resampling.NEAREST).save(path, lossless=True, exact=True)
     return ' / '.join(f'±{limit:.3g}' for limit in limits)
 
 
@@ -55,13 +55,18 @@ def architecture_html(out, state, samples):
         return attention_architecture_html(out, state, samples)
     folder = out / 'architecture'
     folder.mkdir(exist_ok=True)
+    suffix = Path(samples[0]['file']).suffix
     gradient = np.linspace(-1, 1, 128)[None, :]
-    Image.fromarray(colorize(gradient, 1)).save(folder / 'scale.png')
-    funnel = 'field_stem.7.weight' in state
+    Image.fromarray(colorize(gradient, 1)).save(folder / f'scale{suffix}', lossless=True, exact=True)
+    funnel = 'planes.7.weight' in state
+    grouped = funnel and 'field_stem.7.weight' not in state
+    split = 'rgb.0.weight' in state
     image_code_key = 'image_encoder.1' if funnel else 'image_encoder.3'
     field_code_key = 'field_encoder.0' if funnel else 'field_encoder.2'
     latent, image_hidden = state[image_code_key + '.weight'].shape
     _, field_hidden = state[field_code_key + '.weight'].shape
+    if grouped:
+        field_hidden *= 4
     plane_hidden, _ = state['planes.0.weight'].shape
     voxel_hidden, features = state['rgba.0.weight'].shape
     plane_values = 3 * 64**2 * features if funnel else state['planes.2.weight'].shape[0]
@@ -94,7 +99,7 @@ def architecture_html(out, state, samples):
         elif key in icon_views:
             panels, label = icon_views[key]
         elif weight.ndim > 2:
-            kernels = weight[0]
+            kernels = weight[:, 0] if key.startswith('color_planes.') else weight[0]
             if weight.ndim == 5:
                 kernels = kernels[..., kernels.shape[-1] // 2]
             panels = kernels.unbind(0)
@@ -106,14 +111,14 @@ def architecture_html(out, state, samples):
             panels = (panel,)
             label = ('Rows are outputs, columns are inputs' if panel.shape == weight.shape
                      else 'Evenly sampled output rows and input columns')
-        filename = key.replace('.', '-') + '.png'
+        filename = key.replace('.', '-') + suffix
         limits = write_map(folder / filename, panels)
         shape = ' × '.join(f'{x:,}' for x in weight.shape)
         tensors = 'weight / bias' if normalization else 'weight'
         return (f'<figure class="arch-weights"><a href="architecture/{filename}">'
                 f'<img src="architecture/{filename}" alt="Open weight map for {key}" loading="lazy"></a>'
                 f'<figcaption><code>{key}</code> · {tensors} · {shape}<br>{label}<br>'
-                f'<span class="arch-scale">− <img src="architecture/scale.png" alt="" loading="lazy"> +</span> '
+                f'<span class="arch-scale">− <img src="architecture/scale{suffix}" alt="" loading="lazy"> +</span> '
                 f'Color limits {limits} (99th percentile of |weights| shown)</figcaption></figure>')
 
     def layer(title, source, target, key=None, *, normalization=False, note=''):
@@ -166,7 +171,7 @@ def architecture_html(out, state, samples):
             rgb_vector = f'Image feature vector ({image_hidden:,})'
             voxel_vector = f'Voxel feature vector ({field_hidden:,})'
             image_input = convolution_layers('image_encoder.0', rgb, 2, 'XY', rgb_vector, (64, 32, 16))
-            voxel_input = convolution_layers('field_stem', grid, 3, 'XYZ', voxel_vector, (64, 32, 16, 8))
+            voxel_input = convolution_layers('field_stem', grid, 3, 'XYZ', voxel_vector, (64, 32, 16) if grouped else (64, 32, 16, 8))
         else:
             rgb_vector, voxel_vector = 'Image feature vector (12,288)', 'Voxel feature vector (61,440)'
             image_input = convolution_layers('image_encoder.0', rgb, 2, 'XY', rgb_vector, (32, 16))
@@ -193,7 +198,7 @@ def architecture_html(out, state, samples):
     if funnel:
         image_encoder = image_input + layer('Linear', rgb_vector, f'Raw image code ({latent:,})', image_code_key)
         image_encoder += layer('LayerNorm', f'Raw image code ({latent:,})', code, 'image_encoder.2', normalization=True)
-        voxel_encoder = voxel_input + layer('Linear', voxel_vector, f'Raw field code ({latent:,})', field_code_key)
+        voxel_encoder = voxel_input + layer('Four global channel groups, each 16,384 → 2,048' if grouped else 'Linear', voxel_vector, f'Raw field code ({latent:,})', field_code_key)
         voxel_encoder += layer('LayerNorm', f'Raw field code ({latent:,})', code, 'field_encoder.1', normalization=True)
         plane_decoder = ''.join((
             layer('Linear + ReLU', code, f'Decoder features ({plane_hidden:,})', 'planes.0'),
@@ -232,6 +237,23 @@ def architecture_html(out, state, samples):
               note='The same weights map every voxel’s features to RGB and opacity.'),
     ))
 
+    if split:
+        plane_decoder += ''.join((
+            layer('RGB transposed convolution + ReLU', 'Shared 64 × 16 × 16', '32 × 32 × 32', 'color_planes.0',
+                  note='Parallel to the bilinear opacity path. Both RGB kernels are 4 × 4 with stride 2 and padding 1.'),
+            layer('RGB transposed convolution', '32 × 32 × 32', '24 × 64 × 64', 'color_planes.2'),
+            layer('Rearrange RGB channels into planes', '24 × 64 × 64', planes),
+        ))
+        rgba_head = ''.join((
+            layer('Sum opacity planes', planes, voxel_features),
+            layer('Opacity linear + ReLU', voxel_features, '64³ × 48', 'rgba.0'),
+            layer('Opacity linear + sigmoid', '64³ × 48', '64³ × 1', 'rgba.2'),
+            layer('Sum RGB planes', planes, voxel_features),
+            layer('RGB linear + ReLU', voxel_features, '64³ × 48', 'rgb.0'),
+            layer('RGB linear + sigmoid', '64³ × 48', '64³ × 3', 'rgb.2'),
+            layer('Combine RGB and opacity', '64³ × (3 + 1)', grid),
+        ))
+
     reference = ''.join((
         group('rgb', 'RGB input', layer('RGB input', None, rgb)),
         group('voxels', 'Voxel input', layer('Voxel input', None, grid,
@@ -253,9 +275,9 @@ def architecture_html(out, state, samples):
         node('image', 'Image encoder', f'{image_hidden:,} → {latent:,}' if funnel else f'12,288 → {image_hidden:,} → {latent:,}'),
         node('field', 'Voxel encoder', f'{field_hidden:,} → {latent:,}' if funnel else f'61,440 → {field_hidden:,} → {latent:,}'),
         node('latent', 'Latent code', f'{latent:,} values', '<span class="arch-vector" aria-hidden="true"></span>'),
-        node('planes', 'Plane decoder', f'3 × 64² × {features}',
+        node('planes', 'Plane decoder', '2 × 3 × 64² × 8' if split else f'3 × 64² × {features}',
              '<span class="arch-planes" aria-hidden="true"><i>XY</i><i>XZ</i><i>YZ</i></span>'),
-        node('rgba', 'RGBA head', f'{features} → {voxel_hidden} → 4 per voxel'),
+        node('rgba', 'RGB and opacity heads' if split else 'RGBA head', '8 → 48 → 3 and 8 → 48 → 1' if split else f'{features} → {voxel_hidden} → 4 per voxel'),
         node('output', 'Decoded field', '64³ × 4', preview('output'), '<small data-output-route>From RGB</small>'),
     ))
     parameters = sum(tensor.numel() for tensor in state.values())
@@ -311,7 +333,8 @@ def attention_architecture_html(out, state, samples):
     """Visualize the full-resolution cross-attention encoder and decoder."""
     folder = out / 'architecture'
     folder.mkdir(exist_ok=True)
-    Image.fromarray(colorize(np.linspace(-1, 1, 128)[None, :], 1)).save(folder / 'scale.png')
+    suffix = Path(samples[0]['file']).suffix
+    Image.fromarray(colorize(np.linspace(-1, 1, 128)[None, :], 1)).save(folder / f'scale{suffix}', lossless=True, exact=True)
     token_count, width = state['field_encoder.0.queries'].shape
     latent = token_count * width
     token_shape = f'{token_count} × {width}'
@@ -343,14 +366,14 @@ def attention_architecture_html(out, state, samples):
                     kernels = kernels[..., kernels.shape[-1] // 2]
                 panels = kernels.unbind(0)
                 label = 'Output channel 0, one kernel tile per input channel'
-            filename = key.replace('.', '-') + '.png'
+            filename = key.replace('.', '-') + suffix
             limits = write_map(folder / filename, panels)
             shape = ' × '.join(f'{x:,}' for x in weight.shape)
             details += f'<p>{count:,} parameters</p>'
             weight_map = (f'<figure class="arch-weights"><a href="architecture/{filename}">'
                           f'<img src="architecture/{filename}" alt="Weights for {key}" loading="lazy"></a>'
                           f'<figcaption><code>{key}</code> · {shape}<br>{label}<br>'
-                          '<span class="arch-scale">− <img src="architecture/scale.png" alt=""> +</span> '
+                          f'<span class="arch-scale">− <img src="architecture/scale{suffix}" alt=""> +</span> '
                           f'Color limits {limits}</figcaption></figure>')
         return (f'<article class="arch-layer"><div class="arch-layer-meta"><h4>{title}</h4>'
                 f'{dimensions}{details}</div>{weight_map}</article>')
@@ -418,7 +441,7 @@ def attention_architecture_html(out, state, samples):
         node('field', 'Voxel encoder', f'64³ → {token_count} tokens'),
         node('latent', 'Latent code', token_shape, '<span class="arch-vector" aria-hidden="true"></span>'),
         node('planes', 'Voxel attention', f'{token_count} → 64³'),
-        node('rgba', 'RGBA head', f'{width} → 4 per voxel'),
+        node('rgba', 'RGB and opacity heads' if split else 'RGBA head', '8 → 48 → 3 and 8 → 48 → 1' if split else f'{width} → 4 per voxel'),
         node('output', 'Decoded field', rgba, preview('output'), '<small data-output-route>From RGB</small>'),
     ))
     return explorer_html(graph, reference, samples, sum(t.numel() for t in state.values()))

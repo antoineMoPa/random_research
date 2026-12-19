@@ -1,0 +1,23 @@
+{
+  "experiment": 130,
+  "initialization": "random",
+  "latent_dim": 8192,
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "training_entries": 21901,
+  "field_steps": 46557,
+  "image_steps": 30000,
+  "field_rates": {
+    "field": 0.0011,
+    "field_min": 0.00011000000000000002
+  },
+  "image_lr": 0.00077,
+  "image_min_lr": 5.5e-05,
+  "field_cache": "host",
+  "color_supervision": "From the shared 16\u00b2 decoder grid, opacity uses 128\u2019s bilinear path. RGB uses separate learned transposed convolutions, planes and a per-voxel head. Uses 128\u2019s chroma and neighboring RGB gradient losses, with visible color supervision every eighth image step.",
+  "encoder": "grid8_split_color",
+  "field_training_seconds": 5178.623928665998,
+  "image_training_seconds": 1003.792671703035,
+  "checkpoint": "runs/latent/training.pt",
+  "checkpoint_sha256": "6c512d9fb1e0084a8c98d7f3859879bdc3843e3189379c8c65cf321495f3c1fd",
+  "parameters": 402834748
+}

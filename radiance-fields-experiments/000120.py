@@ -61,7 +61,7 @@ def groups_of_four(pairs, count):
     return list(zip(groups, azimuths, strict=True))
 
 
-def fit(model, corpus, pairs, quads, steps, rates, *, encode=None):
+def fit(model, corpus, pairs, quads, steps, rates, *, encode=None, host_cache=False, extra_loss=None):
     fields, images = previous.cache_inputs(corpus, pairs)
     for i, (group, azimuth) in enumerate(quads, 1):
         field = four_object_scene([fields[subject] for subject in group], azimuth)
@@ -69,6 +69,10 @@ def fit(model, corpus, pairs, quads, steps, rates, *, encode=None):
         fields.append(tuple(part.cpu() for part in previous.sparse(field)))
         if i % 512 == 0 or i == len(quads):
             print(f'Cached {i:,}/{len(quads):,} four-object scenes', flush=True)
+    if host_cache:
+        fields = [tuple(part.cpu() for part in row) for row in fields]
+        torch.cuda.empty_cache()
+        print('Moved sparse training fields to host memory', flush=True)
 
     # Three batches of 2/2/2 and one of 3/3/0. Rotate the original-only slot
     # so the periodic render loss sees the same mixture as the voxel loss.
@@ -88,7 +92,8 @@ def fit(model, corpus, pairs, quads, steps, rates, *, encode=None):
             yield originals, scenes
 
     print(f'Training {steps:,} batches with {quad_draws:,} four-object samples', flush=True)
-    return previous.train_batches(model, fields, images, batches(), steps, rates, encode=encode)
+    return previous.train_batches(model, fields, images, batches(), steps, rates,
+                                  encode=encode, extra_loss=extra_loss)
 
 
 def unseen_quads(names, fields):

@@ -140,12 +140,12 @@ def fit(model, corpus, pairs, rates):
     return train_batches(model, fields, images, batches, STEPS, rates)
 
 
-def train_batches(model, fields, images, batches, steps, rates, *, encode=None):
+def train_batches(model, fields, images, batches, steps, rates, *, encode=None, extra_loss=None):
     if encode is None:
         def encode(target):
             return model.field_encoder(model.projections(target).half().float())
 
-    optimizer = torch.optim.AdamW(model.parameters(), lr=rates['field'], fused=True)
+    optimizer = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=rates['field'], fused=True)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=rates['field_min'])
     history = []
     torch.cuda.synchronize()
@@ -165,6 +165,9 @@ def train_batches(model, fields, images, batches, steps, rates, *, encode=None):
         opacity = F.binary_cross_entropy(predicted, alpha, weight=1 + 3 * alpha)
         dice = 1 - 2 * (predicted * alpha).sum() / (predicted + alpha).sum()
         loss = color + opacity + .2 * dice
+        detail = extra_loss(decoded, target) if extra_loss else None
+        if detail is not None:
+            loss = loss + detail
         if step % 4 == 0:
             reference = torch.cat((images[original].float(), render_field(target[len(original):], *ISO, side=SIDE)))
             loss = loss + 2 * F.l1_loss(render_field(decoded, *ISO, side=SIDE), reference)
@@ -173,6 +176,8 @@ def train_batches(model, fields, images, batches, steps, rates, *, encode=None):
         scheduler.step()
         if step % 500 == 0 or step == steps:
             row = dict(step=step, loss=loss.item(), opacity_bce=opacity.item(), dice_error=dice.item())
+            if detail is not None:
+                row['color_detail_loss'] = detail.item()
             history.append(row)
             print(row, flush=True)
     torch.cuda.synchronize()

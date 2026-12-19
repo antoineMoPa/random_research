@@ -1,0 +1,23 @@
+{
+  "experiment": 129,
+  "initialization": "random",
+  "latent_dim": 8192,
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "training_entries": 21901,
+  "field_steps": 46557,
+  "image_steps": 30000,
+  "field_rates": {
+    "field": 0.0011,
+    "field_min": 0.00011000000000000002
+  },
+  "image_lr": 0.00077,
+  "image_min_lr": 5.5e-05,
+  "field_cache": "host",
+  "color_supervision": "The voxel encoder keeps 16\u00b3 resolution. Four groups of four channels each project the entire grid to 2,048 code values. Uses 128\u2019s chroma and neighboring RGB gradient losses, with visible color supervision every eighth image step.",
+  "encoder": "grid16_grouped",
+  "field_training_seconds": 5282.181280578952,
+  "image_training_seconds": 988.4035654859617,
+  "checkpoint": "runs/latent/training.pt",
+  "checkpoint_sha256": "e05cc9a2f2fdba893654ad3f1c5acd1960d2f8ff1599fd65e5b48998da541466",
+  "parameters": 402775348
+}

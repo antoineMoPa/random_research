@@ -1,0 +1,23 @@
+{
+  "experiment": 131,
+  "initialization": "random",
+  "latent_dim": 8192,
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "training_entries": 21901,
+  "field_steps": 46557,
+  "image_steps": 30000,
+  "field_rates": {
+    "field": 0.0011,
+    "field_min": 0.00011000000000000002
+  },
+  "image_lr": 0.00077,
+  "image_min_lr": 5.5e-05,
+  "field_cache": "host",
+  "color_supervision": "The voxel encoder keeps 16\u00b3 resolution. Four groups of four channels each project the entire grid to 2,048 code values. From the shared 16\u00b2 decoder grid, opacity uses 128\u2019s bilinear path. RGB uses separate learned transposed convolutions, planes and a per-voxel head. Uses 128\u2019s chroma and neighboring RGB gradient losses, with visible color supervision every eighth image step. Adds RGB difference errors at offsets 2, 4 and 8 on the original grid (0.5\u00d7 for voxels, 0.25\u00d7 for visible pixels).",
+  "encoder": "grid16_grouped_split_color",
+  "field_training_seconds": 6528.105547319981,
+  "image_training_seconds": 1027.552194760996,
+  "checkpoint": "runs/latent/training.pt",
+  "checkpoint_sha256": "0b92cf7295db3040cc42dec3e883032f9882d300d90be72d916c5b65be9928c7",
+  "parameters": 402820892
+}

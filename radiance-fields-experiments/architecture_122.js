@@ -67,8 +67,9 @@
     const sample = example.selectedOptions[0];
     if (!sample) return;
     preview.rgb.src = sample.dataset.file;
-    preview.voxels.src = `Target-${sample.value}-0.png`;
-    preview.output.src = `${output === "image" ? "Image" : "Field"}-${sample.value}-0.png`;
+    const suffix = sample.dataset.file.slice(sample.dataset.file.lastIndexOf("."));
+    preview.voxels.src = `Target-${sample.value}-0${suffix}`;
+    preview.output.src = `${output === "image" ? "Image" : "Field"}-${sample.value}-0${suffix}`;
     outputRoute.textContent = output === "image" ? "From RGB" : "From voxels";
   }
 

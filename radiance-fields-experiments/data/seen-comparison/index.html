@@ -1,0 +1,339 @@
+<!doctype html><meta charset="utf-8"><title>Seen training objects</title>
+<style>body{background:#f1f1f1}main{max-width:1024px;margin:auto}table{border-collapse:collapse;width:100%}td,th{padding:5px;text-align:left}img{width:100%;display:block} .scroll{overflow:auto} .views{table-layout:fixed;min-width:800px}tr{border-bottom:1px solid #ccc}</style><main>
+<h1>Seen training objects</h1><p><a href="../index.html">Experiments</a> · <a href="../../seen_comparison.py">Evaluation script</a></p>
+<p>Same 16 single training entries, 8 two-object compositions and 8 four-object compositions for every model. Inputs and target voxel fields reproduce the training cache. Seen scores are from these entries. Unseen scores use the existing 24 held-out scenes. RGB error measures target-opacity-weighted voxel color error.</p>
+<table><tr><th>Experiment</th><th>Group</th><th>Seen voxel IoU</th><th>Unseen voxel IoU</th><th>Seen image IoU</th><th>Unseen image IoU</th><th>Voxel RGB error ↓</th><th>Image RGB error ↓</th></tr>
+<tr><th>128</th><td>Singles</td><td>55.1%</td><td>57.8%</td><td>35.5%</td><td>28.9%</td><td>10.2%</td><td>11.4%</td></tr>
+<tr><th>128</th><td>Pairs</td><td>48.5%</td><td>52.5%</td><td>26.9%</td><td>26.4%</td><td>9.9%</td><td>12.2%</td></tr>
+<tr><th>128</th><td>Four objects</td><td>50.8%</td><td>49.1%</td><td>33.3%</td><td>25.8%</td><td>10.6%</td><td>12.6%</td></tr>
+<tr><th>129</th><td>Singles</td><td>56.2%</td><td>57.0%</td><td>39.4%</td><td>23.1%</td><td>8.6%</td><td>10.6%</td></tr>
+<tr><th>129</th><td>Pairs</td><td>50.1%</td><td>52.8%</td><td>30.1%</td><td>24.7%</td><td>8.9%</td><td>11.7%</td></tr>
+<tr><th>129</th><td>Four objects</td><td>53.2%</td><td>51.1%</td><td>34.5%</td><td>23.8%</td><td>10.0%</td><td>12.3%</td></tr>
+<tr><th>130</th><td>Singles</td><td>55.2%</td><td>57.3%</td><td>40.2%</td><td>24.5%</td><td>8.7%</td><td>9.7%</td></tr>
+<tr><th>130</th><td>Pairs</td><td>48.6%</td><td>51.9%</td><td>29.9%</td><td>24.8%</td><td>8.9%</td><td>11.1%</td></tr>
+<tr><th>130</th><td>Four objects</td><td>50.8%</td><td>48.8%</td><td>35.0%</td><td>24.7%</td><td>10.4%</td><td>12.2%</td></tr>
+<tr><th>131</th><td>Singles</td><td>58.6%</td><td>58.9%</td><td>41.4%</td><td>22.2%</td><td>8.1%</td><td>9.5%</td></tr>
+<tr><th>131</th><td>Pairs</td><td>51.6%</td><td>54.1%</td><td>32.4%</td><td>22.6%</td><td>8.3%</td><td>10.8%</td></tr>
+<tr><th>131</th><td>Four objects</td><td>54.1%</td><td>51.7%</td><td>36.3%</td><td>22.7%</td><td>9.7%</td><td>11.9%</td></tr>
+</table>
+<h2>Singles · Sadovn-sh-seyf-4</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-0.webp"></td>
+<td><img src="128/Target-0-0.webp"></td>
+<td><img src="128/Target-0-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-0-0.webp"></td><td><img src="128/Image-0-1.webp"></td><td><img src="128/Field-0-0.webp"></td><td><img src="128/Field-0-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-0-0.webp"></td><td><img src="129/Image-0-1.webp"></td><td><img src="129/Field-0-0.webp"></td><td><img src="129/Field-0-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-0-0.webp"></td><td><img src="130/Image-0-1.webp"></td><td><img src="130/Field-0-0.webp"></td><td><img src="130/Field-0-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-0-0.webp"></td><td><img src="131/Image-0-1.webp"></td><td><img src="131/Field-0-0.webp"></td><td><img src="131/Field-0-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Cronoa</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-1.webp"></td>
+<td><img src="128/Target-1-0.webp"></td>
+<td><img src="128/Target-1-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-1-0.webp"></td><td><img src="128/Image-1-1.webp"></td><td><img src="128/Field-1-0.webp"></td><td><img src="128/Field-1-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-1-0.webp"></td><td><img src="129/Image-1-1.webp"></td><td><img src="129/Field-1-0.webp"></td><td><img src="129/Field-1-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-1-0.webp"></td><td><img src="130/Image-1-1.webp"></td><td><img src="130/Field-1-0.webp"></td><td><img src="130/Field-1-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-1-0.webp"></td><td><img src="131/Image-1-1.webp"></td><td><img src="131/Field-1-0.webp"></td><td><img src="131/Field-1-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Futurisk</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-2.webp"></td>
+<td><img src="128/Target-2-0.webp"></td>
+<td><img src="128/Target-2-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-2-0.webp"></td><td><img src="128/Image-2-1.webp"></td><td><img src="128/Field-2-0.webp"></td><td><img src="128/Field-2-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-2-0.webp"></td><td><img src="129/Image-2-1.webp"></td><td><img src="129/Field-2-0.webp"></td><td><img src="129/Field-2-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-2-0.webp"></td><td><img src="130/Image-2-1.webp"></td><td><img src="130/Field-2-0.webp"></td><td><img src="130/Field-2-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-2-0.webp"></td><td><img src="131/Image-2-1.webp"></td><td><img src="131/Field-2-0.webp"></td><td><img src="131/Field-2-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Among Us with Hat</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-3.webp"></td>
+<td><img src="128/Target-3-0.webp"></td>
+<td><img src="128/Target-3-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-3-0.webp"></td><td><img src="128/Image-3-1.webp"></td><td><img src="128/Field-3-0.webp"></td><td><img src="128/Field-3-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-3-0.webp"></td><td><img src="129/Image-3-1.webp"></td><td><img src="129/Field-3-0.webp"></td><td><img src="129/Field-3-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-3-0.webp"></td><td><img src="130/Image-3-1.webp"></td><td><img src="130/Field-3-0.webp"></td><td><img src="130/Field-3-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-3-0.webp"></td><td><img src="131/Image-3-1.webp"></td><td><img src="131/Field-3-0.webp"></td><td><img src="131/Field-3-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Whimsun (Minecraft Model) [READ DESCRIPTION]</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-4.webp"></td>
+<td><img src="128/Target-4-0.webp"></td>
+<td><img src="128/Target-4-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-4-0.webp"></td><td><img src="128/Image-4-1.webp"></td><td><img src="128/Field-4-0.webp"></td><td><img src="128/Field-4-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-4-0.webp"></td><td><img src="129/Image-4-1.webp"></td><td><img src="129/Field-4-0.webp"></td><td><img src="129/Field-4-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-4-0.webp"></td><td><img src="130/Image-4-1.webp"></td><td><img src="130/Field-4-0.webp"></td><td><img src="130/Field-4-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-4-0.webp"></td><td><img src="131/Image-4-1.webp"></td><td><img src="131/Field-4-0.webp"></td><td><img src="131/Field-4-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Pumpkin</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-5.webp"></td>
+<td><img src="128/Target-5-0.webp"></td>
+<td><img src="128/Target-5-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-5-0.webp"></td><td><img src="128/Image-5-1.webp"></td><td><img src="128/Field-5-0.webp"></td><td><img src="128/Field-5-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-5-0.webp"></td><td><img src="129/Image-5-1.webp"></td><td><img src="129/Field-5-0.webp"></td><td><img src="129/Field-5-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-5-0.webp"></td><td><img src="130/Image-5-1.webp"></td><td><img src="130/Field-5-0.webp"></td><td><img src="130/Field-5-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-5-0.webp"></td><td><img src="131/Image-5-1.webp"></td><td><img src="131/Field-5-0.webp"></td><td><img src="131/Field-5-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Robotic Hand</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-6.webp"></td>
+<td><img src="128/Target-6-0.webp"></td>
+<td><img src="128/Target-6-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-6-0.webp"></td><td><img src="128/Image-6-1.webp"></td><td><img src="128/Field-6-0.webp"></td><td><img src="128/Field-6-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-6-0.webp"></td><td><img src="129/Image-6-1.webp"></td><td><img src="129/Field-6-0.webp"></td><td><img src="129/Field-6-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-6-0.webp"></td><td><img src="130/Image-6-1.webp"></td><td><img src="130/Field-6-0.webp"></td><td><img src="130/Field-6-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-6-0.webp"></td><td><img src="131/Image-6-1.webp"></td><td><img src="131/Field-6-0.webp"></td><td><img src="131/Field-6-1.webp"></td></tr>
+</table></div>
+<h2>Singles · lowpoly papercraft humanoid</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-7.webp"></td>
+<td><img src="128/Target-7-0.webp"></td>
+<td><img src="128/Target-7-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-7-0.webp"></td><td><img src="128/Image-7-1.webp"></td><td><img src="128/Field-7-0.webp"></td><td><img src="128/Field-7-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-7-0.webp"></td><td><img src="129/Image-7-1.webp"></td><td><img src="129/Field-7-0.webp"></td><td><img src="129/Field-7-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-7-0.webp"></td><td><img src="130/Image-7-1.webp"></td><td><img src="130/Field-7-0.webp"></td><td><img src="130/Field-7-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-7-0.webp"></td><td><img src="131/Image-7-1.webp"></td><td><img src="131/Field-7-0.webp"></td><td><img src="131/Field-7-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Voxel Character</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-8.webp"></td>
+<td><img src="128/Target-8-0.webp"></td>
+<td><img src="128/Target-8-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-8-0.webp"></td><td><img src="128/Image-8-1.webp"></td><td><img src="128/Field-8-0.webp"></td><td><img src="128/Field-8-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-8-0.webp"></td><td><img src="129/Image-8-1.webp"></td><td><img src="129/Field-8-0.webp"></td><td><img src="129/Field-8-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-8-0.webp"></td><td><img src="130/Image-8-1.webp"></td><td><img src="130/Field-8-0.webp"></td><td><img src="130/Field-8-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-8-0.webp"></td><td><img src="131/Image-8-1.webp"></td><td><img src="131/Field-8-0.webp"></td><td><img src="131/Field-8-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Mortar And Pestle</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-9.webp"></td>
+<td><img src="128/Target-9-0.webp"></td>
+<td><img src="128/Target-9-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-9-0.webp"></td><td><img src="128/Image-9-1.webp"></td><td><img src="128/Field-9-0.webp"></td><td><img src="128/Field-9-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-9-0.webp"></td><td><img src="129/Image-9-1.webp"></td><td><img src="129/Field-9-0.webp"></td><td><img src="129/Field-9-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-9-0.webp"></td><td><img src="130/Image-9-1.webp"></td><td><img src="130/Field-9-0.webp"></td><td><img src="130/Field-9-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-9-0.webp"></td><td><img src="131/Image-9-1.webp"></td><td><img src="131/Field-9-0.webp"></td><td><img src="131/Field-9-1.webp"></td></tr>
+</table></div>
+<h2>Singles · 110717char</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-10.webp"></td>
+<td><img src="128/Target-10-0.webp"></td>
+<td><img src="128/Target-10-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-10-0.webp"></td><td><img src="128/Image-10-1.webp"></td><td><img src="128/Field-10-0.webp"></td><td><img src="128/Field-10-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-10-0.webp"></td><td><img src="129/Image-10-1.webp"></td><td><img src="129/Field-10-0.webp"></td><td><img src="129/Field-10-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-10-0.webp"></td><td><img src="130/Image-10-1.webp"></td><td><img src="130/Field-10-0.webp"></td><td><img src="130/Field-10-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-10-0.webp"></td><td><img src="131/Image-10-1.webp"></td><td><img src="131/Field-10-0.webp"></td><td><img src="131/Field-10-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Cola Can (dressed)</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-11.webp"></td>
+<td><img src="128/Target-11-0.webp"></td>
+<td><img src="128/Target-11-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-11-0.webp"></td><td><img src="128/Image-11-1.webp"></td><td><img src="128/Field-11-0.webp"></td><td><img src="128/Field-11-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-11-0.webp"></td><td><img src="129/Image-11-1.webp"></td><td><img src="129/Field-11-0.webp"></td><td><img src="129/Field-11-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-11-0.webp"></td><td><img src="130/Image-11-1.webp"></td><td><img src="130/Field-11-0.webp"></td><td><img src="130/Field-11-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-11-0.webp"></td><td><img src="131/Image-11-1.webp"></td><td><img src="131/Field-11-0.webp"></td><td><img src="131/Field-11-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Luko Cviko Informaciniu darbas.</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-12.webp"></td>
+<td><img src="128/Target-12-0.webp"></td>
+<td><img src="128/Target-12-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-12-0.webp"></td><td><img src="128/Image-12-1.webp"></td><td><img src="128/Field-12-0.webp"></td><td><img src="128/Field-12-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-12-0.webp"></td><td><img src="129/Image-12-1.webp"></td><td><img src="129/Field-12-0.webp"></td><td><img src="129/Field-12-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-12-0.webp"></td><td><img src="130/Image-12-1.webp"></td><td><img src="130/Field-12-0.webp"></td><td><img src="130/Field-12-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-12-0.webp"></td><td><img src="131/Image-12-1.webp"></td><td><img src="131/Field-12-0.webp"></td><td><img src="131/Field-12-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Xander New Textured</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-13.webp"></td>
+<td><img src="128/Target-13-0.webp"></td>
+<td><img src="128/Target-13-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-13-0.webp"></td><td><img src="128/Image-13-1.webp"></td><td><img src="128/Field-13-0.webp"></td><td><img src="128/Field-13-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-13-0.webp"></td><td><img src="129/Image-13-1.webp"></td><td><img src="129/Field-13-0.webp"></td><td><img src="129/Field-13-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-13-0.webp"></td><td><img src="130/Image-13-1.webp"></td><td><img src="130/Field-13-0.webp"></td><td><img src="130/Field-13-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-13-0.webp"></td><td><img src="131/Image-13-1.webp"></td><td><img src="131/Field-13-0.webp"></td><td><img src="131/Field-13-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Asterix_Oldfurjar</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-14.webp"></td>
+<td><img src="128/Target-14-0.webp"></td>
+<td><img src="128/Target-14-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-14-0.webp"></td><td><img src="128/Image-14-1.webp"></td><td><img src="128/Field-14-0.webp"></td><td><img src="128/Field-14-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-14-0.webp"></td><td><img src="129/Image-14-1.webp"></td><td><img src="129/Field-14-0.webp"></td><td><img src="129/Field-14-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-14-0.webp"></td><td><img src="130/Image-14-1.webp"></td><td><img src="130/Field-14-0.webp"></td><td><img src="130/Field-14-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-14-0.webp"></td><td><img src="131/Image-14-1.webp"></td><td><img src="131/Field-14-0.webp"></td><td><img src="131/Field-14-1.webp"></td></tr>
+</table></div>
+<h2>Singles · Stylized Furnace</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-15.webp"></td>
+<td><img src="128/Target-15-0.webp"></td>
+<td><img src="128/Target-15-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-15-0.webp"></td><td><img src="128/Image-15-1.webp"></td><td><img src="128/Field-15-0.webp"></td><td><img src="128/Field-15-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-15-0.webp"></td><td><img src="129/Image-15-1.webp"></td><td><img src="129/Field-15-0.webp"></td><td><img src="129/Field-15-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-15-0.webp"></td><td><img src="130/Image-15-1.webp"></td><td><img src="130/Field-15-0.webp"></td><td><img src="130/Field-15-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-15-0.webp"></td><td><img src="131/Image-15-1.webp"></td><td><img src="131/Field-15-0.webp"></td><td><img src="131/Field-15-1.webp"></td></tr>
+</table></div>
+<h2>Pairs · Model 5 + Casa Viking texturizada</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-16.webp"></td>
+<td><img src="128/Target-16-0.webp"></td>
+<td><img src="128/Target-16-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-16-0.webp"></td><td><img src="128/Image-16-1.webp"></td><td><img src="128/Field-16-0.webp"></td><td><img src="128/Field-16-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-16-0.webp"></td><td><img src="129/Image-16-1.webp"></td><td><img src="129/Field-16-0.webp"></td><td><img src="129/Field-16-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-16-0.webp"></td><td><img src="130/Image-16-1.webp"></td><td><img src="130/Field-16-0.webp"></td><td><img src="130/Field-16-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-16-0.webp"></td><td><img src="131/Image-16-1.webp"></td><td><img src="131/Field-16-0.webp"></td><td><img src="131/Field-16-1.webp"></td></tr>
+</table></div>
+<h2>Pairs · Robot at War + Lowpoly Pine Tree</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-17.webp"></td>
+<td><img src="128/Target-17-0.webp"></td>
+<td><img src="128/Target-17-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-17-0.webp"></td><td><img src="128/Image-17-1.webp"></td><td><img src="128/Field-17-0.webp"></td><td><img src="128/Field-17-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-17-0.webp"></td><td><img src="129/Image-17-1.webp"></td><td><img src="129/Field-17-0.webp"></td><td><img src="129/Field-17-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-17-0.webp"></td><td><img src="130/Image-17-1.webp"></td><td><img src="130/Field-17-0.webp"></td><td><img src="130/Field-17-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-17-0.webp"></td><td><img src="131/Image-17-1.webp"></td><td><img src="131/Field-17-0.webp"></td><td><img src="131/Field-17-1.webp"></td></tr>
+</table></div>
+<h2>Pairs · GUN 4c3ccced337649d086e4524c40419716 + hobbit-house</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-18.webp"></td>
+<td><img src="128/Target-18-0.webp"></td>
+<td><img src="128/Target-18-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-18-0.webp"></td><td><img src="128/Image-18-1.webp"></td><td><img src="128/Field-18-0.webp"></td><td><img src="128/Field-18-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-18-0.webp"></td><td><img src="129/Image-18-1.webp"></td><td><img src="129/Field-18-0.webp"></td><td><img src="129/Field-18-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-18-0.webp"></td><td><img src="130/Image-18-1.webp"></td><td><img src="130/Field-18-0.webp"></td><td><img src="130/Field-18-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-18-0.webp"></td><td><img src="131/Image-18-1.webp"></td><td><img src="131/Field-18-0.webp"></td><td><img src="131/Field-18-1.webp"></td></tr>
+</table></div>
+<h2>Pairs · Car 74963df5 + Cañon</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-19.webp"></td>
+<td><img src="128/Target-19-0.webp"></td>
+<td><img src="128/Target-19-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-19-0.webp"></td><td><img src="128/Image-19-1.webp"></td><td><img src="128/Field-19-0.webp"></td><td><img src="128/Field-19-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-19-0.webp"></td><td><img src="129/Image-19-1.webp"></td><td><img src="129/Field-19-0.webp"></td><td><img src="129/Field-19-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-19-0.webp"></td><td><img src="130/Image-19-1.webp"></td><td><img src="130/Field-19-0.webp"></td><td><img src="130/Field-19-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-19-0.webp"></td><td><img src="131/Image-19-1.webp"></td><td><img src="131/Field-19-0.webp"></td><td><img src="131/Field-19-1.webp"></td></tr>
+</table></div>
+<h2>Pairs · KURUNG KEDAH KALORSURI + Can</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-20.webp"></td>
+<td><img src="128/Target-20-0.webp"></td>
+<td><img src="128/Target-20-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-20-0.webp"></td><td><img src="128/Image-20-1.webp"></td><td><img src="128/Field-20-0.webp"></td><td><img src="128/Field-20-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-20-0.webp"></td><td><img src="129/Image-20-1.webp"></td><td><img src="129/Field-20-0.webp"></td><td><img src="129/Field-20-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-20-0.webp"></td><td><img src="130/Image-20-1.webp"></td><td><img src="130/Field-20-0.webp"></td><td><img src="130/Field-20-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-20-0.webp"></td><td><img src="131/Image-20-1.webp"></td><td><img src="131/Field-20-0.webp"></td><td><img src="131/Field-20-1.webp"></td></tr>
+</table></div>
+<h2>Pairs · Thu, 04 Oct 2018 21:11:50 + Medieval asset 17\ death</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-21.webp"></td>
+<td><img src="128/Target-21-0.webp"></td>
+<td><img src="128/Target-21-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-21-0.webp"></td><td><img src="128/Image-21-1.webp"></td><td><img src="128/Field-21-0.webp"></td><td><img src="128/Field-21-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-21-0.webp"></td><td><img src="129/Image-21-1.webp"></td><td><img src="129/Field-21-0.webp"></td><td><img src="129/Field-21-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-21-0.webp"></td><td><img src="130/Image-21-1.webp"></td><td><img src="130/Field-21-0.webp"></td><td><img src="130/Field-21-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-21-0.webp"></td><td><img src="131/Image-21-1.webp"></td><td><img src="131/Field-21-0.webp"></td><td><img src="131/Field-21-1.webp"></td></tr>
+</table></div>
+<h2>Pairs · Pocion / Potion Bottle + Archer male - Medieval Fantasy Challenge</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-22.webp"></td>
+<td><img src="128/Target-22-0.webp"></td>
+<td><img src="128/Target-22-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-22-0.webp"></td><td><img src="128/Image-22-1.webp"></td><td><img src="128/Field-22-0.webp"></td><td><img src="128/Field-22-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-22-0.webp"></td><td><img src="129/Image-22-1.webp"></td><td><img src="129/Field-22-0.webp"></td><td><img src="129/Field-22-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-22-0.webp"></td><td><img src="130/Image-22-1.webp"></td><td><img src="130/Field-22-0.webp"></td><td><img src="130/Field-22-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-22-0.webp"></td><td><img src="131/Image-22-1.webp"></td><td><img src="131/Field-22-0.webp"></td><td><img src="131/Field-22-1.webp"></td></tr>
+</table></div>
+<h2>Pairs · Samurai 13 MN + Calm Lake</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-23.webp"></td>
+<td><img src="128/Target-23-0.webp"></td>
+<td><img src="128/Target-23-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-23-0.webp"></td><td><img src="128/Image-23-1.webp"></td><td><img src="128/Field-23-0.webp"></td><td><img src="128/Field-23-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-23-0.webp"></td><td><img src="129/Image-23-1.webp"></td><td><img src="129/Field-23-0.webp"></td><td><img src="129/Field-23-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-23-0.webp"></td><td><img src="130/Image-23-1.webp"></td><td><img src="130/Field-23-0.webp"></td><td><img src="130/Field-23-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-23-0.webp"></td><td><img src="131/Image-23-1.webp"></td><td><img src="131/Field-23-0.webp"></td><td><img src="131/Field-23-1.webp"></td></tr>
+</table></div>
+<h2>Four objects · Stylized magician&#x27;s clock + comission pose + New Years Cape + Joystick Competition</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-24.webp"></td>
+<td><img src="128/Target-24-0.webp"></td>
+<td><img src="128/Target-24-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-24-0.webp"></td><td><img src="128/Image-24-1.webp"></td><td><img src="128/Field-24-0.webp"></td><td><img src="128/Field-24-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-24-0.webp"></td><td><img src="129/Image-24-1.webp"></td><td><img src="129/Field-24-0.webp"></td><td><img src="129/Field-24-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-24-0.webp"></td><td><img src="130/Image-24-1.webp"></td><td><img src="130/Field-24-0.webp"></td><td><img src="130/Field-24-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-24-0.webp"></td><td><img src="131/Image-24-1.webp"></td><td><img src="131/Field-24-0.webp"></td><td><img src="131/Field-24-1.webp"></td></tr>
+</table></div>
+<h2>Four objects · 12-lb howitzer + Champlain Bridge + headphonesLL + Elite Andrew</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-25.webp"></td>
+<td><img src="128/Target-25-0.webp"></td>
+<td><img src="128/Target-25-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-25-0.webp"></td><td><img src="128/Image-25-1.webp"></td><td><img src="128/Field-25-0.webp"></td><td><img src="128/Field-25-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-25-0.webp"></td><td><img src="129/Image-25-1.webp"></td><td><img src="129/Field-25-0.webp"></td><td><img src="129/Field-25-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-25-0.webp"></td><td><img src="130/Image-25-1.webp"></td><td><img src="130/Field-25-0.webp"></td><td><img src="130/Field-25-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-25-0.webp"></td><td><img src="131/Image-25-1.webp"></td><td><img src="131/Field-25-0.webp"></td><td><img src="131/Field-25-1.webp"></td></tr>
+</table></div>
+<h2>Four objects · Untitled5 + evergreen tree 7abb385ee43343ab89bc7789d8afe1b1 + Mine Cart Emty + Sat, 15 Feb 2020 19:27:51</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-26.webp"></td>
+<td><img src="128/Target-26-0.webp"></td>
+<td><img src="128/Target-26-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-26-0.webp"></td><td><img src="128/Image-26-1.webp"></td><td><img src="128/Field-26-0.webp"></td><td><img src="128/Field-26-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-26-0.webp"></td><td><img src="129/Image-26-1.webp"></td><td><img src="129/Field-26-0.webp"></td><td><img src="129/Field-26-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-26-0.webp"></td><td><img src="130/Image-26-1.webp"></td><td><img src="130/Field-26-0.webp"></td><td><img src="130/Field-26-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-26-0.webp"></td><td><img src="131/Image-26-1.webp"></td><td><img src="131/Field-26-0.webp"></td><td><img src="131/Field-26-1.webp"></td></tr>
+</table></div>
+<h2>Four objects · Steinburg lata (Can) + CERAMIC EGG CONTAINER + The Cool Seagull. + Testing Blender - Sword</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-27.webp"></td>
+<td><img src="128/Target-27-0.webp"></td>
+<td><img src="128/Target-27-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-27-0.webp"></td><td><img src="128/Image-27-1.webp"></td><td><img src="128/Field-27-0.webp"></td><td><img src="128/Field-27-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-27-0.webp"></td><td><img src="129/Image-27-1.webp"></td><td><img src="129/Field-27-0.webp"></td><td><img src="129/Field-27-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-27-0.webp"></td><td><img src="130/Image-27-1.webp"></td><td><img src="130/Field-27-0.webp"></td><td><img src="130/Field-27-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-27-0.webp"></td><td><img src="131/Image-27-1.webp"></td><td><img src="131/Field-27-0.webp"></td><td><img src="131/Field-27-1.webp"></td></tr>
+</table></div>
+<h2>Four objects · Building + Peter Drivas Property Manager Village House + Crypto Dickbutt 609 + Cannon 36c1de94995b41958479bdccfb286b3c</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-28.webp"></td>
+<td><img src="128/Target-28-0.webp"></td>
+<td><img src="128/Target-28-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-28-0.webp"></td><td><img src="128/Image-28-1.webp"></td><td><img src="128/Field-28-0.webp"></td><td><img src="128/Field-28-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-28-0.webp"></td><td><img src="129/Image-28-1.webp"></td><td><img src="129/Field-28-0.webp"></td><td><img src="129/Field-28-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-28-0.webp"></td><td><img src="130/Image-28-1.webp"></td><td><img src="130/Field-28-0.webp"></td><td><img src="130/Field-28-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-28-0.webp"></td><td><img src="131/Image-28-1.webp"></td><td><img src="131/Field-28-0.webp"></td><td><img src="131/Field-28-1.webp"></td></tr>
+</table></div>
+<h2>Four objects · Shell + Rocket b55d6274 + Z TOWER + Taco</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-29.webp"></td>
+<td><img src="128/Target-29-0.webp"></td>
+<td><img src="128/Target-29-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-29-0.webp"></td><td><img src="128/Image-29-1.webp"></td><td><img src="128/Field-29-0.webp"></td><td><img src="128/Field-29-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-29-0.webp"></td><td><img src="129/Image-29-1.webp"></td><td><img src="129/Field-29-0.webp"></td><td><img src="129/Field-29-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-29-0.webp"></td><td><img src="130/Image-29-1.webp"></td><td><img src="130/Field-29-0.webp"></td><td><img src="130/Field-29-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-29-0.webp"></td><td><img src="131/Image-29-1.webp"></td><td><img src="131/Field-29-0.webp"></td><td><img src="131/Field-29-1.webp"></td></tr>
+</table></div>
+<h2>Four objects · Rainbow Poop Spinner + Metal moka pot + Cohete - Clase Taller Arte 3d para Videjuegos + Pórtico dos Pinas</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-30.webp"></td>
+<td><img src="128/Target-30-0.webp"></td>
+<td><img src="128/Target-30-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-30-0.webp"></td><td><img src="128/Image-30-1.webp"></td><td><img src="128/Field-30-0.webp"></td><td><img src="128/Field-30-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-30-0.webp"></td><td><img src="129/Image-30-1.webp"></td><td><img src="129/Field-30-0.webp"></td><td><img src="129/Field-30-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-30-0.webp"></td><td><img src="130/Image-30-1.webp"></td><td><img src="130/Field-30-0.webp"></td><td><img src="130/Field-30-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-30-0.webp"></td><td><img src="131/Image-30-1.webp"></td><td><img src="131/Field-30-0.webp"></td><td><img src="131/Field-30-1.webp"></td></tr>
+</table></div>
+<h2>Four objects · rice bowl + Baptismal Font + Paddestoel + Raven | Honesty | Gwekwaadziwin</h2><div class="scroll"><table class="views"><tr><th>Input</th><th>Target ISO</th><th>Target novel view</th></tr><tr>
+<td><img src="128/input-31.webp"></td>
+<td><img src="128/Target-31-0.webp"></td>
+<td><img src="128/Target-31-1.webp"></td>
+</tr></table><table class="views"><tr><th>Model</th><th>Image → voxel ISO</th><th>Image → voxel novel</th><th>Voxel → voxel ISO</th><th>Voxel → voxel novel</th></tr>
+<tr><th>128</th><td><img src="128/Image-31-0.webp"></td><td><img src="128/Image-31-1.webp"></td><td><img src="128/Field-31-0.webp"></td><td><img src="128/Field-31-1.webp"></td></tr>
+<tr><th>129</th><td><img src="129/Image-31-0.webp"></td><td><img src="129/Image-31-1.webp"></td><td><img src="129/Field-31-0.webp"></td><td><img src="129/Field-31-1.webp"></td></tr>
+<tr><th>130</th><td><img src="130/Image-31-0.webp"></td><td><img src="130/Image-31-1.webp"></td><td><img src="130/Field-31-0.webp"></td><td><img src="130/Field-31-1.webp"></td></tr>
+<tr><th>131</th><td><img src="131/Image-31-0.webp"></td><td><img src="131/Image-31-1.webp"></td><td><img src="131/Field-31-0.webp"></td><td><img src="131/Field-31-1.webp"></td></tr>
+</table></div>
+</main>

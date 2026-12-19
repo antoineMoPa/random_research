@@ -1,0 +1,497 @@
+{
+  "rate": 0.004728339387599078,
+  "image_lr": 0.003309837571319354,
+  "field_iou": 0.4290485580762227,
+  "image_iou": 0.258792666097482,
+  "color": {
+    "Field": [
+      0.23702334968940073,
+      0.13300276404248276
+    ],
+    "Image": [
+      0.22611971134724823,
+      0.13120053170180584
+    ]
+  },
+  "parameters": 50378368,
+  "field_seconds": 437.3689584709937,
+  "image_seconds": 46.21972621208988,
+  "field_history": [
+    {
+      "step": 500,
+      "loss": 0.7731381058692932,
+      "opacity_bce": 0.15588438510894775,
+      "dice_error": 0.6907504200935364,
+      "color_detail_loss": 0.15805882215499878
+    },
+    {
+      "step": 1000,
+      "loss": 0.6575304865837097,
+      "opacity_bce": 0.13311955332756042,
+      "dice_error": 0.6183875799179077,
+      "color_detail_loss": 0.13955643773078918
+    },
+    {
+      "step": 1500,
+      "loss": 0.589867115020752,
+      "opacity_bce": 0.12675876915454865,
+      "dice_error": 0.6484194993972778,
+      "color_detail_loss": 0.10757023096084595
+    },
+    {
+      "step": 2000,
+      "loss": 0.7598598599433899,
+      "opacity_bce": 0.12053482234477997,
+      "dice_error": 0.5831602215766907,
+      "color_detail_loss": 0.12375436723232269
+    },
+    {
+      "step": 2500,
+      "loss": 0.7700402140617371,
+      "opacity_bce": 0.2060329169034958,
+      "dice_error": 0.6155921220779419,
+      "color_detail_loss": 0.13991472125053406
+    },
+    {
+      "step": 3000,
+      "loss": 0.7248528599739075,
+      "opacity_bce": 0.12124721705913544,
+      "dice_error": 0.6267758011817932,
+      "color_detail_loss": 0.1692482978105545
+    },
+    {
+      "step": 3500,
+      "loss": 0.5501857995986938,
+      "opacity_bce": 0.09576153755187988,
+      "dice_error": 0.5479776859283447,
+      "color_detail_loss": 0.08163575828075409
+    },
+    {
+      "step": 4000,
+      "loss": 0.7058065533638,
+      "opacity_bce": 0.15031318366527557,
+      "dice_error": 0.649378776550293,
+      "color_detail_loss": 0.11854837834835052
+    },
+    {
+      "step": 4500,
+      "loss": 0.516390323638916,
+      "opacity_bce": 0.10600223392248154,
+      "dice_error": 0.46195000410079956,
+      "color_detail_loss": 0.10714418441057205
+    },
+    {
+      "step": 5000,
+      "loss": 0.6939073801040649,
+      "opacity_bce": 0.1680896133184433,
+      "dice_error": 0.4991391897201538,
+      "color_detail_loss": 0.13903068006038666
+    },
+    {
+      "step": 5500,
+      "loss": 0.6195936799049377,
+      "opacity_bce": 0.1902739703655243,
+      "dice_error": 0.44533997774124146,
+      "color_detail_loss": 0.11367449909448624
+    },
+    {
+      "step": 6000,
+      "loss": 0.5470979809761047,
+      "opacity_bce": 0.08803872764110565,
+      "dice_error": 0.5650889873504639,
+      "color_detail_loss": 0.100900799036026
+    }
+  ],
+  "image_history": [
+    {
+      "step": 1000,
+      "latent_mse": 0.1130291074514389,
+      "visible_color_loss": 0.07966771721839905
+    },
+    {
+      "step": 2000,
+      "latent_mse": 0.10768388211727142,
+      "visible_color_loss": 0.08233977109193802
+    },
+    {
+      "step": 3000,
+      "latent_mse": 0.11669495701789856,
+      "visible_color_loss": 0.09792931377887726
+    },
+    {
+      "step": 4000,
+      "latent_mse": 0.0992954820394516,
+      "visible_color_loss": 0.06848286092281342
+    }
+  ],
+  "scores": {
+    "Singles": {
+      "cathedral": {
+        "Image": {
+          "voxel_iou": 0.2825368344783783,
+          "silhouette_iou": 0.7251173456509908
+        },
+        "Field": {
+          "voxel_iou": 0.41526028513908386,
+          "silhouette_iou": 0.8218049009641012
+        }
+      },
+      "jet": {
+        "Image": {
+          "voxel_iou": 0.24777811765670776,
+          "silhouette_iou": 0.5306061804294586
+        },
+        "Field": {
+          "voxel_iou": 0.4398845136165619,
+          "silhouette_iou": 0.6006150444348654
+        }
+      },
+      "lift-chair": {
+        "Image": {
+          "voxel_iou": 0.09359075129032135,
+          "silhouette_iou": 0.5274434586366018
+        },
+        "Field": {
+          "voxel_iou": 0.3463810086250305,
+          "silhouette_iou": 0.6336303353309631
+        }
+      },
+      "orange-sign": {
+        "Image": {
+          "voxel_iou": 0.39764919877052307,
+          "silhouette_iou": 0.526963084936142
+        },
+        "Field": {
+          "voxel_iou": 0.7195490598678589,
+          "silhouette_iou": 0.6491142511367798
+        }
+      },
+      "runabout": {
+        "Image": {
+          "voxel_iou": 0.36108291149139404,
+          "silhouette_iou": 0.6388325691223145
+        },
+        "Field": {
+          "voxel_iou": 0.4862363636493683,
+          "silhouette_iou": 0.7321284810702006
+        }
+      },
+      "spruce": {
+        "Image": {
+          "voxel_iou": 0.29007017612457275,
+          "silhouette_iou": 0.67070339123408
+        },
+        "Field": {
+          "voxel_iou": 0.4180346727371216,
+          "silhouette_iou": 0.6839903195699056
+        }
+      },
+      "tram": {
+        "Image": {
+          "voxel_iou": 0.33597883582115173,
+          "silhouette_iou": 0.606333335240682
+        },
+        "Field": {
+          "voxel_iou": 0.42613163590431213,
+          "silhouette_iou": 0.698766271273295
+        }
+      },
+      "Synthetic tomato": {
+        "Image": {
+          "voxel_iou": 0.15509003400802612,
+          "silhouette_iou": 0.8181976477305094
+        },
+        "Field": {
+          "voxel_iou": 0.2968938648700714,
+          "silhouette_iou": 0.7757146954536438
+        }
+      }
+    },
+    "Pairs": {
+      "cathedral + jet": {
+        "Image": {
+          "voxel_iou": 0.2094252109527588,
+          "silhouette_iou": 0.7177940607070923
+        },
+        "Field": {
+          "voxel_iou": 0.45023080706596375,
+          "silhouette_iou": 0.8544737895329794
+        }
+      },
+      "jet + lift-chair": {
+        "Image": {
+          "voxel_iou": 0.14245402812957764,
+          "silhouette_iou": 0.6162444353103638
+        },
+        "Field": {
+          "voxel_iou": 0.3374212086200714,
+          "silhouette_iou": 0.7520851294199625
+        }
+      },
+      "lift-chair + orange-sign": {
+        "Image": {
+          "voxel_iou": 0.18352794647216797,
+          "silhouette_iou": 0.6769513686498007
+        },
+        "Field": {
+          "voxel_iou": 0.39937105774879456,
+          "silhouette_iou": 0.8307266235351562
+        }
+      },
+      "orange-sign + runabout": {
+        "Image": {
+          "voxel_iou": 0.3978543281555176,
+          "silhouette_iou": 0.7270584305127462
+        },
+        "Field": {
+          "voxel_iou": 0.544819176197052,
+          "silhouette_iou": 0.8110665480295817
+        }
+      },
+      "runabout + spruce": {
+        "Image": {
+          "voxel_iou": 0.3550095856189728,
+          "silhouette_iou": 0.6993446548779806
+        },
+        "Field": {
+          "voxel_iou": 0.49849018454551697,
+          "silhouette_iou": 0.8278461893399557
+        }
+      },
+      "spruce + tram": {
+        "Image": {
+          "voxel_iou": 0.3043903708457947,
+          "silhouette_iou": 0.7126567363739014
+        },
+        "Field": {
+          "voxel_iou": 0.47828832268714905,
+          "silhouette_iou": 0.8218775192896525
+        }
+      },
+      "tram + Synthetic tomato": {
+        "Image": {
+          "voxel_iou": 0.18352186679840088,
+          "silhouette_iou": 0.8081267476081848
+        },
+        "Field": {
+          "voxel_iou": 0.34346094727516174,
+          "silhouette_iou": 0.8380593061447144
+        }
+      },
+      "Synthetic tomato + cathedral": {
+        "Image": {
+          "voxel_iou": 0.16506581008434296,
+          "silhouette_iou": 0.6439314881960551
+        },
+        "Field": {
+          "voxel_iou": 0.34982696175575256,
+          "silhouette_iou": 0.8275519212086996
+        }
+      }
+    },
+    "Four objects": {
+      "cathedral + jet + lift-chair + orange-sign": {
+        "Image": {
+          "voxel_iou": 0.26794931292533875,
+          "silhouette_iou": 0.7076255083084106
+        },
+        "Field": {
+          "voxel_iou": 0.41531142592430115,
+          "silhouette_iou": 0.793181578318278
+        }
+      },
+      "jet + lift-chair + orange-sign + runabout": {
+        "Image": {
+          "voxel_iou": 0.28776609897613525,
+          "silhouette_iou": 0.6891019741694132
+        },
+        "Field": {
+          "voxel_iou": 0.43563908338546753,
+          "silhouette_iou": 0.788634737332662
+        }
+      },
+      "lift-chair + orange-sign + runabout + spruce": {
+        "Image": {
+          "voxel_iou": 0.28943967819213867,
+          "silhouette_iou": 0.6774516900380453
+        },
+        "Field": {
+          "voxel_iou": 0.4361562728881836,
+          "silhouette_iou": 0.8253954847653707
+        }
+      },
+      "orange-sign + runabout + spruce + tram": {
+        "Image": {
+          "voxel_iou": 0.292243093252182,
+          "silhouette_iou": 0.590948482354482
+        },
+        "Field": {
+          "voxel_iou": 0.48130545020103455,
+          "silhouette_iou": 0.7773979504903158
+        }
+      },
+      "runabout + spruce + tram + Synthetic tomato": {
+        "Image": {
+          "voxel_iou": 0.2478274554014206,
+          "silhouette_iou": 0.7132720152537028
+        },
+        "Field": {
+          "voxel_iou": 0.3805534243583679,
+          "silhouette_iou": 0.7802555362383524
+        }
+      },
+      "spruce + tram + Synthetic tomato + cathedral": {
+        "Image": {
+          "voxel_iou": 0.25552865862846375,
+          "silhouette_iou": 0.6537367105484009
+        },
+        "Field": {
+          "voxel_iou": 0.4116460680961609,
+          "silhouette_iou": 0.8364797035853068
+        }
+      },
+      "tram + Synthetic tomato + cathedral + jet": {
+        "Image": {
+          "voxel_iou": 0.21847450733184814,
+          "silhouette_iou": 0.7126683394114176
+        },
+        "Field": {
+          "voxel_iou": 0.41276323795318604,
+          "silhouette_iou": 0.8515527248382568
+        }
+      },
+      "Synthetic tomato + cathedral + jet + lift-chair": {
+        "Image": {
+          "voxel_iou": 0.24676917493343353,
+          "silhouette_iou": 0.7306007742881775
+        },
+        "Field": {
+          "voxel_iou": 0.37351036071777344,
+          "silhouette_iou": 0.819688598314921
+        }
+      }
+    }
+  },
+  "samples": [
+    {
+      "name": "cathedral",
+      "group": "Singles",
+      "file": "input-0.webp"
+    },
+    {
+      "name": "jet",
+      "group": "Singles",
+      "file": "input-1.webp"
+    },
+    {
+      "name": "lift-chair",
+      "group": "Singles",
+      "file": "input-2.webp"
+    },
+    {
+      "name": "orange-sign",
+      "group": "Singles",
+      "file": "input-3.webp"
+    },
+    {
+      "name": "runabout",
+      "group": "Singles",
+      "file": "input-4.webp"
+    },
+    {
+      "name": "spruce",
+      "group": "Singles",
+      "file": "input-5.webp"
+    },
+    {
+      "name": "tram",
+      "group": "Singles",
+      "file": "input-6.webp"
+    },
+    {
+      "name": "Synthetic tomato",
+      "group": "Singles",
+      "file": "input-7.webp"
+    },
+    {
+      "name": "cathedral + jet",
+      "group": "Pairs",
+      "file": "input-8.webp"
+    },
+    {
+      "name": "jet + lift-chair",
+      "group": "Pairs",
+      "file": "input-9.webp"
+    },
+    {
+      "name": "lift-chair + orange-sign",
+      "group": "Pairs",
+      "file": "input-10.webp"
+    },
+    {
+      "name": "orange-sign + runabout",
+      "group": "Pairs",
+      "file": "input-11.webp"
+    },
+    {
+      "name": "runabout + spruce",
+      "group": "Pairs",
+      "file": "input-12.webp"
+    },
+    {
+      "name": "spruce + tram",
+      "group": "Pairs",
+      "file": "input-13.webp"
+    },
+    {
+      "name": "tram + Synthetic tomato",
+      "group": "Pairs",
+      "file": "input-14.webp"
+    },
+    {
+      "name": "Synthetic tomato + cathedral",
+      "group": "Pairs",
+      "file": "input-15.webp"
+    },
+    {
+      "name": "cathedral + jet + lift-chair + orange-sign",
+      "group": "Four objects",
+      "file": "input-16.webp"
+    },
+    {
+      "name": "jet + lift-chair + orange-sign + runabout",
+      "group": "Four objects",
+      "file": "input-17.webp"
+    },
+    {
+      "name": "lift-chair + orange-sign + runabout + spruce",
+      "group": "Four objects",
+      "file": "input-18.webp"
+    },
+    {
+      "name": "orange-sign + runabout + spruce + tram",
+      "group": "Four objects",
+      "file": "input-19.webp"
+    },
+    {
+      "name": "runabout + spruce + tram + Synthetic tomato",
+      "group": "Four objects",
+      "file": "input-20.webp"
+    },
+    {
+      "name": "spruce + tram + Synthetic tomato + cathedral",
+      "group": "Four objects",
+      "file": "input-21.webp"
+    },
+    {
+      "name": "tram + Synthetic tomato + cathedral + jet",
+      "group": "Four objects",
+      "file": "input-22.webp"
+    },
+    {
+      "name": "Synthetic tomato + cathedral + jet + lift-chair",
+      "group": "Four objects",
+      "file": "input-23.webp"
+    }
+  ]
+}

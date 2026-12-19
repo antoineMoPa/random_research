@@ -2,6 +2,7 @@
 import argparse
 from html import escape
 from importlib import import_module
+from pathlib import Path
 from statistics import mean
 from time import perf_counter
 
@@ -75,12 +76,14 @@ def cache_image_targets(model, corpus, pairs, quads):
     return images, codes
 
 
-def train_images(model, corpus, pairs, quads):
+def train_images(model, corpus, pairs, quads, *, extra_loss=None, learning_rate=None, min_rate=None):
+    learning_rate = IMAGE_LR if learning_rate is None else learning_rate
+    min_rate = IMAGE_MIN_LR if min_rate is None else min_rate
     model.requires_grad_(False).eval()
     model.image_encoder.requires_grad_(True)
     images, targets = cache_image_targets(model, corpus, pairs, quads)
-    optimizer = torch.optim.AdamW(model.image_encoder.parameters(), lr=IMAGE_LR, fused=True)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, IMAGE_STEPS, eta_min=IMAGE_MIN_LR)
+    optimizer = torch.optim.AdamW(model.image_encoder.parameters(), lr=learning_rate, fused=True)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, IMAGE_STEPS, eta_min=min_rate)
     generator = torch.Generator(device='cuda').manual_seed(SEED)
     background = torch.tensor(BACKGROUND, device='cuda')
     matte = quantize(background)
@@ -92,12 +95,18 @@ def train_images(model, corpus, pairs, quads):
         pixels = images[ids]
         rgb = torch.where((pixels == matte).all(-1, keepdim=True), background, pixels.float().div(255))
         optimizer.zero_grad(set_to_none=True)
-        loss = F.mse_loss(model.image_code(rgb), targets[ids])
+        code = model.image_code(rgb)
+        latent_loss = F.mse_loss(code, targets[ids])
+        detail = extra_loss(model, code, rgb, step) if extra_loss else None
+        loss = latent_loss + detail if detail is not None else latent_loss
         loss.backward()
         optimizer.step()
         scheduler.step()
         if step % 1000 == 0 or step == IMAGE_STEPS:
-            history.append(dict(step=step, latent_mse=loss.item()))
+            row = dict(step=step, latent_mse=latent_loss.item())
+            if detail is not None:
+                row['visible_color_loss'] = detail.item()
+            history.append(row)
             print('Image', history[-1], flush=True)
     torch.cuda.synchronize()
     return history, perf_counter() - started
@@ -113,16 +122,16 @@ def evaluate(model, corpus, out):
     samples = []
 
     def save(rgb, path):
-        Image.fromarray(quantize(rgb).flip(0).cpu().numpy()).save(out / path)
+        Image.fromarray(quantize(rgb).flip(0).cpu().numpy()).save(out / path, lossless=True, exact=True)
 
     def compare(group, name, target, rgb, masks):
         index = len(samples)
-        input_png = f'input-{index}.png'
-        save(rgb[0], input_png)
+        input_file = f'input-{index}.webp'
+        save(rgb[0], input_file)
         bg = rgb.new_tensor(BACKGROUND)
         pixels = quantize(rgb)
         rgb = torch.where((pixels == quantize(bg)).all(-1, keepdim=True), bg, pixels.float() / 255)
-        samples.append(dict(name=name, group=group, file=input_png))
+        samples.append(dict(name=name, group=group, file=input_file))
         scene = target[None]
         occupied = scene[..., 3] >= .5
         outputs = {'Image': model.decode(model.image_code(rgb)), 'Field': model.decode(model.encode(scene))}
@@ -137,7 +146,7 @@ def evaluate(model, corpus, out):
         scores.setdefault(group, {})[name] = metrics
         for angle, camera in enumerate((ISO, NOVEL[0])):
             for method, field in {'Target': scene, **outputs}.items():
-                save(render_field(field, *camera, side=128)[0], f'{method}-{index}-{angle}.png')
+                save(render_field(field, *camera, side=128)[0], f'{method}-{index}-{angle}.webp')
 
     def composed(group, name, target):
         rgb = render_field(target[None], *ISO, side=64)
@@ -157,13 +166,17 @@ def evaluate(model, corpus, out):
     return scores, samples
 
 
-def rendered_chroma_ratio(folder, samples, method):
-    """Mean relative RGB channel spread on colorful, overlapping foreground pixels."""
-    ratios = []
+def rendered_color_scores(folder, samples, method):
+    """Mean relative chroma and RGB error on colorful, overlapping foreground pixels."""
+    ratios, errors = [], []
     for index in range(len(samples)):
         for view in (0, 1):
-            target_path = folder / f'Target-{index}-{view}.png'
-            prediction_path = folder / f'{method}-{index}-{view}.png'
+            target_path = folder / f'Target-{index}-{view}.webp'
+            if not target_path.is_file():
+                target_path = target_path.with_suffix('.png')
+            prediction_path = folder / f'{method}-{index}-{view}.webp'
+            if not prediction_path.is_file():
+                prediction_path = prediction_path.with_suffix('.png')
             if not target_path.is_file() or not prediction_path.is_file():
                 return None
             target = np.asarray(Image.open(target_path).convert('RGB'), dtype=np.float32)
@@ -175,12 +188,13 @@ def rendered_chroma_ratio(folder, samples, method):
                        & (np.abs(prediction - background).max(axis=-1) > 25))
             if visible.any():
                 ratios.append(float(predicted_chroma[visible].mean() / target_chroma[visible].mean()))
-    return mean(ratios) if ratios else None
+                errors.append(float(np.abs(prediction[visible] - target[visible]).mean() / 255))
+    return (mean(ratios), mean(errors)) if ratios else None
 
 
 def report(out, number, record, scores, samples, state):
     architecture = architecture_html(out, state, samples)
-    baseline_number = {123: 122, 124: 122, 125: 123, 126: 125}.get(number)
+    baseline_number = {123: 122, 124: 122, 125: 123, 126: 125, 127: 125, 128: 127, 129: 128, 130: 128, 131: 128, 133: 131, 134: 131}.get(number)
     baseline = training.read(out.parent / str(baseline_number) / 'voxel-scores.json') if baseline_number else None
     viewer_link = record.get('viewer') == 'experimental'
 
@@ -207,12 +221,13 @@ def report(out, number, record, scores, samples, state):
             if sample['group'] != group:
                 continue
             name = escape(sample['name'])
+            suffix = Path(sample['file']).suffix
             for angle, view in enumerate(('Isometric', 'Novel')):
                 renders.append(f'<tr><th scope="row">{name}<br>{view}</th>')
                 if angle == 0:
                     link = f'<a href="../../model-viewer/index.html?example={i}">Try in viewer</a>' if viewer_link else ''
                     renders.append(f'<td rowspan="2"><img src="{sample["file"]}" alt="Input for {name}">{link}</td>')
-                renders.extend(f'<td><img src="{method}-{i}-{angle}.png" alt="{method} for {name}"></td>'
+                renders.extend(f'<td><img src="{method}-{i}-{angle}{suffix}" alt="{method} for {name}"></td>'
                                for method in ('Target', 'Image', 'Field'))
                 renders.append('</tr>')
         renders.append('</table></div>')
@@ -220,18 +235,30 @@ def report(out, number, record, scores, samples, state):
     comparison = (f' Changes are in percentage points relative to <a href="../{baseline_number}/index.html">experiment {baseline_number}</a>.'
                   if baseline else '')
     color_report = ''
-    if number == 126:
+    color_candidates = {126: (125, 126), 127: (125, 127), 128: (125, 127, 128)}.get(number)
+    if number in (129, 130, 131):
+        color_candidates = range(128, number + 1)
+    if number in (133, 134):
+        color_candidates = [131, *range(133, number + 1)]
+    if color_candidates:
         color_rows = []
-        for candidate in (125, 126):
-            ratios = [rendered_chroma_ratio(out.parent / str(candidate), samples, method) for method in ('Image', 'Field')]
-            if all(value is not None for value in ratios):
-                color_rows.append(f'<tr><th scope="row">{candidate}</th>' + ''.join(f'<td>{ratio:.1%}</td>' for ratio in ratios) + '</tr>')
+        for candidate in color_candidates:
+            metrics = [rendered_color_scores(out.parent / str(candidate), samples, method) for method in ('Image', 'Field')]
+            if all(value is not None for value in metrics):
+                color_rows.append(f'<tr><th scope="row">{candidate}</th>' +
+                                  ''.join(f'<td>{value:.1%}</td>' for route in metrics for value in route) + '</tr>')
         if color_rows:
-            color_report = ('<h2>Rendered color contrast</h2><p>Mean relative RGB channel spread on colorful pixels visible '
+            color_report = ('<h2>Rendered color detail</h2><p>Relative RGB channel spread and mean absolute RGB error on colorful pixels visible '
                             'in both the reconstruction and target, across the same held-out views. '
                             'A value near 100% indicates similar chroma.</p>'
-                            '<table><tr><th>Experiment</th><th>Image → voxel</th><th>Voxel → voxel</th></tr>'
+                            '<table><tr><th>Experiment</th><th>Image chroma</th><th>Image RGB error ↓</th>'
+                            '<th>Voxel chroma</th><th>Voxel RGB error ↓</th></tr>'
                             + ''.join(color_rows) + '</table>')
+    color_supervision = f'<p>{escape(record["color_supervision"])}</p>' if record.get('color_supervision') else ''
+    trace_link = (' · <a href="../128/detail-trace.html">Layer detail trace</a>'
+                  if number in (125, 127, 128) and (out.parent / '128/detail-trace.html').is_file() else '')
+    if number in (129, 130, 131, 133, 134):
+        trace_link = ' · <a href="detail-trace.html">Layer detail trace</a>'
     page = f'''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{number} · Image and voxel reconstruction</title>
@@ -240,12 +267,14 @@ td,th{{text-align:left;padding:.35rem}}.scroll{{overflow:auto}}.views{{width:100
 img{{width:100%}}
 {ARCHITECTURE_CSS}</style>
 <main><h1>{number} · Image and voxel reconstruction</h1>
-<p><a href="../../{number:06}.py">Training script</a> · {viewer}<a href="voxel-scores.json">Per-scene scores</a></p>
+<p><a href="../../{number:06}.py">Training script</a> · {viewer}<a href="voxel-scores.json">Per-scene scores</a>{trace_link}</p>
 {architecture}
 <p>The voxel autoencoder trained for {record['field_steps']:,} steps on {record['training_entries']:,} fields.
 The image encoder then trained for {record['image_steps']:,} steps to predict the voxel encoder's
 {record['latent_dim']:,}-value codes. The trained voxel decoder stayed frozen during this stage.
 Training images are canonical mesh renders for singles and canonical voxel renders for compositions.</p>
+{color_supervision}
+<p>Starting learning rates: voxel {record['field_rates']['field']:.6g}, image {record['image_lr']:.6g}. Cosine minima: {record['field_rates']['field_min']:.6g} and {record['image_min_lr']:.6g}.</p>
 <h2>Unseen geometry</h2>
 <p>Both routes decode the same 64³ output grid. Each group contains eight inputs. Voxel IoU uses
 opacity ≥ 0.5. Silhouette IoU averages three novel output views.{comparison}</p>
@@ -258,7 +287,9 @@ opacity ≥ 0.5. Silhouette IoU averages three novel output views.{comparison}</
     pending.replace(out / 'index.html')
 
 
-def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_kind=None):
+def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_kind=None,
+         host_cache=False, extra_field_loss=None, extra_image_loss=None, color_supervision=None,
+         learning_rate_scale=1.0):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--initialize-from', type=int, help='Warm-start both stages from a full checkpoint')
     reports = parser.add_mutually_exclusive_group()
@@ -286,7 +317,7 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
     dataset_hash = training.digest(dataset)
     assert dataset_hash == reference['dataset_sha256']
     assert total == reference['total_entries'] and field_steps == reference['field_steps']
-    field_rates = reference['learning_rates']
+    field_rates = {key: value * learning_rate_scale for key, value in reference['learning_rates'].items()}
     torch.manual_seed(SEED)
     torch.set_float32_matmul_precision('high')
     model = model_factory(dim)
@@ -302,7 +333,8 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
     else:
         record = dict(experiment=number, initialization='random', latent_dim=dim,
                       dataset_sha256=dataset_hash, training_entries=total, field_steps=field_steps,
-                      image_steps=IMAGE_STEPS, field_rates=field_rates, image_lr=IMAGE_LR, image_min_lr=IMAGE_MIN_LR)
+                      image_steps=IMAGE_STEPS, field_rates=field_rates,
+                      image_lr=IMAGE_LR * learning_rate_scale, image_min_lr=IMAGE_MIN_LR * learning_rate_scale)
         intermediate = checkpoint.with_name('field-stage.pt')
         if intermediate.exists():
             stage = load(intermediate)
@@ -322,15 +354,24 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
                 record.update(initialization='full_pipeline', parent_experiment=args.initialize_from)
             model.cuda()
             model.image_encoder.requires_grad_(False)
+            if host_cache:
+                model.image_encoder.cpu()
+                record['field_cache'] = 'host'
+            if color_supervision:
+                record['color_supervision'] = color_supervision
             print(f'Voxel stage · {field_steps:,} steps · {dim:,} latent values', flush=True)
             if encoder_kind:
                 record['encoder'] = encoder_kind
             field_history, record['field_training_seconds'] = scenes.fit(
                 model, corpus, pairs, quads, field_steps, field_rates,
-                encode=model.encode if encoder_kind else None)
+                encode=model.encode if encoder_kind else None, host_cache=host_cache,
+                extra_loss=extra_field_loss)
             save_checkpoint(intermediate, state=model.state_dict(), record=record, field_history=field_history)
         print(f'Image stage · {IMAGE_STEPS:,} steps', flush=True)
-        image_history, record['image_training_seconds'] = train_images(model, corpus, pairs, quads)
+        model.image_encoder.cuda()
+        image_history, record['image_training_seconds'] = train_images(
+            model, corpus, pairs, quads, extra_loss=extra_image_loss,
+            learning_rate=record['image_lr'], min_rate=record['image_min_lr'])
         frozen = load(intermediate)['state']
         for name, parameter in model.state_dict().items():
             if not name.startswith('image_encoder.'):
