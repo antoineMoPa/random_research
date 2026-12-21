@@ -74,6 +74,13 @@ class ActivationTrace:
         names = ('Decoder linear', 'Decoder ReLU', 'Reshape 16²', 'Interpolate 32²',
                  'Conv 32² planes', 'ReLU 32² planes', 'Interpolate 64²', 'Conv 64² planes',
                  'Split feature planes')
+        volume = isinstance(model.planes[3], torch.nn.ConvTranspose3d) if len(model.planes)>3 else False
+        if volume:
+            names = (('Decoder linear', 'Decoder ReLU', 'Reshape 8³', 'Transpose Conv 16³',
+                      'ReLU decoder 16³', 'Transpose Conv 32³', 'ReLU decoder 32³',
+                      'Transpose Conv 64³') if len(model.planes)==8 else
+                     ('Decoder linear', 'Decoder ReLU', 'Reshape 16³', 'Transpose Conv 32³',
+                      'ReLU decoder 32³', 'Transpose Conv 64³'))
         for name, module in zip(names, model.planes, strict=True):
             tap(name, module)
         def head(label, modules, summed):
@@ -89,7 +96,7 @@ class ActivationTrace:
                 tap(name, module)
             head('RGB', model.rgb, 'Sum RGB planes')
         else:
-            head('RGBA', model.rgba, 'Sum planes at each voxel')
+            head('RGBA', model.rgba, 'Native voxel features' if volume else 'Sum planes at each voxel')
         try:
             code = model.encode(value) if route == 'Field' else model.image_code(value)
             output = model.decode(code)
@@ -237,10 +244,26 @@ def load_model(number):
     folder = DATA / str(number)
     record = json.loads((folder / 'provenance.json').read_text())
     checkpoint = folder / record['checkpoint']
-    assert pipeline.training.digest(checkpoint) == record['checkpoint_sha256']
     factory = import_module(f'{number:06}') if number >= 129 else recipe
     model = factory.build_model(record['latent_dim'])
-    model.load_state_dict(torch.load(checkpoint, weights_only=True, mmap=True, map_location='cpu')['state'])
+    if checkpoint.exists():
+        assert pipeline.training.digest(checkpoint) == record['checkpoint_sha256']
+        state = torch.load(checkpoint, weights_only=True, mmap=True, map_location='cpu')['state']
+    else:
+        # Reconstruct a retained experimental browser checkpoint after pruning
+        # its original FP32 training file. Large browser matrices are FP16.
+        published = DATA.parent / 'model-viewer/published'
+        manifest = json.loads((published / f'latent-{number}.json').read_text())
+        assert manifest['checkpoint_sha256'] == record['checkpoint_sha256']
+        binary = published / (manifest['checkpoint_sha256'] + '.bin')
+        assert binary.stat().st_size == manifest['weight_bytes']
+        state = {}
+        for name, item in manifest['tensors'].items():
+            if name in model.state_dict():
+                dtype = '<f2' if item['dtype']=='float16' else '<f4'
+                array = np.memmap(binary, mode='r', dtype=dtype, offset=item['offset'], shape=tuple(item['shape']))
+                state[name] = torch.from_numpy(np.array(array, dtype=np.float32))
+    model.load_state_dict(state,strict=True)
     return model.cuda().eval()
 
 

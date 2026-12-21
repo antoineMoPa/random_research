@@ -1,0 +1,35 @@
+{
+  "experiment": 142,
+  "initialization": "random",
+  "latent_dim": 4096,
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "training_entries": 21901,
+  "field_steps": 46557,
+  "image_steps": 30000,
+  "field_rates": {
+    "field": 0.002554099295841728,
+    "field_min": 0.00025540992958417283
+  },
+  "image_lr": 0.0017878695070892093,
+  "image_min_lr": 0.0001277049647920864,
+  "baseline": 125,
+  "prompt_set": "prompt-sets/2ec3b467e7472c2c91ff9facaf5ecae208ab209ac63ccfdfda3fcb4c80568099.json",
+  "architecture": {
+    "volume": true,
+    "grid16": false,
+    "chroma": true,
+    "image_render": true,
+    "dim": 4096,
+    "rate": 0.002554099295841728
+  },
+  "field_cache": "host",
+  "color_supervision": "Moderately higher learning rate from sweep 132 on the strongest comparable recipe (141)",
+  "encoder": "overnight_spatial",
+  "field_training_seconds": 3714.352207276039,
+  "image_training_seconds": 670.4630083569791,
+  "checkpoint": "runs/latent/training.pt",
+  "checkpoint_sha256": "8e2e354c1cbb759e8f9ea09168fc82ef021cb29d82500e69305908f299adc1a9",
+  "parameters": 201519188,
+  "quality_accepted": false,
+  "quality_criterion": "process.md physical foreground RMSE"
+}

@@ -1,0 +1,340 @@
+{
+  "deadline": 1797829200.0,
+  "accepted": 154,
+  "status": "Finished planned trials within deadline",
+  "references": [
+    {
+      "number": 125,
+      "description": "Original accepted convolutional model",
+      "latent": 4096,
+      "parameters": 201438036,
+      "minutes": 55.97584320486639,
+      "metrics": {
+        "field_voxel_iou": 0.5217392432192961,
+        "field_silhouette_iou": 0.844930450949404,
+        "image_voxel_iou": 0.23990460795660815,
+        "image_silhouette_iou": 0.6711176277862655,
+        "field_chroma": 0.3530258293385091,
+        "field_rgb_error": 0.11533889168871841,
+        "image_chroma": 0.32562820646497936,
+        "image_rgb_error": 0.1276601114044522
+      },
+      "status": "Reference"
+    },
+    {
+      "number": 143,
+      "description": "Compact native decoder, balanced image reconstruction",
+      "latent": 2048,
+      "parameters": 100843604,
+      "minutes": 57.08728088403198,
+      "metrics": {
+        "field_voxel_iou": 0.5486759593089422,
+        "field_silhouette_iou": 0.8678179681301117,
+        "image_voxel_iou": 0.2608071643238266,
+        "image_silhouette_iou": 0.705269567668438,
+        "field_chroma": 0.7431013834145334,
+        "field_rgb_error": 0.10377795441737622,
+        "image_chroma": 0.4646832053752049,
+        "image_rgb_error": 0.11567276802615843
+      },
+      "status": "Reference"
+    },
+    {
+      "number": 144,
+      "description": "Compact native decoder, 16\u00b3 encoder features",
+      "latent": 2048,
+      "parameters": 100829748,
+      "minutes": 58.238014612884335,
+      "metrics": {
+        "field_voxel_iou": 0.5603076679011186,
+        "field_silhouette_iou": 0.8657480635576777,
+        "image_voxel_iou": 0.21509117726236582,
+        "image_silhouette_iou": 0.7020586940149466,
+        "field_chroma": 0.7844921332680517,
+        "field_rgb_error": 0.09524746905225034,
+        "image_chroma": 0.5886531941106786,
+        "image_rgb_error": 0.11114725875529284
+      },
+      "status": "Reference"
+    }
+  ],
+  "trials": [
+    {
+      "number": 146,
+      "description": "Double latent to 4,096; widened from 144",
+      "configuration": {
+        "dim": 4096,
+        "source": 144
+      },
+      "latent": 4096,
+      "status": "Completed; experimental candidate",
+      "parameters": 201505332,
+      "minutes": 75.10545039908418,
+      "metrics": {
+        "field_voxel_iou": 0.60024743527174,
+        "field_silhouette_iou": 0.8838654185334841,
+        "image_voxel_iou": 0.17864521748075882,
+        "image_silhouette_iou": 0.7059868855608834,
+        "field_chroma": 0.7929421768969168,
+        "field_rgb_error": 0.08764181250907982,
+        "image_chroma": 0.5474964315476625,
+        "image_rgb_error": 0.10617696716555752
+      },
+      "trace": 0,
+      "prompt_metrics": 0,
+      "pruned_bytes": 809935107
+    },
+    {
+      "number": 147,
+      "description": "Quadruple latent to 8,192; widened from 144",
+      "configuration": {
+        "dim": 8192,
+        "source": 144
+      },
+      "latent": 8192,
+      "status": "Completed; experimental candidate",
+      "parameters": 402856500,
+      "minutes": 113.4367200608016,
+      "metrics": {
+        "field_voxel_iou": 0.6029710210859776,
+        "field_silhouette_iou": 0.8838655907246802,
+        "image_voxel_iou": 0.17715779257317385,
+        "image_silhouette_iou": 0.7087546475231647,
+        "field_chroma": 0.7958350279773383,
+        "field_rgb_error": 0.08790423920900518,
+        "image_chroma": 0.5530732739716768,
+        "image_rgb_error": 0.10733682562526432
+      },
+      "trace": 0,
+      "prompt_metrics": 0,
+      "pruned_bytes": 403392101
+    },
+    {
+      "number": 148,
+      "description": "Equal-training continuation control at 2,048",
+      "configuration": {
+        "dim": 2048,
+        "source": 144
+      },
+      "latent": 2048,
+      "status": "Completed; experimental candidate",
+      "parameters": 100829748,
+      "minutes": 57.756383268932886,
+      "metrics": {
+        "field_voxel_iou": 0.5952557548880577,
+        "field_silhouette_iou": 0.8816931760973401,
+        "image_voxel_iou": 0.1924092915530006,
+        "image_silhouette_iou": 0.7019929749270281,
+        "field_chroma": 0.8032564251967098,
+        "field_rgb_error": 0.08887468778670393,
+        "image_chroma": 0.5309882606177226,
+        "image_rgb_error": 0.10559826189904567
+      },
+      "trace": 0,
+      "prompt_metrics": 0,
+      "pruned_bytes": 806042473
+    },
+    {
+      "number": 149,
+      "description": "Independent new channels at 4,096 latent values from 144",
+      "configuration": {
+        "dim": 4096,
+        "source": 144,
+        "rate": 0.0011,
+        "field_steps": null,
+        "image_steps": null,
+        "growth_mode": "independent"
+      },
+      "latent": 4096,
+      "status": "Completed; experimental candidate",
+      "parameters": 201505332,
+      "minutes": 75.40561665721664,
+      "metrics": {
+        "field_voxel_iou": 0.6250984072685242,
+        "field_silhouette_iou": 0.8911446597841051,
+        "image_voxel_iou": 0.1831284553433458,
+        "image_silhouette_iou": 0.7061990718874667,
+        "field_chroma": 0.8294794494691102,
+        "field_rgb_error": 0.08444597418249314,
+        "image_chroma": 0.5361837025569833,
+        "image_rgb_error": 0.10767424177737289
+      },
+      "trace": 0,
+      "prompt_metrics": 0,
+      "pruned_bytes": 1614213839
+    },
+    {
+      "number": 150,
+      "description": "Independent new channels at 8,192 latent values from 144",
+      "configuration": {
+        "dim": 8192,
+        "source": 144,
+        "rate": 0.0011,
+        "field_steps": null,
+        "image_steps": null,
+        "growth_mode": "independent"
+      },
+      "latent": 8192,
+      "status": "Completed; experimental candidate",
+      "parameters": 402856500,
+      "minutes": 114.33935084158244,
+      "metrics": {
+        "field_voxel_iou": 0.6319005812207857,
+        "field_silhouette_iou": 0.8936160273022122,
+        "image_voxel_iou": 0.1791120832785964,
+        "image_silhouette_iou": 0.7075965330004692,
+        "field_chroma": 0.8011733029827314,
+        "field_rgb_error": 0.0837884557419929,
+        "image_chroma": 0.5482637287805909,
+        "image_rgb_error": 0.10123590492124956
+      },
+      "trace": 0,
+      "prompt_metrics": 0,
+      "pruned_bytes": 405945726
+    },
+    {
+      "number": 151,
+      "description": "Train image code against actual 3D voxel targets from 150",
+      "configuration": {
+        "dim": 8192,
+        "source": 150,
+        "rate": 0.00055,
+        "field_steps": 11639,
+        "image_steps": 30000
+      },
+      "latent": 8192,
+      "status": "Accepted and promoted locally",
+      "parameters": 402856500,
+      "minutes": 43.681847556932674,
+      "metrics": {
+        "field_voxel_iou": 0.6346645454565684,
+        "field_silhouette_iou": 0.8950023046798177,
+        "image_voxel_iou": 0.25894862475494546,
+        "image_silhouette_iou": 0.6693729770680269,
+        "field_chroma": 0.8267520897738312,
+        "field_rgb_error": 0.08492542447336494,
+        "image_chroma": 0.5652130795237811,
+        "image_rgb_error": 0.10698716788848851
+      },
+      "trace": 0,
+      "prompt_metrics": 0,
+      "pruned_bytes": 811470436
+    },
+    {
+      "number": 152,
+      "description": "16,384-value global latent using eight channel groups from 151",
+      "configuration": {
+        "dim": 16384,
+        "source": 151,
+        "rate": 0.0011,
+        "field_steps": null,
+        "image_steps": null,
+        "variant": "grouped8",
+        "image_voxel_supervision": true
+      },
+      "latent": 16384,
+      "status": "Accepted and promoted locally",
+      "parameters": 201579060,
+      "minutes": 86.76477605133356,
+      "metrics": {
+        "field_voxel_iou": 0.6662992835044861,
+        "field_silhouette_iou": 0.8964203811354108,
+        "image_voxel_iou": 0.2593218230952819,
+        "image_silhouette_iou": 0.6592370710439153,
+        "field_chroma": 0.7920676800624832,
+        "field_rgb_error": 0.07849380854145645,
+        "image_chroma": 0.5175699610263109,
+        "image_rgb_error": 0.09860988586048539
+      },
+      "trace": 0,
+      "prompt_metrics": 0,
+      "pruned_bytes": 1614043070
+    },
+    {
+      "number": 153,
+      "description": "32,768-value latent and native 16\u00b3 decoder seed (60% training schedule) from 152",
+      "configuration": {
+        "dim": 32768,
+        "source": 152,
+        "rate": 0.0011,
+        "field_steps": 27934,
+        "image_steps": 18000,
+        "variant": "grouped16_seed16",
+        "image_voxel_supervision": true
+      },
+      "latent": 32768,
+      "status": "Accepted and promoted locally",
+      "parameters": 268730964,
+      "minutes": 59.58549739038378,
+      "metrics": {
+        "field_voxel_iou": 0.7038420637448629,
+        "field_silhouette_iou": 0.9044874062140783,
+        "image_voxel_iou": 0.26216322431961697,
+        "image_silhouette_iou": 0.6772978723877006,
+        "field_chroma": 0.8032666361364333,
+        "field_rgb_error": 0.08302126686896205,
+        "image_chroma": 0.5485743582248688,
+        "image_rgb_error": 0.09357524840931351
+      },
+      "trace": 0,
+      "prompt_metrics": 0,
+      "pruned_bytes": 1614081156
+    },
+    {
+      "number": 154,
+      "description": "Lower-LR continuation of the 32,768-value native 16\u00b3 decoder from 153",
+      "configuration": {
+        "dim": 32768,
+        "source": 153,
+        "rate": 0.00055,
+        "field_steps": 11639,
+        "image_steps": 15000,
+        "variant": "grouped16_seed16"
+      },
+      "latent": 32768,
+      "status": "Accepted and promoted locally",
+      "parameters": 268730964,
+      "minutes": 28.71779876938284,
+      "metrics": {
+        "field_voxel_iou": 0.7196793307860693,
+        "field_silhouette_iou": 0.9094242105881373,
+        "image_voxel_iou": 0.2641947626446684,
+        "image_silhouette_iou": 0.6738791958325439,
+        "field_chroma": 0.8079370390623808,
+        "field_rgb_error": 0.08177552219140459,
+        "image_chroma": 0.5369814960286021,
+        "image_rgb_error": 0.09290009585589501
+      },
+      "trace": 0,
+      "prompt_metrics": 0,
+      "pruned_bytes": 809023246
+    }
+  ],
+  "restarts": [
+    {
+      "number": 152,
+      "reason": "Retain 151 direct image-voxel supervision; cache-stage restart",
+      "at": 1797814338.550419,
+      "previous_configuration": {
+        "dim": 16384,
+        "source": 151,
+        "rate": 0.0011,
+        "field_steps": null,
+        "image_steps": null,
+        "variant": "grouped8"
+      }
+    }
+  ],
+  "final_retention_verified": true,
+  "viewer_verification": {
+    "experiment": 154,
+    "code_mae": 3.506336532232979e-08,
+    "field_mae": 2.5272007283973998e-08,
+    "reencoded_mae": 1.827577885971099e-07,
+    "source": "Actual published mixed-precision weights, JavaScript codec versus PyTorch"
+  },
+  "fresh_validation": "fresh/scores.json",
+  "latent_redundancy": "latent-redundancy.json",
+  "seen_comparison": "seen/index.html",
+  "git_head_unchanged": true
+}

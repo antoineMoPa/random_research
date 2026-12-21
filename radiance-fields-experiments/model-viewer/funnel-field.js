@@ -1,5 +1,6 @@
 // Stride-one/stride-two convolutions and bilinear upsampling from 000125.py.
 import { dense, normalize, decodePlanes } from './latent-field.js';
+import { project } from './denoiser.js';
 
 const SIDE = 64;
 const BACKGROUND = [.068, .073, .101];
@@ -95,12 +96,29 @@ function upsample(input, side) {
   return output;
 }
 
+function channelProjection(features, tensors, prefix, relu = false) {
+  const bias = tensors[prefix + '.bias'], weights = tensors[prefix + '.weight'];
+  const inputSize = weights.length / bias.length;
+  const groups = features.length / inputSize;
+  if (groups === 1) return dense(features, tensors, prefix, relu);
+  if (!Number.isInteger(groups) || bias.length % groups !== 0) throw Error('Invalid channel groups');
+  const outputSize = bias.length / groups;
+  const code = new Float32Array(bias.length);
+  for (let group = 0; group < groups; group++) {
+    project(features.subarray(group * inputSize, (group + 1) * inputSize),
+      weights.subarray(group * inputSize * outputSize, (group + 1) * inputSize * outputSize),
+      bias.subarray(group * outputSize, (group + 1) * outputSize),
+      code.subarray(group * outputSize, (group + 1) * outputSize), relu);
+  }
+  return code;
+}
+
 export function imageCode(image, tensors) {
   let features = coordinates(image, 3, 2, true);
   features = convolution(features, 64, 2, 1, tensors, 'image_encoder.0.1');
   features = convolution(features, 64, 2, 2, tensors, 'image_encoder.0.3');
   features = convolution(features, 32, 2, 2, tensors, 'image_encoder.0.5');
-  return normalize(dense(features, tensors, 'image_encoder.1'), tensors, 'image_encoder.2');
+  return normalize(channelProjection(features, tensors, 'image_encoder.1'), tensors, 'image_encoder.2');
 }
 
 export function fieldCode(field, tensors) {
@@ -108,13 +126,73 @@ export function fieldCode(field, tensors) {
   features = convolution(features, 64, 3, 1, tensors, 'field_stem.1');
   features = convolution(features, 64, 3, 2, tensors, 'field_stem.3');
   features = convolution(features, 32, 3, 2, tensors, 'field_stem.5');
-  features = convolution(features, 16, 3, 2, tensors, 'field_stem.7');
-  return normalize(dense(features, tensors, 'field_encoder.0'), tensors, 'field_encoder.1');
+  if (tensors['field_stem.7.weight']) {
+    features = convolution(features, 16, 3, 2, tensors, 'field_stem.7');
+    return normalize(dense(features, tensors, 'field_encoder.0'), tensors, 'field_encoder.1');
+  }
+  return normalize(channelProjection(features, tensors, 'field_encoder.0'), tensors, 'field_encoder.1');
+}
+
+// ConvTranspose3d with kernel 4, stride 2, padding 1 and native XYZ axes.
+function transpose3d(input, side, tensors, prefix, relu) {
+  const bias = tensors[prefix + '.bias'], weight = tensors[prefix + '.weight'];
+  const inPoints = side ** 3, outSide = side * 2, outPoints = outSide ** 3;
+  const inChannels = input.length / inPoints;
+  const output = new Float32Array(bias.length * outPoints);
+  for (let channel = 0; channel < bias.length; channel++) {
+    output.fill(bias[channel], channel * outPoints, (channel + 1) * outPoints);
+  }
+  for (let src = 0; src < inChannels; src++) for (let x = 0; x < side; x++)
+    for (let y = 0; y < side; y++) for (let z = 0; z < side; z++) {
+      const value = input[src * inPoints + (x * side + y) * side + z];
+      if (!value) continue;
+      for (let dst = 0; dst < bias.length; dst++) {
+        const offset = (src * bias.length + dst) * 64;
+        for (let a = 0; a < 4; a++) {
+          const ox = 2 * x + a - 1;
+          if (ox < 0 || ox >= outSide) continue;
+          for (let b = 0; b < 4; b++) {
+            const oy = 2 * y + b - 1;
+            if (oy < 0 || oy >= outSide) continue;
+            for (let c = 0; c < 4; c++) {
+              const oz = 2 * z + c - 1;
+              if (oz >= 0 && oz < outSide)
+                output[dst * outPoints + (ox * outSide + oy) * outSide + oz] +=
+                  value * weight[offset + 16 * a + 4 * b + c];
+            }
+          }
+        }
+      }
+    }
+  if (relu) for (let i = 0; i < output.length; i++) output[i] = Math.max(0, output[i]);
+  return output;
+}
+
+function decodeVolume(features, tensors) {
+  if (tensors['planes.7.weight']) {
+    features = transpose3d(features, 8, tensors, 'planes.3', true);
+    features = transpose3d(features, 16, tensors, 'planes.5', true);
+    features = transpose3d(features, 32, tensors, 'planes.7', false);
+  } else {
+    features = transpose3d(features, 16, tensors, 'planes.3', true);
+    features = transpose3d(features, 32, tensors, 'planes.5', false);
+  }
+  const points = 64 ** 3, field = new Float32Array(points * 4);
+  const vector = new Float32Array(8), hidden = new Float32Array(tensors['rgba.0.bias'].length);
+  const logits = new Float32Array(4);
+  for (let point = 0; point < points; point++) {
+    for (let c = 0; c < 8; c++) vector[c] = features[c * points + point];
+    project(vector, tensors['rgba.0.weight'], tensors['rgba.0.bias'], hidden, true);
+    project(hidden, tensors['rgba.2.weight'], tensors['rgba.2.bias'], logits, false);
+    for (let c = 0; c < 4; c++) field[point * 4 + c] = 1 / (1 + Math.exp(-logits[c]));
+  }
+  return field;
 }
 
 export function decodeCode(code, tensors) {
   if (code.length !== tensors['field_encoder.1.bias'].length || !code.every(Number.isFinite)) throw Error('Invalid latent vector');
-  let features = dense(code, tensors, 'planes.0', true);
+  let features = channelProjection(code, tensors, 'planes.0', true);
+  if (tensors['planes.3.weight']) return decodeVolume(features, tensors);
   features = convolution(upsample(features, 16), 32, 2, 1, tensors, 'planes.4');
   features = convolution(upsample(features, 32), 64, 2, 1, tensors, 'planes.7', false);
   // Convert channel-first 24 × 64² into the shared plane decoder's 3 × 64² × 8.

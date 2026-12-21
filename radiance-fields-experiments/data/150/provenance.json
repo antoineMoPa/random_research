@@ -1,0 +1,39 @@
+{
+  "experiment": 150,
+  "initialization": "independent_widened_latent",
+  "latent_dim": 8192,
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "training_entries": 21901,
+  "field_steps": 46557,
+  "image_steps": 30000,
+  "field_rates": {
+    "field": 0.0011,
+    "field_min": 0.00011000000000000002
+  },
+  "image_lr": 0.00077,
+  "image_min_lr": 5.5e-05,
+  "baseline": 144,
+  "prompt_set": "prompt-sets/2ec3b467e7472c2c91ff9facaf5ecae208ab209ac63ccfdfda3fcb4c80568099.json",
+  "parent_experiment": 144,
+  "architecture": {
+    "volume": true,
+    "grid16": true,
+    "chroma": true,
+    "image_render": true,
+    "dim": 8192,
+    "rate": 0.0011,
+    "field_steps": null,
+    "image_steps": null,
+    "growth_mode": "independent"
+  },
+  "field_cache": "host",
+  "color_supervision": "Reuse 144 weights; latent 2,048 \u2192 8,192. Old code channels copied; independent new encoder rows and small new decoder columns. Native volumetric decoder, 16\u00b3 encoder features and 144 color/image supervision.",
+  "encoder": "overnight_spatial",
+  "field_training_seconds": 5736.161397231976,
+  "image_training_seconds": 1124.199653262971,
+  "checkpoint": "runs/latent/training.pt",
+  "checkpoint_sha256": "a3d92b092467d6ea93e8f5cf91c53e8f105d0315ffc4418e5c3ce6bc4d952351",
+  "parameters": 402856500,
+  "quality_accepted": false,
+  "quality_criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+}

@@ -1,0 +1,334 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>147 · Image and voxel reconstruction</title>
+<style>body{background:#f1f1f1}main{max-width:1024px;margin:auto}
+td,th{text-align:left;padding:.35rem}.scroll{overflow:auto}.views{width:100%;table-layout:fixed;min-width:650px}.views.comparison{min-width:950px}
+img{width:100%}
+.architecture {
+  margin: 1.5rem 0 2rem;
+  font: 15px/1.5 system-ui, sans-serif;
+  color: #192326;
+}
+.architecture h2 { margin: 0; font-size: 1.75rem; letter-spacing: -.03em; }
+.architecture h2 + p { margin: .25rem 0 .9rem; color: #495559; }
+.arch-explorer { border: 1px solid #26393a; border-radius: 12px; overflow: hidden; }
+.arch-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem;
+  padding: .75rem 1rem;
+  color: #e5eee9;
+  background: #152024;
+}
+.arch-routes, .arch-steps { display: flex; flex-wrap: wrap; gap: .35rem; }
+.arch-toolbar button, .arch-toolbar select, .arch-steps button {
+  font: inherit;
+  font-size: .8rem;
+  padding: .35rem .65rem;
+  border: 1px solid #4c6264;
+  border-radius: 5px;
+}
+.arch-toolbar button, .arch-toolbar select { color: inherit; background: #1d2a2e; }
+.arch-toolbar label { display: flex; align-items: center; gap: .5rem; font-size: .8rem; }
+.arch-example { min-width: 0; max-width: min(14rem, 48vw); }
+.arch-explorer button { cursor: pointer; }
+.arch-explorer :focus-visible { outline: 2px solid #568bde; outline-offset: 2px; }
+.arch-routes button[aria-pressed="true"] { background: #d4ebdf; color: #132522; border-color: #d4ebdf; }
+.arch-scroll { overflow-x: auto; background: #10191d; }
+.arch-scroll:focus-visible { outline-offset: -3px; }
+.arch-scroll-hint { display: none; }
+@media (max-width: 812px) {
+  .arch-scroll-hint {
+    display: block;
+    margin: 0;
+    padding: .4rem 1rem;
+    color: #d4e3dd;
+    background: #152024;
+    font-size: .75rem;
+  }
+}
+.arch-graph {
+  --image: #96baff;
+  --field: #f1be78;
+  --shared: #93dec5;
+  position: relative;
+  display: grid;
+  grid-template: repeat(2, 116px) / 1fr 1.25fr 1fr 1fr 1fr 1fr;
+  align-items: center;
+  gap: 14px clamp(24px, 3vw, 42px);
+  box-sizing: border-box;
+  min-width: 794px;
+  padding: 18px;
+  background: radial-gradient(circle, #344446 1px, transparent 1px) 0 0 / 16px 16px, #10191d;
+}
+.arch-graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.arch-node {
+  --accent: var(--shared);
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  min-height: 80px;
+  padding: .55rem .25rem;
+  border-radius: 8px;
+  border: 1px solid #405356;
+  background: #1b262a;
+  color: #eff7f3;
+  font: inherit;
+  font-size: .81rem;
+  line-height: 1.3;
+}
+.arch-node:hover, .arch-node[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #253438;
+}
+.arch-node[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--accent); }
+.arch-node.is-muted { --accent: #9cadb0; color: #b3c2c5; }
+.arch-node[data-node="rgb"], .arch-node[data-node="image"] { --accent: var(--image); grid-row: 1; }
+.arch-node[data-node="voxels"], .arch-node[data-node="field"] { --accent: var(--field); grid-row: 2; }
+.arch-node[data-node="rgb"], .arch-node[data-node="voxels"] { grid-column: 1; }
+.arch-node[data-node="image"], .arch-node[data-node="field"] { grid-column: 2; }
+.arch-node[data-node="latent"] { grid-area: 1 / 3 / 3 / 4; }
+.arch-node[data-node="planes"] { grid-area: 1 / 4 / 3 / 5; }
+.arch-node[data-node="rgba"] { grid-area: 1 / 5 / 3 / 6; }
+.arch-node[data-node="output"] { grid-area: 1 / 6 / 3 / 7; }
+.arch-node img { width: 58px; height: 58px; object-fit: contain; border-radius: 4px; }
+.arch-node small { color: #c2d0ce; font-size: .65rem; }
+.arch-shape { color: var(--accent); font: .69rem/1.4 ui-monospace, monospace; }
+.arch-vector {
+  width: 58px;
+  height: 27px;
+  border: 1px solid #76b49f;
+  border-radius: 3px;
+  background: repeating-linear-gradient(90deg, #23463e 0 3px, #8dc8b5 3px 4px);
+}
+.arch-planes { display: flex; gap: 3px; margin: 3px 0; }
+.arch-planes i {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 21px;
+  border: 1px solid #78bba8;
+  border-radius: 2px;
+  background: #22443d;
+  color: #cee7df;
+  font: .57rem/1.5 ui-monospace, monospace;
+  transform: skewY(-12deg);
+}
+.arch-inspector { padding: 1rem; background: #fafcfb; }
+.arch-stage { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+.arch-stage h3, .arch-layer h4 { margin: 0; }
+.arch-stage h3 { font-size: 1rem; }
+.arch-steps button { border-color: #b5c4bf; color: #243934; background: transparent; }
+.arch-steps button[aria-pressed="true"] { background: #dcece5; border-color: #50756a; }
+.arch-layer { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #d6dfda; }
+.arch-layer p { margin: .35rem 0; }
+.arch-layer dl { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: .4rem 0; }
+.arch-layer dt { font-size: .75rem; color: #4c5d57; }
+.arch-layer dd { margin: 0; font: .83rem/1.5 ui-monospace, monospace; }
+.arch-weights { margin: .6rem 0 0; }
+.arch-weights a { display: inline-block; vertical-align: top; }
+.arch-weights a img { width: auto; max-width: 100%; max-height: 146px; display: block; image-rendering: pixelated; }
+.arch-selected .arch-layer { display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; }
+.arch-layer-meta { flex: 1 1 230px; min-width: 0; }
+.arch-selected .arch-weights { flex: 1 1 310px; min-width: 0; margin: 0; }
+.arch-selected .arch-weights a { width: min(100%, 30rem); }
+.arch-selected .arch-weights a img { width: 100%; max-height: none; }
+.arch-weights figcaption { margin-top: .35rem; color: #43554e; font-size: .8rem; }
+.arch-scale img { width: 56px; height: 7px; vertical-align: middle; }
+.arch-reference { margin-top: .8rem; }
+.arch-reference summary { cursor: pointer; }
+</style>
+<main><p>Archived report. Images were removed under the retention policy.</p><h1>147 · Image and voxel reconstruction</h1>
+<p><a href="../../000147.py">Training script</a> · <a href="voxel-scores.json">Per-scene scores</a></p>
+<section id="architecture" class="architecture" aria-labelledby="architecture-heading">
+<h2 id="architecture-heading">Model architecture</h2>
+<p>402,856,500 parameters. Tensor dimensions omit the batch axis.</p>
+<div class="arch-explorer" hidden>
+  <div class="arch-toolbar">
+    <div class="arch-routes" role="group" aria-label="Model route">
+      <button type="button" data-route="both" aria-pressed="true">Both routes</button>
+      <button type="button" data-route="image" aria-pressed="false">Image → voxel</button>
+      <button type="button" data-route="field" aria-pressed="false">Voxel → voxel</button>
+    </div>
+    <label>Held-out example <select class="arch-example"><option value="0" data-file="input-0.webp">cathedral</option><option value="1" data-file="input-1.webp">jet</option><option value="2" data-file="input-2.webp">lift-chair</option><option value="3" data-file="input-3.webp">orange-sign</option><option value="4" data-file="input-4.webp">runabout</option><option value="5" data-file="input-5.webp">spruce</option><option value="6" data-file="input-6.webp">tram</option><option value="7" data-file="input-7.webp">Synthetic tomato</option><option value="8" data-file="input-8.webp">cathedral + jet</option><option value="9" data-file="input-9.webp">jet + lift-chair</option><option value="10" data-file="input-10.webp">lift-chair + orange-sign</option><option value="11" data-file="input-11.webp">orange-sign + runabout</option><option value="12" data-file="input-12.webp">runabout + spruce</option><option value="13" data-file="input-13.webp">spruce + tram</option><option value="14" data-file="input-14.webp">tram + Synthetic tomato</option><option value="15" data-file="input-15.webp">Synthetic tomato + cathedral</option><option value="16" data-file="input-16.webp">cathedral + jet + lift-chair + orange-sign</option><option value="17" data-file="input-17.webp">jet + lift-chair + orange-sign + runabout</option><option value="18" data-file="input-18.webp">lift-chair + orange-sign + runabout + spruce</option><option value="19" data-file="input-19.webp">orange-sign + runabout + spruce + tram</option><option value="20" data-file="input-20.webp">runabout + spruce + tram + Synthetic tomato</option><option value="21" data-file="input-21.webp">spruce + tram + Synthetic tomato + cathedral</option><option value="22" data-file="input-22.webp">tram + Synthetic tomato + cathedral + jet</option><option value="23" data-file="input-23.webp">Synthetic tomato + cathedral + jet + lift-chair</option></select></label>
+  </div>
+  <div class="arch-scroll" role="region" aria-label="Scrollable model graph" tabindex="0">
+    <div class="arch-graph"><canvas aria-hidden="true"></canvas><button class="arch-node" type="button" data-node="rgb" aria-pressed="false"><strong>RGB input</strong><span class="arch-shape">64 × 64 × 3</span></button><button class="arch-node" type="button" data-node="voxels" aria-pressed="false"><strong>Voxel input</strong><span class="arch-shape">64³ × 4</span></button><button class="arch-node" type="button" data-node="image" aria-pressed="false"><strong>Image encoder</strong><span class="arch-shape">16,384 → 8,192</span></button><button class="arch-node" type="button" data-node="field" aria-pressed="false"><strong>Voxel encoder</strong><span class="arch-shape">65,536 → 8,192</span></button><button class="arch-node" type="button" data-node="latent" aria-pressed="false"><span class="arch-vector" aria-hidden="true"></span><strong>Latent code</strong><span class="arch-shape">8,192 values</span></button><button class="arch-node" type="button" data-node="planes" aria-pressed="false"><strong>Volumetric decoder</strong><span class="arch-shape">8 × 64³</span></button><button class="arch-node" type="button" data-node="rgba" aria-pressed="false"><strong>RGBA head</strong><span class="arch-shape">8 → 48 → 4 per voxel</span></button><button class="arch-node" type="button" data-node="output" aria-pressed="false"><strong>Decoded field</strong><span class="arch-shape">64³ × 4</span><small data-output-route>From RGB</small></button></div>
+  </div>
+  <p class="arch-scroll-hint">Scroll horizontally to see the full model →</p>
+  <div class="arch-inspector" aria-labelledby="arch-selected-stage">
+    <div class="arch-stage">
+      <h3 id="arch-selected-stage"></h3>
+      <div class="arch-steps" role="group" aria-label="Layers in selected stage"></div>
+    </div>
+    <div class="arch-selected" aria-live="polite"></div>
+  </div>
+</div>
+<details class="arch-reference" open><summary>All layer dimensions and weight maps</summary><section data-stage="rgb"><h3>RGB input</h3><article class="arch-layer"><div class="arch-layer-meta"><h4>RGB input</h4><p>RGB image (64 × 64 × 3)</p></div></article></section><section data-stage="voxels"><h3>Voxel input</h3><article class="arch-layer"><div class="arch-layer-meta"><h4>Voxel input</h4><p>RGBA voxel grid (64 × 64 × 64 × 4)</p><p>The preview is an isometric render of the full target voxel grid.</p></div></article></section><section data-stage="image"><h3>Image encoder</h3><article class="arch-layer"><div class="arch-layer-meta"><h4>Add coordinates</h4><dl><div><dt>Input</dt><dd>RGB image (64 × 64 × 3)</dd></div><div><dt>Output</dt><dd>5 × 64 × 64</dd></div></dl><p>Append normalized XY coordinates, then move channels first.</p></div></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Conv + ReLU at 64</h4><dl><div><dt>Input</dt><dd>5 × 64 × 64</dd></div><div><dt>Output</dt><dd>16 × 64 × 64</dd></div></dl><p>Overlapping kernel, stride 1, padding 1.</p><p>736 parameters</p></div><figure class="arch-weights"><a href="architecture/image_encoder-0-1.webp"></a><figcaption><code>image_encoder.0.1</code> · weight · 16 × 5 × 3 × 3<br>Output channel 0, one tile per input channel<br><span class="arch-scale">−  +</span> Color limits ±0.715 / ±0.797 / ±0.492 / ±0.105 / ±0.135 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Conv + ReLU at 32</h4><dl><div><dt>Input</dt><dd>16 × 64 × 64</dd></div><div><dt>Output</dt><dd>32 × 32 × 32</dd></div></dl><p>Overlapping kernel, stride 2, padding 1.</p><p>4,640 parameters</p></div><figure class="arch-weights"><a href="architecture/image_encoder-0-3.webp"></a><figcaption><code>image_encoder.0.3</code> · weight · 32 × 16 × 3 × 3<br>Output channel 0, one tile per input channel<br><span class="arch-scale">−  +</span> Color limits ±0.349 / ±0.103 / ±0.0945 / ±0.129 / ±0.116 / ±0.0739 / ±0.159 / ±0.329 / ±0.184 / ±0.195 / ±0.0879 / ±0.251 / ±0.169 / ±0.433 / ±0.218 / ±0.238 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Conv + ReLU at 16</h4><dl><div><dt>Input</dt><dd>32 × 32 × 32</dd></div><div><dt>Output</dt><dd>64 × 16 × 16</dd></div></dl><p>Overlapping kernel, stride 2, padding 1.</p><p>18,496 parameters</p></div><figure class="arch-weights"><a href="architecture/image_encoder-0-5.webp"></a><figcaption><code>image_encoder.0.5</code> · weight · 64 × 32 × 3 × 3<br>Output channel 0, one tile per input channel<br><span class="arch-scale">−  +</span> Color limits ±0.137 / ±0.186 / ±0.105 / ±0.0659 / ±0.134 / ±0.0349 / ±0.154 / ±0.0946 / ±0.11 / ±0.162 / ±0.122 / ±0.151 / ±0.341 / ±0.083 / ±0.162 / ±0.172 / ±0.106 / ±0.317 / ±0.126 / ±0.0858 / ±0.685 / ±0.305 / ±0.12 / ±0.156 / ±0.0615 / ±0.0688 / ±0.0684 / ±0.0515 / ±0.145 / ±0.149 / ±0.209 / ±0.126 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Flatten feature grid</h4><dl><div><dt>Input</dt><dd>64 × 16 × 16</dd></div><div><dt>Output</dt><dd>Image feature vector (16,384)</dd></div></dl></div></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Linear</h4><dl><div><dt>Input</dt><dd>Image feature vector (16,384)</dd></div><div><dt>Output</dt><dd>Raw image code (8,192)</dd></div></dl><p>134,225,920 parameters</p></div><figure class="arch-weights"><a href="architecture/image_encoder-1.webp"></a><figcaption><code>image_encoder.1</code> · weight · 8,192 × 16,384<br>Evenly sampled output rows and input columns<br><span class="arch-scale">−  +</span> Color limits ±0.255 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>LayerNorm</h4><dl><div><dt>Input</dt><dd>Raw image code (8,192)</dd></div><div><dt>Output</dt><dd>Normalized code (8,192)</dd></div></dl><p>16,384 parameters</p></div><figure class="arch-weights"><a href="architecture/image_encoder-2.webp"></a><figcaption><code>image_encoder.2</code> · weight / bias · 8,192<br>Scale γ / shift β, in code index order<br><span class="arch-scale">−  +</span> Color limits ±1.2 / ±0.157 (99th percentile of |weights| shown)</figcaption></figure></article></section><section data-stage="field"><h3>Voxel encoder</h3><article class="arch-layer"><div class="arch-layer-meta"><h4>Add coordinates</h4><dl><div><dt>Input</dt><dd>RGBA voxel grid (64 × 64 × 64 × 4)</dd></div><div><dt>Output</dt><dd>7 × 64 × 64 × 64</dd></div></dl><p>Append normalized XYZ coordinates, then move channels first.</p></div></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Conv + ReLU at 64</h4><dl><div><dt>Input</dt><dd>7 × 64 × 64 × 64</dd></div><div><dt>Output</dt><dd>8 × 64 × 64 × 64</dd></div></dl><p>Overlapping kernel, stride 1, padding 1.</p><p>1,520 parameters</p></div><figure class="arch-weights"><a href="architecture/field_stem-1.webp"></a><figcaption><code>field_stem.1</code> · weight · 8 × 7 × 3 × 3 × 3<br>Output channel 0, one tile per input channel, middle kernel depth<br><span class="arch-scale">−  +</span> Color limits ±0.343 / ±0.197 / ±0.168 / ±0.385 / ±0.046 / ±0.035 / ±0.0307 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Conv + ReLU at 32</h4><dl><div><dt>Input</dt><dd>8 × 64 × 64 × 64</dd></div><div><dt>Output</dt><dd>8 × 32 × 32 × 32</dd></div></dl><p>Overlapping kernel, stride 2, padding 1.</p><p>1,736 parameters</p></div><figure class="arch-weights"><a href="architecture/field_stem-3.webp"></a><figcaption><code>field_stem.3</code> · weight · 8 × 8 × 3 × 3 × 3<br>Output channel 0, one tile per input channel, middle kernel depth<br><span class="arch-scale">−  +</span> Color limits ±0.152 / ±0.0568 / ±0.153 / ±0.213 / ±1.45 / ±0.339 / ±0.168 / ±0.292 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Conv + ReLU at 16</h4><dl><div><dt>Input</dt><dd>8 × 32 × 32 × 32</dd></div><div><dt>Output</dt><dd>16 × 16 × 16 × 16</dd></div></dl><p>Overlapping kernel, stride 2, padding 1.</p><p>3,472 parameters</p></div><figure class="arch-weights"><a href="architecture/field_stem-5.webp"></a><figcaption><code>field_stem.5</code> · weight · 16 × 8 × 3 × 3 × 3<br>Output channel 0, one tile per input channel, middle kernel depth<br><span class="arch-scale">−  +</span> Color limits ±0.103 / ±0.492 / ±0.0885 / ±0.395 / ±0.507 / ±0.134 / ±0.127 / ±0.119 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Flatten feature grid</h4><dl><div><dt>Input</dt><dd>16 × 16 × 16 × 16</dd></div><div><dt>Output</dt><dd>Voxel feature vector (65,536)</dd></div></dl></div></article><article class="arch-layer"><div class="arch-layer-meta"><h4>4 global channel groups, each 16,384 → 2,048</h4><dl><div><dt>Input</dt><dd>Voxel feature vector (65,536)</dd></div><div><dt>Output</dt><dd>Raw field code (8,192)</dd></div></dl><p>134,225,920 parameters</p></div><figure class="arch-weights"><a href="architecture/field_encoder-0.webp"></a><figcaption><code>field_encoder.0</code> · weight · 8,192 × 16,384<br>Evenly sampled output rows and input columns<br><span class="arch-scale">−  +</span> Color limits ±0.455 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>LayerNorm</h4><dl><div><dt>Input</dt><dd>Raw field code (8,192)</dd></div><div><dt>Output</dt><dd>Normalized code (8,192)</dd></div></dl><p>16,384 parameters</p></div><figure class="arch-weights"><a href="architecture/field_encoder-1.webp"></a><figcaption><code>field_encoder.1</code> · weight / bias · 8,192<br>Scale γ / shift β, in code index order<br><span class="arch-scale">−  +</span> Color limits ±1.32 / ±0.296 (99th percentile of |weights| shown)</figcaption></figure></article></section><section data-stage="latent"><h3>Latent code</h3><article class="arch-layer"><div class="arch-layer-meta"><h4>Shared code format</h4><p>Normalized code (8,192)</p><p>Either encoder supplies its own code to the same decoder. During image training, the image encoder learns to predict the voxel encoder’s code.</p></div></article></section><section data-stage="planes"><h3>Volumetric decoder</h3><article class="arch-layer"><div class="arch-layer-meta"><h4>Linear + ReLU</h4><dl><div><dt>Input</dt><dd>Normalized code (8,192)</dd></div><div><dt>Output</dt><dd>Decoder features (16,384)</dd></div></dl><p>134,234,112 parameters</p></div><figure class="arch-weights"><a href="architecture/planes-0.webp"></a><figcaption><code>planes.0</code> · weight · 16,384 × 8,192<br>Evenly sampled output rows and input columns<br><span class="arch-scale">−  +</span> Color limits ±0.285 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Reshape</h4><dl><div><dt>Input</dt><dd>Decoder features (16,384)</dd></div><div><dt>Output</dt><dd>32 × 8³</dd></div></dl></div></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Transposed Conv3d + ReLU</h4><dl><div><dt>Input</dt><dd>32 × 8³</dd></div><div><dt>Output</dt><dd>32 × 16³</dd></div></dl><p>65,568 parameters</p></div><figure class="arch-weights"><a href="architecture/planes-3.webp"></a><figcaption><code>planes.3</code> · weight · 32 × 32 × 4 × 4 × 4<br>Output channel 0, one tile per input channel, middle kernel depth<br><span class="arch-scale">−  +</span> Color limits ±0.204 / ±0.214 / ±0.161 / ±0.205 / ±0.262 / ±0.539 / ±0.442 / ±0.265 / ±0.467 / ±0.295 / ±0.123 / ±0.624 / ±0.359 / ±0.41 / ±0.373 / ±0.217 / ±0.284 / ±0.589 / ±0.574 / ±0.294 / ±0.35 / ±0.426 / ±0.234 / ±0.466 / ±0.459 / ±0.564 / ±0.338 / ±0.133 / ±0.508 / ±0.217 / ±0.0906 / ±0.329 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Transposed Conv3d + ReLU</h4><dl><div><dt>Input</dt><dd>32 × 16³</dd></div><div><dt>Output</dt><dd>16 × 32³</dd></div></dl><p>32,784 parameters</p></div><figure class="arch-weights"><a href="architecture/planes-5.webp"></a><figcaption><code>planes.5</code> · weight · 32 × 16 × 4 × 4 × 4<br>Output channel 0, one tile per input channel, middle kernel depth<br><span class="arch-scale">−  +</span> Color limits ±0.238 / ±0.233 / ±0.0752 / ±0.249 / ±0.0923 / ±0.194 / ±0.542 / ±0.299 / ±0.354 / ±0.257 / ±0.177 / ±0.117 / ±0.22 / ±0.19 / ±0.103 / ±0.17 / ±0.276 / ±0.102 / ±0.268 / ±0.224 / ±0.464 / ±0.496 / ±0.365 / ±0.172 / ±0.0879 / ±0.247 / ±0.314 / ±0.21 / ±0.0914 / ±0.261 / ±0.327 / ±0.0927 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Transposed Conv3d</h4><dl><div><dt>Input</dt><dd>16 × 32³</dd></div><div><dt>Output</dt><dd>8 × 64³</dd></div></dl><p>8,200 parameters</p></div><figure class="arch-weights"><a href="architecture/planes-7.webp"></a><figcaption><code>planes.7</code> · weight · 16 × 8 × 4 × 4 × 4<br>Output channel 0, one tile per input channel, middle kernel depth<br><span class="arch-scale">−  +</span> Color limits ±0.0818 / ±0.0981 / ±0.244 / ±0.222 / ±0.215 / ±0.228 / ±0.191 / ±0.534 / ±0.131 / ±0.125 / ±0.243 / ±0.191 / ±0.03 / ±0.3 / ±0.0897 / ±0.196 (99th percentile of |weights| shown)</figcaption></figure></article></section><section data-stage="rgba"><h3>RGBA head</h3><article class="arch-layer"><div class="arch-layer-meta"><h4>Move channels last</h4><dl><div><dt>Input</dt><dd>8 × 64³</dd></div><div><dt>Output</dt><dd>Per-voxel features (64³ × 8)</dd></div></dl></div></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Linear + ReLU</h4><dl><div><dt>Input</dt><dd>Per-voxel features (64³ × 8)</dd></div><div><dt>Output</dt><dd>64³ × 48</dd></div></dl><p>432 parameters</p></div><figure class="arch-weights"><a href="architecture/rgba-0.webp"></a><figcaption><code>rgba.0</code> · weight · 48 × 8<br>Rows are outputs, columns are inputs<br><span class="arch-scale">−  +</span> Color limits ±0.319 (99th percentile of |weights| shown)</figcaption></figure></article><article class="arch-layer"><div class="arch-layer-meta"><h4>Linear + sigmoid</h4><dl><div><dt>Input</dt><dd>64³ × 48</dd></div><div><dt>Output</dt><dd>RGBA voxel grid (64 × 64 × 64 × 4)</dd></div></dl><p>196 parameters</p></div><figure class="arch-weights"><a href="architecture/rgba-2.webp"></a><figcaption><code>rgba.2</code> · weight · 4 × 48<br>Rows are outputs, columns are inputs<br><span class="arch-scale">−  +</span> Color limits ±0.48 (99th percentile of |weights| shown)</figcaption></figure></article></section><section data-stage="output"><h3>Decoded field</h3><article class="arch-layer"><div class="arch-layer-meta"><h4>Decoded field</h4><p>RGBA voxel grid (64 × 64 × 64 × 4)</p><p>The preview shows the saved isometric reconstruction for the selected route.</p></div></article></section></details>
+</section>
+<script>function initializeArchitecture() {
+  const imageSources = new Map([...document.querySelectorAll("img[data-report-asset]")]
+    .map(image => [image.dataset.reportAsset, image.getAttribute("src")]));
+  const imageSource = path => imageSources.get(path) || path;
+  const root = document.getElementById("architecture");
+  const explorer = root.querySelector(".arch-explorer");
+  const graph = explorer.querySelector(".arch-graph");
+  const canvas = graph.querySelector("canvas");
+  const context = canvas.getContext("2d");
+  const reference = root.querySelector(".arch-reference");
+  const example = explorer.querySelector(".arch-example");
+  const stageTitle = explorer.querySelector("#arch-selected-stage");
+  const steps = explorer.querySelector(".arch-steps");
+  const selected = explorer.querySelector(".arch-selected");
+  const routes = [...explorer.querySelectorAll("[data-route]")];
+  const nodes = Object.fromEntries([...graph.querySelectorAll("[data-node]")].map(node => [node.dataset.node, node]));
+  const preview = Object.fromEntries([...graph.querySelectorAll("[data-preview]")].map(img => [img.dataset.preview, img]));
+  const outputRoute = graph.querySelector("[data-output-route]");
+  const stages = Object.fromEntries([...reference.querySelectorAll("[data-stage]")].map(stage => [
+    stage.dataset.stage,
+    { name: stage.querySelector("h3").textContent, layers: [...stage.querySelectorAll(".arch-layer")] },
+  ]));
+
+  const branches = { rgb: "image", image: "image", voxels: "field", field: "field" };
+  const edges = [
+    ["rgb", "image", "image"], ["image", "latent", "image"],
+    ["voxels", "field", "field"], ["field", "latent", "field"],
+    ["latent", "planes", "shared"], ["planes", "rgba", "shared"], ["rgba", "output", "shared"],
+  ];
+  let route = "both";
+  let output = "image";
+  let stage = "image";
+
+  function draw() {
+    if (!context) return;
+    const area = graph.getBoundingClientRect();
+    const pixelRatio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(area.width * pixelRatio);
+    canvas.height = Math.round(area.height * pixelRatio);
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    context.lineWidth = 1.6;
+
+    const colors = getComputedStyle(graph);
+    for (const [from, to, branch] of edges) {
+      const source = nodes[from].getBoundingClientRect();
+      const target = nodes[to].getBoundingClientRect();
+      const x1 = source.right - area.left + 1;
+      const y1 = source.top + source.height / 2 - area.top;
+      const x2 = target.left - area.left - 3;
+      const inputOffset = to === "latent" ? (branch === "image" ? -12 : 12) : 0;
+      const y2 = target.top + target.height / 2 - area.top + inputOffset;
+      const middle = (x1 + x2) / 2;
+      const muted = route !== "both" && branch !== "shared" && branch !== route;
+      const color = colors.getPropertyValue(`--${branch}`).trim();
+      context.globalAlpha = muted ? .16 : .9;
+      context.strokeStyle = context.fillStyle = color;
+      context.beginPath();
+      context.moveTo(x1, y1);
+      context.bezierCurveTo(middle, y1, middle, y2, x2 - 4, y2);
+      context.stroke();
+      context.beginPath();
+      context.moveTo(x2, y2);
+      context.lineTo(x2 - 5, y2 - 3);
+      context.lineTo(x2 - 5, y2 + 3);
+      context.fill();
+    }
+  }
+
+  function showPreviews() {
+    const sample = example.selectedOptions[0];
+    if (!sample) return;
+    preview.rgb.src = imageSource(sample.dataset.file);
+    const suffix = sample.dataset.file.slice(sample.dataset.file.lastIndexOf("."));
+    preview.voxels.src = imageSource(`Target-${sample.value}-0${suffix}`);
+    preview.output.src = imageSource(`${output === "image" ? "Image" : "Field"}-${sample.value}-0${suffix}`);
+    outputRoute.textContent = output === "image" ? "From RGB" : "From voxels";
+  }
+
+  function updateGraph() {
+    for (const button of routes) {
+      button.setAttribute("aria-pressed", button.dataset.route === route);
+    }
+    for (const [id, node] of Object.entries(nodes)) {
+      node.setAttribute("aria-pressed", id === stage);
+      node.classList.toggle("is-muted", route !== "both" && branches[id] && branches[id] !== route);
+    }
+    showPreviews();
+    draw();
+  }
+
+  function selectStage(id, initialLayer = 0) {
+    stage = id;
+    const { name, layers } = stages[id];
+    stageTitle.textContent = name;
+    const buttons = layers.map(layer => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = layer.querySelector("h4").textContent;
+      button.addEventListener("click", () => selectLayer(button, layer));
+      return button;
+    });
+
+    function selectLayer(button, layer) {
+      for (const item of buttons) item.setAttribute("aria-pressed", item === button);
+      const detail = layer.cloneNode(true);
+      if (layers.length > 1) detail.querySelector("h4").remove();
+      selected.replaceChildren(detail);
+    }
+
+    steps.replaceChildren(...(layers.length > 1 ? buttons : []));
+    selectLayer(buttons[initialLayer], layers[initialLayer]);
+    updateGraph();
+  }
+
+  for (const [id, node] of Object.entries(nodes)) {
+    node.addEventListener("click", () => {
+      if (branches[id]) {
+        output = branches[id];
+        if (route !== "both") route = output;
+      }
+      selectStage(id, id === "image" || id === "field" ? 1 : 0);
+    });
+  }
+  for (const button of routes) {
+    button.addEventListener("click", () => {
+      route = button.dataset.route;
+      if (route !== "both") {
+        output = route;
+        if (branches[stage] && branches[stage] !== route) {
+          selectStage(route, 1);
+          return;
+        }
+      }
+      updateGraph();
+    });
+  }
+  example.addEventListener("change", showPreviews);
+  explorer.hidden = false;
+  selectStage("image", 1);
+  reference.open = false;
+  new ResizeObserver(draw).observe(graph);
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initializeArchitecture, { once: true });
+} else {
+  initializeArchitecture();
+}
+</script>
+<p>The voxel autoencoder trained for 46,557 steps on 21,901 fields.
+The image encoder then trained for 30,000 steps to predict the voxel encoder's
+8,192-value codes. The trained voxel decoder stayed frozen during this stage.
+Training images are canonical mesh renders for singles and canonical voxel renders for compositions.</p>
+<p>Reuse 144 weights; latent 2,048 → 8,192. Native volumetric decoder, 16³ encoder features and 144 color/image supervision.</p>
+<p>Starting learning rates: voxel 0.0011, image 0.00077. Cosine minima: 0.00011 and 5.5e-05.</p>
+<h2>Unseen geometry</h2>
+<p>Both routes decode the same 64³ output grid. Each group contains eight inputs. Voxel IoU uses
+opacity ≥ 0.5. Silhouette IoU averages three novel output views. Scores show <a href="../144/index.html">experiment 144</a> followed by experiment 147, with changes in percentage points. Reconstructions are paired below using the same scenes and views.</p>
+<table><tr><th>Group</th><th>Image voxel IoU ↑</th><th>Field voxel IoU ↑</th>
+<th>Image silhouette IoU ↑</th><th>Field silhouette IoU ↑</th></tr><tr><th scope="row">Singles</th><td>21.7% → 19.9%<br>(-1.8 pp)</td><td>59.3% → 62.7%<br>(+3.4 pp)</td><td>68.6% → 69.4%<br>(+0.8 pp)</td><td>78.5% → 80.6%<br>(+2.1 pp)</td></tr><tr><th scope="row">Pairs</th><td>21.5% → 16.5%<br>(-5.0 pp)</td><td>55.1% → 60.1%<br>(+5.1 pp)</td><td>71.4% → 72.0%<br>(+0.6 pp)</td><td>91.5% → 92.8%<br>(+1.3 pp)</td></tr><tr><th scope="row">Four objects</th><td>21.4% → 16.7%<br>(-4.6 pp)</td><td>53.7% → 58.1%<br>(+4.4 pp)</td><td>70.6% → 71.3%<br>(+0.7 pp)</td><td>89.7% → 91.8%<br>(+2.0 pp)</td></tr></table>
+<h2>Rendered color detail</h2><p>Relative RGB channel spread and mean absolute RGB error on colorful pixels visible in both the reconstruction and target, across the same held-out views. A value near 100% indicates similar chroma.</p><table><tr><th>Experiment</th><th>Image chroma</th><th>Image RGB error ↓</th><th>Voxel chroma</th><th>Voxel RGB error ↓</th></tr><tr><th scope="row">144</th><td>58.9%</td><td>11.1%</td><td>78.4%</td><td>9.5%</td></tr><tr><th scope="row">147</th><td>55.3%</td><td>10.7%</td><td>79.6%</td><td>8.8%</td></tr></table>
+<h2>Singles</h2><div class="scroll"><table class="views comparison"><tr><th>Object and view</th><th>RGB input</th><th>Voxel target</th><th>144 · Decoded from RGB</th><th>147 · Decoded from RGB</th><th>144 · Decoded from full voxels</th><th>147 · Decoded from full voxels</th></tr><tr><th scope="row">cathedral<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">cathedral<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">jet<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">jet<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">lift-chair<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">lift-chair<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">orange-sign<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">orange-sign<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">runabout<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">runabout<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">spruce<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">spruce<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">tram<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">tram<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Synthetic tomato<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Synthetic tomato<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr></table></div><h2>Pairs</h2><div class="scroll"><table class="views comparison"><tr><th>Object and view</th><th>RGB input</th><th>Voxel target</th><th>144 · Decoded from RGB</th><th>147 · Decoded from RGB</th><th>144 · Decoded from full voxels</th><th>147 · Decoded from full voxels</th></tr><tr><th scope="row">cathedral + jet<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">cathedral + jet<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">jet + lift-chair<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">jet + lift-chair<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">lift-chair + orange-sign<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">lift-chair + orange-sign<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">orange-sign + runabout<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">orange-sign + runabout<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">runabout + spruce<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">runabout + spruce<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">spruce + tram<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">spruce + tram<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">tram + Synthetic tomato<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">tram + Synthetic tomato<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Synthetic tomato + cathedral<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Synthetic tomato + cathedral<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr></table></div><h2>Four objects</h2><div class="scroll"><table class="views comparison"><tr><th>Object and view</th><th>RGB input</th><th>Voxel target</th><th>144 · Decoded from RGB</th><th>147 · Decoded from RGB</th><th>144 · Decoded from full voxels</th><th>147 · Decoded from full voxels</th></tr><tr><th scope="row">cathedral + jet + lift-chair + orange-sign<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">cathedral + jet + lift-chair + orange-sign<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">jet + lift-chair + orange-sign + runabout<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">jet + lift-chair + orange-sign + runabout<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">lift-chair + orange-sign + runabout + spruce<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">lift-chair + orange-sign + runabout + spruce<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">orange-sign + runabout + spruce + tram<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">orange-sign + runabout + spruce + tram<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">runabout + spruce + tram + Synthetic tomato<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">runabout + spruce + tram + Synthetic tomato<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">spruce + tram + Synthetic tomato + cathedral<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">spruce + tram + Synthetic tomato + cathedral<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">tram + Synthetic tomato + cathedral + jet<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">tram + Synthetic tomato + cathedral + jet<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Synthetic tomato + cathedral + jet + lift-chair<br>Isometric</th><td rowspan="2"></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Synthetic tomato + cathedral + jet + lift-chair<br>Novel</th><td></td><td></td><td></td><td></td><td></td></tr></table></div></main></html>

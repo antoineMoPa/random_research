@@ -1,5 +1,7 @@
 """Train and export both stages of the composed-scene image-to-voxel pipeline."""
 import argparse
+import base64
+import re
 from html import escape
 from importlib import import_module
 from pathlib import Path
@@ -48,12 +50,21 @@ def quantize(images):
 
 
 @torch.no_grad()
-def cache_image_targets(model, corpus, pairs, quads):
+def cache_image_targets(model, corpus, pairs, quads, *, retain_fields=False, code_cache=None):
     sparse_fields, originals = fields.cache_inputs(corpus, pairs)
     total = len(sparse_fields) + len(quads)
-    codes = torch.empty(total, model.field_encoder[-1].normalized_shape[0], device='cuda')
+    latent_dim = model.field_encoder[-1].normalized_shape[0]
+    if code_cache is None:
+        codes = torch.empty(total, latent_dim, device='cuda')
+    else:
+        # Host-backed FP32 cache avoids a large persistent GPU allocation;
+        # every latent scalar retains its original precision.
+        codes = torch.from_file(str(code_cache), shared=True, size=total*latent_dim,
+                                dtype=torch.float32).view(total, latent_dim)
+        print(f'Using {codes.numel()*4/2**30:.2f} GiB memory-mapped FP32 latent cache',flush=True)
     images = torch.empty(total, 64, 64, 3, dtype=torch.uint8, device='cuda')
     images[:len(corpus)] = quantize(originals)
+    quad_fields = []
     span = 16
     for start in range(0, total, span):
         stop = min(start + span, total)
@@ -66,46 +77,70 @@ def cache_image_targets(model, corpus, pairs, quads):
                 group, angle = quads[index - len(sparse_fields)]
                 quad = scenes.four_object_scene([sparse_fields[member] for member in group], angle)
                 dest.copy_(quad.reshape(-1, 4))
+                if retain_fields:
+                    quad_fields.append(tuple(value.cpu() for value in fields.sparse(quad)))
         target = target.view(-1, 64, 64, 64, 4)
-        codes[start:stop] = model.encode(target)
+        codes[start:stop].copy_(model.encode(target).to(codes.device))
         first_scene = max(0, len(corpus) - start)
         if first_scene < len(target):
             images[start + first_scene:stop] = quantize(render_field(target[first_scene:], *ISO, side=64))
         if start % 2048 == 0 or stop == total:
             print(f'Cached {stop:,}/{total:,} image and latent targets', flush=True)
+    if retain_fields:
+        host_fields = [tuple(value.cpu() for value in row) for row in sparse_fields]
+        return images, codes, host_fields + quad_fields
     return images, codes
 
 
-def train_images(model, corpus, pairs, quads, *, extra_loss=None, learning_rate=None, min_rate=None):
+def train_images(model, corpus, pairs, quads, *, extra_loss=None, learning_rate=None, min_rate=None, steps=None,
+                 extra_target_loss=None, target_interval=8, target_batch=2, code_cache=None):
+    steps = IMAGE_STEPS if steps is None else steps
     learning_rate = IMAGE_LR if learning_rate is None else learning_rate
     min_rate = IMAGE_MIN_LR if min_rate is None else min_rate
     model.requires_grad_(False).eval()
     model.image_encoder.requires_grad_(True)
-    images, targets = cache_image_targets(model, corpus, pairs, quads)
+    if extra_target_loss:
+        images, targets, host_fields = cache_image_targets(model, corpus, pairs, quads, retain_fields=True, code_cache=code_cache)
+    else:
+        images, targets = cache_image_targets(model, corpus, pairs, quads, code_cache=code_cache)
     optimizer = torch.optim.AdamW(model.image_encoder.parameters(), lr=learning_rate, fused=True)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, IMAGE_STEPS, eta_min=min_rate)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=min_rate)
     generator = torch.Generator(device='cuda').manual_seed(SEED)
     background = torch.tensor(BACKGROUND, device='cuda')
     matte = quantize(background)
     history = []
     torch.cuda.synchronize()
     started = perf_counter()
-    for step in range(1, IMAGE_STEPS + 1):
+    for step in range(1, steps + 1):
         ids = torch.randint(len(images), (32,), device='cuda', generator=generator)
         pixels = images[ids]
         rgb = torch.where((pixels == matte).all(-1, keepdim=True), background, pixels.float().div(255))
         optimizer.zero_grad(set_to_none=True)
         code = model.image_code(rgb)
-        latent_loss = F.mse_loss(code, targets[ids])
+        indices = ids if targets.is_cuda else ids.cpu()
+        expected_codes = targets[indices].to(code.device)
+        latent_loss = F.mse_loss(code, expected_codes)
         detail = extra_loss(model, code, rgb, step) if extra_loss else None
         loss = latent_loss + detail if detail is not None else latent_loss
+        target_detail = None
+        if extra_target_loss and step % target_interval == 0:
+            selected = ids[:target_batch].tolist()
+            scene = torch.zeros(len(selected), 64**3, 4, device='cuda')
+            for dest, index in zip(scene, selected, strict=True):
+                cells, rgba = host_fields[index]
+                dest[cells.to(device='cuda', dtype=torch.long)] = rgba.to(device='cuda', dtype=torch.float32)
+            scene = scene.view(-1, 64, 64, 64, 4)
+            target_detail = extra_target_loss(model, code[:target_batch], scene)
+            loss = loss + target_detail
         loss.backward()
         optimizer.step()
         scheduler.step()
-        if step % 1000 == 0 or step == IMAGE_STEPS:
+        if step % 1000 == 0 or step == steps:
             row = dict(step=step, latent_mse=latent_loss.item())
             if detail is not None:
                 row['visible_color_loss'] = detail.item()
+            if target_detail is not None:
+                row['image_voxel_loss'] = target_detail.item()
             history.append(row)
             print('Image', history[-1], flush=True)
     torch.cuda.synchronize()
@@ -166,18 +201,22 @@ def evaluate(model, corpus, out):
     return scores, samples
 
 
+def render_asset(folder, stem):
+    for suffix in ('.webp', '.png'):
+        path = folder / (stem + suffix)
+        if path.is_file():
+            return path
+    return None
+
+
 def rendered_color_scores(folder, samples, method):
     """Mean relative chroma and RGB error on colorful, overlapping foreground pixels."""
     ratios, errors = [], []
     for index in range(len(samples)):
         for view in (0, 1):
-            target_path = folder / f'Target-{index}-{view}.webp'
-            if not target_path.is_file():
-                target_path = target_path.with_suffix('.png')
-            prediction_path = folder / f'{method}-{index}-{view}.webp'
-            if not prediction_path.is_file():
-                prediction_path = prediction_path.with_suffix('.png')
-            if not target_path.is_file() or not prediction_path.is_file():
+            target_path = render_asset(folder, f'Target-{index}-{view}')
+            prediction_path = render_asset(folder, f'{method}-{index}-{view}')
+            if target_path is None or prediction_path is None:
                 return None
             target = np.asarray(Image.open(target_path).convert('RGB'), dtype=np.float32)
             prediction = np.asarray(Image.open(prediction_path).convert('RGB'), dtype=np.float32)
@@ -192,10 +231,29 @@ def rendered_color_scores(folder, samples, method):
     return (mean(ratios), mean(errors)) if ratios else None
 
 
+def embed_report_images(page, folder):
+    """Make generated reports viewable even when opened without filesystem access."""
+    def replace(match):
+        relative = match.group(2)
+        path = folder / relative
+        if path.suffix not in ('.webp', '.png') or not path.is_file():
+            return match.group(0)
+        mime = 'image/webp' if path.suffix == '.webp' else 'image/png'
+        encoded = base64.b64encode(path.read_bytes()).decode('ascii')
+        return (f'{match.group(1)} data-report-asset="{relative}" '
+                f'src="data:{mime};base64,{encoded}"')
+
+    return re.sub(r'(<img\b[^>]*?)\s+src="([^"]+)"', replace, page)
+
 def report(out, number, record, scores, samples, state):
     architecture = architecture_html(out, state, samples)
-    baseline_number = {123: 122, 124: 122, 125: 123, 126: 125, 127: 125, 128: 127, 129: 128, 130: 128, 131: 128, 133: 131, 134: 131}.get(number)
+    baseline_number = record.get('baseline') or {123: 122, 124: 122, 125: 123, 126: 125, 127: 125, 128: 127, 129: 128, 130: 128, 131: 128, 133: 131, 134: 131, 135: 122, 136: 135}.get(number)
     baseline = training.read(out.parent / str(baseline_number) / 'voxel-scores.json') if baseline_number else None
+    baseline_folder = out.parent / str(baseline_number) if baseline_number else None
+    baseline_examples = {}
+    if baseline_folder and (baseline_folder / 'examples.json').is_file():
+        baseline_examples = {(sample['group'], sample['name']): i for i, sample in
+                             enumerate(training.read(baseline_folder / 'examples.json'))}
     viewer_link = record.get('viewer') == 'experimental'
 
     def group_scores(entries):
@@ -207,32 +265,49 @@ def report(out, number, record, scores, samples, state):
         values = group_scores(entries)
         if baseline:
             assert entries.keys() == baseline[group].keys()
-            cells = ''.join(f'<td>{value:.1%} ({(value - old) * 100:+.1f} pp)</td>'
+            cells = ''.join(f'<td>{old:.1%} → {value:.1%}<br>({(value - old) * 100:+.1f} pp)</td>'
                             for value, old in zip(values, group_scores(baseline[group]), strict=True))
         else:
             cells = ''.join(f'<td>{value:.1%}</td>' for value in values)
         rows.append(f'<tr><th scope="row">{group}</th>{cells}</tr>')
+    def image_cell(path, label):
+        if path is None:
+            return '<td>Image unavailable</td>'
+        prefix = '' if path.parent == out else f'../{path.parent.name}/'
+        return (f'<td><img loading="lazy" src="{prefix}{escape(path.name)}" alt="{label}" '
+                "onerror=\"this.replaceWith(document.createTextNode('Image unavailable'))\"></td>")
+
     renders = []
     for group in scores:
-        renders.append(f'<h2>{group}</h2><div class="scroll"><table class="views"><tr><th>Object and view</th>'
-                       '<th>RGB input</th><th>Voxel target</th><th>Decoded from RGB</th>'
-                       '<th>Decoded from full voxels</th></tr>')
+        headers = '<th>Object and view</th><th>RGB input</th><th>Voxel target</th>'
+        for title in ('Decoded from RGB', 'Decoded from full voxels'):
+            if baseline_number:
+                headers += f'<th>{baseline_number} · {title}</th><th>{number} · {title}</th>'
+            else:
+                headers += f'<th>{title}</th>'
+        table_class = 'views comparison' if baseline_number else 'views'
+        renders.append(f'<h2>{group}</h2><div class="scroll"><table class="{table_class}"><tr>{headers}</tr>')
         for i, sample in enumerate(samples):
             if sample['group'] != group:
                 continue
             name = escape(sample['name'])
-            suffix = Path(sample['file']).suffix
+            baseline_index = baseline_examples.get((sample['group'], sample['name']))
             for angle, view in enumerate(('Isometric', 'Novel')):
                 renders.append(f'<tr><th scope="row">{name}<br>{view}</th>')
                 if angle == 0:
                     link = f'<a href="../../model-viewer/index.html?example={i}">Try in viewer</a>' if viewer_link else ''
-                    renders.append(f'<td rowspan="2"><img src="{sample["file"]}" alt="Input for {name}">{link}</td>')
-                renders.extend(f'<td><img src="{method}-{i}-{angle}{suffix}" alt="{method} for {name}"></td>'
-                               for method in ('Target', 'Image', 'Field'))
+                    renders.append(f'<td rowspan="2"><img loading="lazy" src="{sample["file"]}" alt="Input for {name}">{link}</td>')
+                renders.append(image_cell(render_asset(out, f'Target-{i}-{angle}'), f'Target for {name}'))
+                for method in ('Image', 'Field'):
+                    if baseline_number:
+                        path = (render_asset(baseline_folder, f'{method}-{baseline_index}-{angle}')
+                                if baseline_index is not None else None)
+                        renders.append(image_cell(path, f'{baseline_number} {method} for {name}'))
+                    renders.append(image_cell(render_asset(out, f'{method}-{i}-{angle}'), f'{number} {method} for {name}'))
                 renders.append('</tr>')
         renders.append('</table></div>')
     viewer = '<a href="../../model-viewer/index.html">Viewer</a> · ' if viewer_link else ''
-    comparison = (f' Changes are in percentage points relative to <a href="../{baseline_number}/index.html">experiment {baseline_number}</a>.'
+    comparison = (f' Scores show <a href="../{baseline_number}/index.html">experiment {baseline_number}</a> followed by experiment {number}, with changes in percentage points. Reconstructions are paired below using the same scenes and views.'
                   if baseline else '')
     color_report = ''
     color_candidates = {126: (125, 126), 127: (125, 127), 128: (125, 127, 128)}.get(number)
@@ -240,6 +315,8 @@ def report(out, number, record, scores, samples, state):
         color_candidates = range(128, number + 1)
     if number in (133, 134):
         color_candidates = [131, *range(133, number + 1)]
+    if not color_candidates and baseline_number:
+        color_candidates = (baseline_number, number)
     if color_candidates:
         color_rows = []
         for candidate in color_candidates:
@@ -263,7 +340,7 @@ def report(out, number, record, scores, samples, state):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{number} · Image and voxel reconstruction</title>
 <style>body{{background:#f1f1f1}}main{{max-width:1024px;margin:auto}}
-td,th{{text-align:left;padding:.35rem}}.scroll{{overflow:auto}}.views{{width:100%;table-layout:fixed;min-width:650px}}
+td,th{{text-align:left;padding:.35rem}}.scroll{{overflow:auto}}.views{{width:100%;table-layout:fixed;min-width:650px}}.views.comparison{{min-width:950px}}
 img{{width:100%}}
 {ARCHITECTURE_CSS}</style>
 <main><h1>{number} · Image and voxel reconstruction</h1>
@@ -283,13 +360,14 @@ opacity ≥ 0.5. Silhouette IoU averages three novel output views.{comparison}</
 {color_report}
 {''.join(renders)}</main></html>'''
     pending = out / 'index.pending'
-    pending.write_text(page, encoding='utf-8')
+    pending.write_text(embed_report_images(page, out), encoding='utf-8')
     pending.replace(out / 'index.html')
 
 
 def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_kind=None,
          host_cache=False, extra_field_loss=None, extra_image_loss=None, color_supervision=None,
-         learning_rate_scale=1.0):
+         learning_rate_scale=1.0, record_extra=None, field_steps_override=None, image_steps_override=None,
+         extra_image_target_loss=None, image_target_interval=8, image_target_batch=2):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--initialize-from', type=int, help='Warm-start both stages from a full checkpoint')
     reports = parser.add_mutually_exclusive_group()
@@ -317,6 +395,9 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
     dataset_hash = training.digest(dataset)
     assert dataset_hash == reference['dataset_sha256']
     assert total == reference['total_entries'] and field_steps == reference['field_steps']
+    field_steps = field_steps if field_steps_override is None else field_steps_override
+    image_steps = IMAGE_STEPS if image_steps_override is None else image_steps_override
+    assert field_steps > 0 and image_steps > 0
     field_rates = {key: value * learning_rate_scale for key, value in reference['learning_rates'].items()}
     torch.manual_seed(SEED)
     torch.set_float32_matmul_precision('high')
@@ -333,8 +414,10 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
     else:
         record = dict(experiment=number, initialization='random', latent_dim=dim,
                       dataset_sha256=dataset_hash, training_entries=total, field_steps=field_steps,
-                      image_steps=IMAGE_STEPS, field_rates=field_rates,
+                      image_steps=image_steps, field_rates=field_rates,
                       image_lr=IMAGE_LR * learning_rate_scale, image_min_lr=IMAGE_MIN_LR * learning_rate_scale)
+        if record_extra:
+            record.update(record_extra)
         intermediate = checkpoint.with_name('field-stage.pt')
         if intermediate.exists():
             stage = load(intermediate)
@@ -367,11 +450,18 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
                 encode=model.encode if encoder_kind else None, host_cache=host_cache,
                 extra_loss=extra_field_loss)
             save_checkpoint(intermediate, state=model.state_dict(), record=record, field_history=field_history)
-        print(f'Image stage · {IMAGE_STEPS:,} steps', flush=True)
+        print(f'Image stage · {record["image_steps"]:,} steps', flush=True)
         model.image_encoder.cuda()
-        image_history, record['image_training_seconds'] = train_images(
-            model, corpus, pairs, quads, extra_loss=extra_image_loss,
-            learning_rate=record['image_lr'], min_rate=record['image_min_lr'])
+        code_cache = checkpoint.parent/'image-latent-cache.bin' if dim>=32768 else None
+        try:
+            image_history, record['image_training_seconds'] = train_images(
+                model, corpus, pairs, quads, extra_loss=extra_image_loss,
+                learning_rate=record['image_lr'], min_rate=record['image_min_lr'], steps=record['image_steps'],
+                extra_target_loss=extra_image_target_loss, target_interval=image_target_interval,
+                target_batch=image_target_batch, code_cache=code_cache)
+        finally:
+            if code_cache is not None:
+                code_cache.unlink(missing_ok=True)
         frozen = load(intermediate)['state']
         for name, parameter in model.state_dict().items():
             if not name.startswith('image_encoder.'):

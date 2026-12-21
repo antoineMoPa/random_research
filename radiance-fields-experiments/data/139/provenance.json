@@ -1,0 +1,35 @@
+{
+  "experiment": 139,
+  "initialization": "random",
+  "latent_dim": 4096,
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "training_entries": 21901,
+  "field_steps": 46557,
+  "image_steps": 30000,
+  "field_rates": {
+    "field": 0.0011,
+    "field_min": 0.00011000000000000002
+  },
+  "image_lr": 0.00077,
+  "image_min_lr": 5.5e-05,
+  "baseline": 125,
+  "prompt_set": "prompt-sets/2ec3b467e7472c2c91ff9facaf5ecae208ab209ac63ccfdfda3fcb4c80568099.json",
+  "architecture": {
+    "volume": false,
+    "grid16": true,
+    "chroma": false,
+    "image_render": false,
+    "dim": 4096,
+    "rate": 0.0011
+  },
+  "field_cache": "host",
+  "color_supervision": "Retain voxel encoder features at 16\u00b3",
+  "encoder": "overnight_spatial",
+  "field_training_seconds": 3103.1500501950504,
+  "image_training_seconds": 485.80032621102873,
+  "checkpoint": "runs/latent/training.pt",
+  "checkpoint_sha256": "fbc6b2887cafaff4217f289493e7c2cc2fb60ae59989f28aae8c0a39c79c759f",
+  "parameters": 201424180,
+  "quality_accepted": false,
+  "quality_criterion": "process.md physical foreground RMSE"
+}

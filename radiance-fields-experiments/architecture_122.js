@@ -1,4 +1,7 @@
-(() => {
+function initializeArchitecture() {
+  const imageSources = new Map([...document.querySelectorAll("img[data-report-asset]")]
+    .map(image => [image.dataset.reportAsset, image.getAttribute("src")]));
+  const imageSource = path => imageSources.get(path) || path;
   const root = document.getElementById("architecture");
   const explorer = root.querySelector(".arch-explorer");
   const graph = explorer.querySelector(".arch-graph");
@@ -66,10 +69,10 @@
   function showPreviews() {
     const sample = example.selectedOptions[0];
     if (!sample) return;
-    preview.rgb.src = sample.dataset.file;
+    preview.rgb.src = imageSource(sample.dataset.file);
     const suffix = sample.dataset.file.slice(sample.dataset.file.lastIndexOf("."));
-    preview.voxels.src = `Target-${sample.value}-0${suffix}`;
-    preview.output.src = `${output === "image" ? "Image" : "Field"}-${sample.value}-0${suffix}`;
+    preview.voxels.src = imageSource(`Target-${sample.value}-0${suffix}`);
+    preview.output.src = imageSource(`${output === "image" ? "Image" : "Field"}-${sample.value}-0${suffix}`);
     outputRoute.textContent = output === "image" ? "From RGB" : "From voxels";
   }
 
@@ -136,4 +139,9 @@
   selectStage("image", 1);
   reference.open = false;
   new ResizeObserver(draw).observe(graph);
-})();
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initializeArchitecture, { once: true });
+} else {
+  initializeArchitecture();
+}

@@ -1,0 +1,322 @@
+{
+  "deadline": 1797780281.0,
+  "accepted": 125,
+  "status": "Stopped at time limit",
+  "trials": [
+    {
+      "number": 137,
+      "parent": 125,
+      "description": "Color and spatial RGB-gradient supervision from 128",
+      "status": "Completed; gate or geometry criterion not met",
+      "configuration": {
+        "volume": false,
+        "grid16": false,
+        "chroma": true,
+        "image_render": false,
+        "dim": 4096,
+        "rate": 0.0011
+      },
+      "metrics": {
+        "field_voxel_iou": 0.5192770014206568,
+        "field_silhouette_iou": 0.8451346067918671,
+        "image_voxel_iou": 0.2547964671005805,
+        "image_silhouette_iou": 0.6854227110743523,
+        "field_chroma": 0.6792353220769892,
+        "field_rgb_error": 0.09911783442777745,
+        "image_chroma": 0.5221696656359278,
+        "image_rgb_error": 0.10376868991900588
+      },
+      "gate": false,
+      "prompt_rmse": {
+        "canonical": 0.2303623611635452,
+        "held_out_1": 0.23679259843547018,
+        "held_out_2": 0.2401951745261961,
+        "held_out_3": 0.23874254722192517
+      },
+      "pruned_bytes": 406412033,
+      "training_minutes": 65.15687146833322,
+      "parameters": 201438036
+    },
+    {
+      "number": 138,
+      "parent": 125,
+      "description": "Learned native 3D decoder in place of the tri-plane decoder",
+      "status": "Completed; gate or geometry criterion not met",
+      "configuration": {
+        "volume": true,
+        "grid16": false,
+        "chroma": false,
+        "image_render": false,
+        "dim": 4096,
+        "rate": 0.0011
+      },
+      "metrics": {
+        "field_voxel_iou": 0.5520391228298346,
+        "field_silhouette_iou": 0.8645646712846227,
+        "image_voxel_iou": 0.22598000072563687,
+        "image_silhouette_iou": 0.6773012197679944,
+        "field_chroma": 0.3445122097821339,
+        "field_rgb_error": 0.11323938410402055,
+        "image_chroma": 0.3042052866000196,
+        "image_rgb_error": 0.13650745357698796
+      },
+      "gate": false,
+      "prompt_rmse": {
+        "canonical": 0.2579618455841685,
+        "held_out_1": 0.2615033984894577,
+        "held_out_2": 0.2650035074976483,
+        "held_out_3": 0.26678592090051323
+      },
+      "pruned_bytes": 1208584769,
+      "training_minutes": 63.27785292766639,
+      "parameters": 201519188
+    },
+    {
+      "number": 139,
+      "parent": 125,
+      "description": "Retain voxel encoder features at 16\u00b3",
+      "status": "Completed; gate or geometry criterion not met",
+      "configuration": {
+        "volume": false,
+        "grid16": true,
+        "chroma": false,
+        "image_render": false,
+        "dim": 4096,
+        "rate": 0.0011
+      },
+      "parameters": 201424180,
+      "training_minutes": 59.81583960676799,
+      "metrics": {
+        "field_voxel_iou": 0.5569613215823969,
+        "field_silhouette_iou": 0.8586878362629149,
+        "image_voxel_iou": 0.2249905876815319,
+        "image_silhouette_iou": 0.6620044120483928,
+        "field_chroma": 0.3491346674120944,
+        "field_rgb_error": 0.11500720506230686,
+        "image_chroma": 0.3081080714861552,
+        "image_rgb_error": 0.13253458048003952
+      },
+      "gate": false,
+      "prompt_rmse": {
+        "canonical": 0.2662837102951313,
+        "held_out_1": 0.26781609622530417,
+        "held_out_2": 0.2715922348999357,
+        "held_out_3": 0.27156759592174456
+      },
+      "pruned_bytes": 808935584
+    },
+    {
+      "number": 140,
+      "parent": 125,
+      "recipe_source": 125,
+      "description": "Combine 138 native 3D decoder with 137 color supervision",
+      "status": "Completed; gate or geometry criterion not met",
+      "configuration": {
+        "volume": true,
+        "grid16": false,
+        "chroma": true,
+        "image_render": false,
+        "dim": 4096,
+        "rate": 0.0011
+      },
+      "parameters": 201519188,
+      "training_minutes": 71.12652226651747,
+      "metrics": {
+        "field_voxel_iou": 0.559907374282678,
+        "field_silhouette_iou": 0.868927710586124,
+        "image_voxel_iou": 0.23449473703900972,
+        "image_silhouette_iou": 0.678253807955318,
+        "field_chroma": 0.6404890655742391,
+        "field_rgb_error": 0.10523453490508487,
+        "image_chroma": 0.4943305340905984,
+        "image_rgb_error": 0.11680193234113306
+      },
+      "gate": false,
+      "prompt_rmse": {
+        "canonical": 0.2449509397398826,
+        "held_out_1": 0.24991110428617597,
+        "held_out_2": 0.25627494218515157,
+        "held_out_3": 0.2559819135028586
+      },
+      "pruned_bytes": 809160132
+    },
+    {
+      "number": 141,
+      "parent": 125,
+      "recipe_source": 140,
+      "description": "Direct image-space geometry and color supervision on the strongest comparable recipe (140)",
+      "status": "Completed; gate or geometry criterion not met",
+      "configuration": {
+        "volume": true,
+        "grid16": false,
+        "chroma": true,
+        "image_render": true,
+        "dim": 4096,
+        "rate": 0.0011
+      },
+      "parameters": 201519188,
+      "training_minutes": 72.89386649461812,
+      "metrics": {
+        "field_voxel_iou": 0.549632033954064,
+        "field_silhouette_iou": 0.8666091991795434,
+        "image_voxel_iou": 0.25346837130685645,
+        "image_silhouette_iou": 0.7069283972183863,
+        "field_chroma": 0.742338632678856,
+        "field_rgb_error": 0.09688110554817896,
+        "image_chroma": 0.5712834341790188,
+        "image_rgb_error": 0.11295201281175257
+      },
+      "gate": false,
+      "prompt_rmse": {
+        "canonical": 0.22557599049985394,
+        "held_out_1": 0.23273750807739793,
+        "held_out_2": 0.23779737035376747,
+        "held_out_3": 0.23504357256188912
+      },
+      "pruned_bytes": 808556746
+    },
+    {
+      "number": 142,
+      "parent": 125,
+      "recipe_source": 141,
+      "description": "Moderately higher learning rate from sweep 132 on the strongest comparable recipe (141)",
+      "status": "Completed; gate or geometry criterion not met",
+      "configuration": {
+        "volume": true,
+        "grid16": false,
+        "chroma": true,
+        "image_render": true,
+        "dim": 4096,
+        "rate": 0.002554099295841728
+      },
+      "parameters": 201519188,
+      "training_minutes": 73.08025359388363,
+      "metrics": {
+        "field_voxel_iou": 0.5625051533182462,
+        "field_silhouette_iou": 0.8666404129730331,
+        "image_voxel_iou": 0.15976945885146657,
+        "image_silhouette_iou": 0.707959397799439,
+        "field_chroma": 0.35478165508855297,
+        "field_rgb_error": 0.11730762686570892,
+        "image_chroma": 0.3989602584133132,
+        "image_rgb_error": 0.1253138519320353
+      },
+      "gate": false,
+      "prompt_rmse": {
+        "canonical": 0.21078616620252036,
+        "held_out_1": 0.2174103063039657,
+        "held_out_2": 0.22412622840801344,
+        "held_out_3": 0.2220531325911271
+      },
+      "pruned_bytes": 808984385
+    },
+    {
+      "number": 143,
+      "parent": 125,
+      "recipe_source": 141,
+      "description": "Halve latent width to test training efficiency on the strongest comparable recipe (141)",
+      "status": "Completed; gate or geometry criterion not met",
+      "configuration": {
+        "volume": true,
+        "grid16": false,
+        "chroma": true,
+        "image_render": true,
+        "dim": 2048,
+        "rate": 0.0011
+      },
+      "parameters": 100843604,
+      "training_minutes": 57.08728088403198,
+      "metrics": {
+        "field_voxel_iou": 0.5486759593089422,
+        "field_silhouette_iou": 0.8678179681301117,
+        "image_voxel_iou": 0.2608071643238266,
+        "image_silhouette_iou": 0.705269567668438,
+        "field_chroma": 0.7431013834145334,
+        "field_rgb_error": 0.10377795441737622,
+        "image_chroma": 0.4646832053752049,
+        "image_rgb_error": 0.11567276802615843
+      },
+      "gate": false,
+      "prompt_rmse": {
+        "canonical": 0.23198798421669894,
+        "held_out_1": 0.23830624406386816,
+        "held_out_2": 0.24560295066368473,
+        "held_out_3": 0.24400723475138553
+      },
+      "pruned_bytes": 808993341
+    },
+    {
+      "number": 144,
+      "parent": 125,
+      "recipe_source": 143,
+      "description": "Retain 16\u00b3 voxel features on the best decoder configuration on the strongest comparable recipe (143)",
+      "status": "Completed; gate or geometry criterion not met",
+      "configuration": {
+        "volume": true,
+        "grid16": true,
+        "chroma": true,
+        "image_render": true,
+        "dim": 2048,
+        "rate": 0.0011
+      },
+      "parameters": 100829748,
+      "training_minutes": 58.238014612884335,
+      "metrics": {
+        "field_voxel_iou": 0.5603076679011186,
+        "field_silhouette_iou": 0.8657480635576777,
+        "image_voxel_iou": 0.21509117726236582,
+        "image_silhouette_iou": 0.7020586940149466,
+        "field_chroma": 0.7844921332680517,
+        "field_rgb_error": 0.09524746905225034,
+        "image_chroma": 0.5886531941106786,
+        "image_rgb_error": 0.11114725875529284
+      },
+      "gate": false,
+      "prompt_rmse": {
+        "canonical": 0.22750659329594558,
+        "held_out_1": 0.23307303375029972,
+        "held_out_2": 0.24069257584785717,
+        "held_out_3": 0.23874347962580217
+      },
+      "pruned_bytes": 808989611
+    },
+    {
+      "number": 145,
+      "parent": 125,
+      "recipe_source": 143,
+      "description": "Half training budget to measure quality versus runtime on the strongest comparable recipe (143)",
+      "status": "Completed; gate or geometry criterion not met",
+      "configuration": {
+        "volume": true,
+        "grid16": false,
+        "chroma": true,
+        "image_render": true,
+        "dim": 2048,
+        "rate": 0.0011,
+        "field_steps": 23278,
+        "image_steps": 15000
+      },
+      "parameters": 100843604,
+      "training_minutes": 28.506249495665543,
+      "metrics": {
+        "field_voxel_iou": 0.529060885310173,
+        "field_silhouette_iou": 0.8558794367644522,
+        "image_voxel_iou": 0.25261693447828293,
+        "image_silhouette_iou": 0.7034023263388209,
+        "field_chroma": 0.4331265003217951,
+        "field_rgb_error": 0.11137420616897882,
+        "image_chroma": 0.29238775838166475,
+        "image_rgb_error": 0.12756807127267197
+      },
+      "gate": false,
+      "prompt_rmse": {
+        "canonical": 0.2265114943572212,
+        "held_out_1": 0.232931628449575,
+        "held_out_2": 0.23791740134671485,
+        "held_out_3": 0.23627502031267805
+      },
+      "pruned_bytes": 406275899
+    }
+  ],
+  "diagnostics": "Completed"
+}

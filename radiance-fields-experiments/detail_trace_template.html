@@ -153,7 +153,8 @@ function update() {
     for (const number of models) {
         rows += '<tr><th>' + number + '</th>';
         for (const p of [32,4]) for (const label of ['target','decoded']) {
-            const src = '../' + Math.max(128, Number(number)) + '/detail-trace/' + number + '-' + path + '-' + p + '-' + label + '.webp';
+            const filename = number + '-' + path + '-' + p + '-' + label + '.webp';
+            const src = trace.probe_images?.[filename] || '../' + Math.max(128, Number(number)) + '/detail-trace/' + filename;
             rows += '<td><img src="' + src + '" alt="' + label + ', ' + p + '-cell color pattern"></td>';
         }
         rows += '</tr>';

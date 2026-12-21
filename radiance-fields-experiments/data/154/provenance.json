@@ -1,0 +1,40 @@
+{
+  "experiment": 154,
+  "initialization": "continuation",
+  "latent_dim": 32768,
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "training_entries": 21901,
+  "field_steps": 11639,
+  "image_steps": 15000,
+  "field_rates": {
+    "field": 0.00055,
+    "field_min": 5.500000000000001e-05
+  },
+  "image_lr": 0.000385,
+  "image_min_lr": 2.75e-05,
+  "baseline": 153,
+  "prompt_set": "prompt-sets/2ec3b467e7472c2c91ff9facaf5ecae208ab209ac63ccfdfda3fcb4c80568099.json",
+  "parent_experiment": 153,
+  "architecture": {
+    "volume": true,
+    "grid16": true,
+    "chroma": true,
+    "image_render": true,
+    "dim": 32768,
+    "rate": 0.00055,
+    "variant": "grouped16_seed16",
+    "image_voxel_supervision": true,
+    "field_steps": 11639,
+    "image_steps": 15000
+  },
+  "field_cache": "host",
+  "color_supervision": "Continue the complete voxel and image pipeline; add direct target RGBA, opacity and Dice supervision through the frozen decoder every eighth image step.",
+  "encoder": "overnight_spatial",
+  "field_training_seconds": 1257.8713541589677,
+  "image_training_seconds": 465.1965720040025,
+  "checkpoint": "runs/latent/training.pt",
+  "checkpoint_sha256": "af07fd490b663e2c3ff1f9aaac2bf88110b3504907c1944a3283a8f83ea744aa",
+  "parameters": 268730964,
+  "quality_accepted": true,
+  "quality_criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+}

@@ -1,0 +1,35 @@
+{
+  "experiment": 138,
+  "initialization": "random",
+  "latent_dim": 4096,
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "training_entries": 21901,
+  "field_steps": 46557,
+  "image_steps": 30000,
+  "field_rates": {
+    "field": 0.0011,
+    "field_min": 0.00011000000000000002
+  },
+  "image_lr": 0.00077,
+  "image_min_lr": 5.5e-05,
+  "baseline": 125,
+  "prompt_set": "prompt-sets/2ec3b467e7472c2c91ff9facaf5ecae208ab209ac63ccfdfda3fcb4c80568099.json",
+  "architecture": {
+    "volume": true,
+    "grid16": false,
+    "chroma": false,
+    "image_render": false,
+    "dim": 4096,
+    "rate": 0.0011
+  },
+  "field_cache": "host",
+  "color_supervision": "Learned native 3D decoder in place of the tri-plane decoder",
+  "encoder": "overnight_spatial",
+  "field_training_seconds": 3310.0686747499276,
+  "image_training_seconds": 486.6025009100558,
+  "checkpoint": "runs/latent/training.pt",
+  "checkpoint_sha256": "29f193c97a9073a664ee186dfa70ca032476d8f5db8d81b54ef83ceb0720eafc",
+  "parameters": 201519188,
+  "quality_accepted": false,
+  "quality_criterion": "process.md physical foreground RMSE"
+}

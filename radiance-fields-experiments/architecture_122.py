@@ -58,16 +58,28 @@ def architecture_html(out, state, samples):
     suffix = Path(samples[0]['file']).suffix
     gradient = np.linspace(-1, 1, 128)[None, :]
     Image.fromarray(colorize(gradient, 1)).save(folder / f'scale{suffix}', lossless=True, exact=True)
-    funnel = 'planes.7.weight' in state
+    volume = 'planes.5.weight' in state and state['planes.5.weight'].ndim == 5
+    funnel = 'planes.7.weight' in state or volume
     grouped = funnel and 'field_stem.7.weight' not in state
     split = 'rgb.0.weight' in state
     image_code_key = 'image_encoder.1' if funnel else 'image_encoder.3'
     field_code_key = 'field_encoder.0' if funnel else 'field_encoder.2'
     latent, image_hidden = state[image_code_key + '.weight'].shape
     _, field_hidden = state[field_code_key + '.weight'].shape
+    field_groups = 1
+    image_groups = 1
+    decoder_groups = 1
     if grouped:
-        field_hidden *= 4
-    plane_hidden, _ = state['planes.0.weight'].shape
+        spatial_features = state['field_stem.5.weight'].shape[0]*16**3
+        field_groups = spatial_features//field_hidden
+        field_hidden = spatial_features
+    if funnel:
+        image_features = state['image_encoder.0.5.weight'].shape[0]*16**2
+        image_groups = image_features//image_hidden
+        image_hidden = image_features
+    plane_hidden, plane_input = state['planes.0.weight'].shape
+    if funnel:
+        decoder_groups = latent//plane_input
     voxel_hidden, features = state['rgba.0.weight'].shape
     plane_values = 3 * 64**2 * features if funnel else state['planes.2.weight'].shape[0]
     convolutional = 'field_stem.1.weight' in state
@@ -99,7 +111,7 @@ def architecture_html(out, state, samples):
         elif key in icon_views:
             panels, label = icon_views[key]
         elif weight.ndim > 2:
-            kernels = weight[:, 0] if key.startswith('color_planes.') else weight[0]
+            kernels = weight[:, 0] if key.startswith('color_planes.') or (volume and key in ('planes.3','planes.5','planes.7')) else weight[0]
             if weight.ndim == 5:
                 kernels = kernels[..., kernels.shape[-1] // 2]
             panels = kernels.unbind(0)
@@ -196,11 +208,13 @@ def architecture_html(out, state, samples):
         ))
 
     if funnel:
-        image_encoder = image_input + layer('Linear', rgb_vector, f'Raw image code ({latent:,})', image_code_key)
+        image_label = (f'{image_groups} global channel groups, each {image_hidden//image_groups:,} → {latent//image_groups:,}'
+                       if image_groups > 1 else 'Linear')
+        image_encoder = image_input + layer(image_label, rgb_vector, f'Raw image code ({latent:,})', image_code_key)
         image_encoder += layer('LayerNorm', f'Raw image code ({latent:,})', code, 'image_encoder.2', normalization=True)
-        voxel_encoder = voxel_input + layer('Four global channel groups, each 16,384 → 2,048' if grouped else 'Linear', voxel_vector, f'Raw field code ({latent:,})', field_code_key)
+        voxel_encoder = voxel_input + layer(f'{field_groups} global channel groups, each {field_hidden//field_groups:,} → {latent//field_groups:,}' if grouped else 'Linear', voxel_vector, f'Raw field code ({latent:,})', field_code_key)
         voxel_encoder += layer('LayerNorm', f'Raw field code ({latent:,})', code, 'field_encoder.1', normalization=True)
-        plane_decoder = ''.join((
+        plane_decoder = '' if volume else ''.join((
             layer('Linear + ReLU', code, f'Decoder features ({plane_hidden:,})', 'planes.0'),
             layer('Reshape', f'Decoder features ({plane_hidden:,})', '64 × 16 × 16'),
             layer('Upsample + Conv + ReLU', '64 × 16 × 16', '32 × 32 × 32', 'planes.4',
@@ -237,6 +251,31 @@ def architecture_html(out, state, samples):
               note='The same weights map every voxel’s features to RGB and opacity.'),
     ))
 
+    if volume:
+        seed_side = 8 if 'planes.7.weight' in state else 16
+        seed_channels = plane_hidden//seed_side**3
+        decoder_label = (f'{decoder_groups} global channel groups, each {latent//decoder_groups:,} → {plane_hidden//decoder_groups:,} + ReLU'
+                         if decoder_groups > 1 else 'Linear + ReLU')
+        transitions = [('planes.3',seed_side,seed_channels)]
+        if seed_side == 8:
+            transitions.extend([('planes.5',16,32),('planes.7',32,16)])
+        else:
+            transitions.append(('planes.5',32,16))
+        layers = [
+            layer(decoder_label, code, f'Decoder features ({plane_hidden:,})', 'planes.0'),
+            layer('Reshape', f'Decoder features ({plane_hidden:,})', f'{seed_channels} × {seed_side}³'),
+        ]
+        for key, side, channels in transitions:
+            output_channels=state[key+'.weight'].shape[1]
+            layers.append(layer('Transposed Conv3d + ReLU' if side<32 else 'Transposed Conv3d',
+                                f'{channels} × {side}³', f'{output_channels} × {side*2}³',key))
+        plane_decoder = ''.join(layers)
+        rgba_head = ''.join((
+            layer('Move channels last', '8 × 64³', voxel_features),
+            layer('Linear + ReLU', voxel_features, f'64³ × {voxel_hidden}', 'rgba.0'),
+            layer('Linear + sigmoid', f'64³ × {voxel_hidden}', grid, 'rgba.2'),
+        ))
+
     if split:
         plane_decoder += ''.join((
             layer('RGB transposed convolution + ReLU', 'Shared 64 × 16 × 16', '32 × 32 × 32', 'color_planes.0',
@@ -263,7 +302,7 @@ def architecture_html(out, state, samples):
         group('latent', 'Latent code', layer('Shared code format', None, code,
               note='Either encoder supplies its own code to the same decoder. During image training, '
                    'the image encoder learns to predict the voxel encoder’s code.')),
-        group('planes', 'Plane decoder', plane_decoder),
+        group('planes', 'Volumetric decoder' if volume else 'Plane decoder', plane_decoder),
         group('rgba', 'RGBA head', rgba_head),
         group('output', 'Decoded field', layer('Decoded field', None, grid,
               note='The preview shows the saved isometric reconstruction for the selected route.')),
@@ -275,8 +314,8 @@ def architecture_html(out, state, samples):
         node('image', 'Image encoder', f'{image_hidden:,} → {latent:,}' if funnel else f'12,288 → {image_hidden:,} → {latent:,}'),
         node('field', 'Voxel encoder', f'{field_hidden:,} → {latent:,}' if funnel else f'61,440 → {field_hidden:,} → {latent:,}'),
         node('latent', 'Latent code', f'{latent:,} values', '<span class="arch-vector" aria-hidden="true"></span>'),
-        node('planes', 'Plane decoder', '2 × 3 × 64² × 8' if split else f'3 × 64² × {features}',
-             '<span class="arch-planes" aria-hidden="true"><i>XY</i><i>XZ</i><i>YZ</i></span>'),
+        node('planes', 'Volumetric decoder' if volume else 'Plane decoder', '8 × 64³' if volume else '2 × 3 × 64² × 8' if split else f'3 × 64² × {features}',
+             '' if volume else '<span class="arch-planes" aria-hidden="true"><i>XY</i><i>XZ</i><i>YZ</i></span>'),
         node('rgba', 'RGB and opacity heads' if split else 'RGBA head', '8 → 48 → 3 and 8 → 48 → 1' if split else f'{features} → {voxel_hidden} → 4 per voxel'),
         node('output', 'Decoded field', '64³ × 4', preview('output'), '<small data-output-route>From RGB</small>'),
     ))

@@ -23,7 +23,7 @@ td.value { min-width: 4.1rem; }
 .probes img { width: 128px; height: 128px; display: block; }
 .probes td, .probes th { text-align: left; vertical-align: middle; }
 </style>
-<main>
+<main><p>Archived report. Images were removed under the retention policy.</p>
 <h1>Where local color and voxel detail are lost</h1>
 <p><span id="reports"></span> · <a href="../../trace_detail.py">Probe script</a> · <a href="detail-trace.json">Raw results</a></p>
 <p>Controlled, paired changes on eight unseen objects test color and opacity separately. Stripe periods range from 64 cells
@@ -154,7 +154,7 @@ function update() {
         rows += '<tr><th>' + number + '</th>';
         for (const p of [32,4]) for (const label of ['target','decoded']) {
             const src = '../' + Math.max(128, Number(number)) + '/detail-trace/' + number + '-' + path + '-' + p + '-' + label + '.webp';
-            rows += '<td><img src="' + src + '" alt="' + label + ', ' + p + '-cell color pattern"></td>';
+            rows += '<td></td>';
         }
         rows += '</tr>';
     }

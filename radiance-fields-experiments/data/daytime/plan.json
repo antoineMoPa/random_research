@@ -1,0 +1,74 @@
+[
+  {
+    "number": 149,
+    "source": 144,
+    "description": "Independent new channels at 4,096 latent values",
+    "config": {
+      "dim": 4096,
+      "growth_mode": "independent",
+      "field_steps": null,
+      "image_steps": null
+    }
+  },
+  {
+    "number": 150,
+    "source": 144,
+    "description": "Independent new channels at 8,192 latent values",
+    "config": {
+      "dim": 8192,
+      "growth_mode": "independent",
+      "field_steps": null,
+      "image_steps": null
+    }
+  },
+  {
+    "number": 151,
+    "module": "daytime_image_teacher",
+    "description": "Train image code against actual 3D voxel targets",
+    "config": {
+      "rate": 0.00055,
+      "field_steps": 11639,
+      "image_steps": 30000
+    }
+  },
+  {
+    "number": 152,
+    "module": "daytime_variants",
+    "description": "16,384-value global latent using eight channel groups",
+    "config": {
+      "dim": 16384,
+      "variant": "grouped8",
+      "rate": 0.0011,
+      "field_steps": null,
+      "image_steps": null,
+      "image_voxel_supervision": true
+    }
+  },
+  {
+    "number": 153,
+    "module": "daytime_variants",
+    "source": 152,
+    "description": "32,768-value latent and native 16\u00b3 decoder seed (60% training schedule)",
+    "config": {
+      "dim": 32768,
+      "variant": "grouped16_seed16",
+      "rate": 0.0011,
+      "field_steps": 27934,
+      "image_steps": 18000,
+      "image_voxel_supervision": true
+    }
+  },
+  {
+    "number": 154,
+    "module": "daytime_image_teacher",
+    "source": 153,
+    "description": "Lower-LR continuation of the 32,768-value native 16\u00b3 decoder",
+    "config": {
+      "dim": 32768,
+      "variant": "grouped16_seed16",
+      "rate": 0.00055,
+      "field_steps": 11639,
+      "image_steps": 15000
+    }
+  }
+]
