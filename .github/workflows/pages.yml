@@ -32,7 +32,7 @@ jobs:
         shell: bash
         run: |
           published=radiance-fields-experiments/model-viewer/published
-          experiment=$(jq -er '.experiment | numbers' "$published/recommended.json")
+          experiment=$(jq -er '.experiment | select(. == "baseline" or (type == "number" and floor == .))' "$published/recommended.json")
           manifest="$published/latent-$experiment.json"
           key=$(jq -er '.checkpoint_sha256 | strings | select(test("^[0-9a-f]{64}$"))' "$manifest")
           bytes=$(jq -er '.weight_bytes | numbers' "$manifest")
