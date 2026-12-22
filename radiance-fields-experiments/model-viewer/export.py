@@ -41,6 +41,24 @@ def accepted_checkpoints():
 
 
 def export_latest(*, if_available=False, publish=False):
+    published = HERE / 'published'
+    recommended = published / 'recommended.json'
+    if recommended.is_file() and json.loads(recommended.read_text()).get('experiment') == 'baseline':
+        record = json.loads((DATA / 'baseline/provenance.json').read_text())
+        manifest = json.loads((published / 'latent-baseline.json').read_text())
+        digest = manifest['checkpoint_sha256']
+        weights = published / f'{digest}.bin'
+        if not record.get('quality_accepted') or record['checkpoint_sha256'] != digest:
+            raise ValueError('The recommended baseline does not match the accepted checkpoint')
+        if not weights.is_file() or weights.stat().st_size != manifest['weight_bytes']:
+            raise ValueError('The baseline viewer weights are incomplete')
+        manifest_file = published / ('weights.json' if publish else 'local-weights.json')
+        pending = manifest_file.with_suffix('.pending')
+        pending.write_text(json.dumps(manifest, separators=(',', ':')) + '\n')
+        pending.replace(manifest_file)
+        action = 'Published' if publish else 'Exported local'
+        print(f'{action} viewer weights for baseline: {weights.relative_to(HERE.parent.parent)}')
+        return
     for directory, record, checkpoint, digest, tuned in accepted_checkpoints():
         path = directory / checkpoint
         if path.is_file():

@@ -67,10 +67,16 @@ class ActivationTrace:
         else:
             names = ('Coordinates', 'Conv 64²', 'ReLU 64²', 'Conv 32²', 'ReLU 32²',
                      'Conv 16²', 'ReLU 16²', 'Flatten spatial grid')
+            if len(model.image_encoder[0]) == 10:
+                names = names[:-1] + ('Extra Conv 16²', 'Extra ReLU 16²', names[-1])
             for name, module in zip(names, model.image_encoder[0], strict=True):
                 tap(name, module)
             tap('Latent linear', model.image_encoder[1])
             tap('Latent normalization', model.image_encoder[2])
+            if len(model.image_encoder) == 4:
+                tap('Global correction features', model.image_encoder[3].down)
+                tap('Global latent correction', model.image_encoder[3].up)
+                tap('Corrected image code', model.image_encoder[3])
         names = ('Decoder linear', 'Decoder ReLU', 'Reshape 16²', 'Interpolate 32²',
                  'Conv 32² planes', 'ReLU 32² planes', 'Interpolate 64²', 'Conv 64² planes',
                  'Split feature planes')
@@ -244,8 +250,12 @@ def load_model(number):
     folder = DATA / str(number)
     record = json.loads((folder / 'provenance.json').read_text())
     checkpoint = folder / record['checkpoint']
-    factory = import_module(f'{number:06}') if number >= 129 else recipe
-    model = factory.build_model(record['latent_dim'])
+    if isinstance(number, str):
+        from daytime_image_teacher import build_model
+        model = build_model(record['latent_dim'], variant=record['architecture']['variant'])
+    else:
+        factory = import_module(f'{number:06}') if number >= 129 else recipe
+        model = factory.build_model(record['latent_dim'])
     if checkpoint.exists():
         assert pipeline.training.digest(checkpoint) == record['checkpoint_sha256']
         state = torch.load(checkpoint, weights_only=True, mmap=True, map_location='cpu')['state']

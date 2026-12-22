@@ -61,7 +61,8 @@ def groups_of_four(pairs, count):
     return list(zip(groups, azimuths, strict=True))
 
 
-def fit(model, corpus, pairs, quads, steps, rates, *, encode=None, host_cache=False, extra_loss=None):
+def fit(model, corpus, pairs, quads, steps, rates, *, encode=None, host_cache=False, extra_loss=None,
+        image_code_mix=0.0):
     fields, images = previous.cache_inputs(corpus, pairs)
     for i, (group, azimuth) in enumerate(quads, 1):
         field = four_object_scene([fields[subject] for subject in group], azimuth)
@@ -93,7 +94,7 @@ def fit(model, corpus, pairs, quads, steps, rates, *, encode=None, host_cache=Fa
 
     print(f'Training {steps:,} batches with {quad_draws:,} four-object samples', flush=True)
     return previous.train_batches(model, fields, images, batches(), steps, rates,
-                                  encode=encode, extra_loss=extra_loss)
+                                  encode=encode, extra_loss=extra_loss, image_code_mix=image_code_mix)
 
 
 def unseen_quads(names, fields):

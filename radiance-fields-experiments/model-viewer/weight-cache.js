@@ -13,7 +13,7 @@ export async function loadModelManifest() {
   const choice = await fetch(new URL('recommended.json', base), { cache: 'no-store' });
   if (!choice.ok) throw Error('Cannot load the recommended model.');
   const { experiment } = await choice.json();
-  if (!Number.isSafeInteger(experiment)) throw Error('Invalid model selection.');
+  if (!Number.isSafeInteger(experiment) && experiment !== 'baseline') throw Error('Invalid model selection.');
   const response = await fetch(new URL(`latent-${experiment}.json`, base), { cache: 'no-store' });
   if (!response.ok) throw Error(`Experiment ${experiment} weights are unavailable.`);
   const manifest = await response.json();

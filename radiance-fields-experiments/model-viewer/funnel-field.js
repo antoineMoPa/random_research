@@ -118,7 +118,16 @@ export function imageCode(image, tensors) {
   features = convolution(features, 64, 2, 1, tensors, 'image_encoder.0.1');
   features = convolution(features, 64, 2, 2, tensors, 'image_encoder.0.3');
   features = convolution(features, 32, 2, 2, tensors, 'image_encoder.0.5');
-  return normalize(channelProjection(features, tensors, 'image_encoder.1'), tensors, 'image_encoder.2');
+  if (tensors['image_encoder.0.7.weight']) {
+    features = convolution(features, 16, 2, 1, tensors, 'image_encoder.0.7');
+  }
+  const code = normalize(channelProjection(features, tensors, 'image_encoder.1'), tensors, 'image_encoder.2');
+  if (tensors['image_encoder.3.down.weight']) {
+    const hidden = dense(code, tensors, 'image_encoder.3.down', true);
+    const correction = dense(hidden, tensors, 'image_encoder.3.up');
+    for (let i = 0; i < code.length; i++) code[i] += correction[i];
+  }
+  return code;
 }
 
 export function fieldCode(field, tensors) {

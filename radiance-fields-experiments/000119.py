@@ -13,7 +13,7 @@ from torch.nn import functional as F
 
 data = import_module('000105')
 training = data.training
-from radiance_cycle.core import ISO, render_field
+from radiance_cycle.core import BACKGROUND, ISO, render_field
 from radiance_cycle.data import surface_field
 from radiance_cycle.pose_evaluation import NOVEL, cohorts, target_images
 from radiance_cycle.reporting import write_json
@@ -140,7 +140,8 @@ def fit(model, corpus, pairs, rates):
     return train_batches(model, fields, images, batches, STEPS, rates)
 
 
-def train_batches(model, fields, images, batches, steps, rates, *, encode=None, extra_loss=None):
+def train_batches(model, fields, images, batches, steps, rates, *, encode=None, extra_loss=None,
+                  image_code_mix=0.0):
     if encode is None:
         def encode(target):
             return model.field_encoder(model.projections(target).half().float())
@@ -157,8 +158,20 @@ def train_batches(model, fields, images, batches, steps, rates, *, encode=None, 
             dest[cell_ids.to(device='cuda', dtype=torch.long)] = rgba.to(device='cuda', dtype=torch.float32)
         target = target.view(BATCH_SIZE, SIDE, SIDE, SIDE, 4)
         optimizer.zero_grad(set_to_none=True)
+        reference = None
+        if image_code_mix and step % 4 == 0:
+            reference = torch.cat((images[original].float(), render_field(target[len(original):], *ISO, side=SIDE)))
+            pixels = reference.mul(255).round().clamp(0, 255).byte()
+            background = reference.new_tensor(BACKGROUND)
+            matte = background.mul(255).round().byte()
+            source = torch.where((pixels == matte).all(-1, keepdim=True), background, pixels.float()/255)
         with torch.autocast('cuda', dtype=torch.bfloat16):
-            decoded = model.decode(encode(target))
+            code = encode(target)
+            if reference is not None:
+                with torch.no_grad():
+                    image_code = model.image_code(source)
+                code = code.lerp(image_code.to(code.dtype), image_code_mix)
+            decoded = model.decode(code)
         alpha = target[..., 3]
         predicted = decoded[..., 3]
         color = ((decoded[..., :3] - target[..., :3]).abs().mean(-1) * alpha).sum() / alpha.sum()
@@ -169,7 +182,8 @@ def train_batches(model, fields, images, batches, steps, rates, *, encode=None, 
         if detail is not None:
             loss = loss + detail
         if step % 4 == 0:
-            reference = torch.cat((images[original].float(), render_field(target[len(original):], *ISO, side=SIDE)))
+            if reference is None:
+                reference = torch.cat((images[original].float(), render_field(target[len(original):], *ISO, side=SIDE)))
             loss = loss + 2 * F.l1_loss(render_field(decoded, *ISO, side=SIDE), reference)
         loss.backward()
         optimizer.step()

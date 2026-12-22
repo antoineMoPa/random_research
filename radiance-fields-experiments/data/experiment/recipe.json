@@ -1,0 +1,28 @@
+{
+  "trial": "20261222T121456Z-117027327",
+  "description": "Three orthogonal novel-view losses after latent decoding",
+  "config": {
+    "dim": 32768,
+    "source": "baseline",
+    "variant": "grouped16_seed16",
+    "rate": 0.00055,
+    "image_target_interval": 1,
+    "image_target_batch": 2,
+    "image_tversky_fp": 0.58,
+    "field_tversky_fp": 0.75,
+    "image_translation_radius": 1,
+    "image_latent_weight": 1.0,
+    "field_image_code_mix": 0.25,
+    "image_target_sampling": "balanced",
+    "field_boundary_weight": 0.5,
+    "field_encoder_frozen": false,
+    "image_boundary_weight": 0.0,
+    "image_voxel_weight": 1.0,
+    "image_render_weight": 1.0,
+    "image_multiview_weight": 0.25,
+    "image_latent_noise": 0.0,
+    "field_steps": 0,
+    "image_steps": 15000
+  },
+  "parent_checkpoint_sha256": "bdc8eb42af6eeaebee064176f24ebcdc78918124c280da8b1c8eecd49ba818f0"
+}

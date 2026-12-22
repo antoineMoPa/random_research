@@ -6,159 +6,177 @@
 <h1>Radiance field experiments</h1>
 <ul>
   <li><a href="seen-comparison/index.html">Seen training object comparison · 128–131</a></li>
-  <li><a href="128/index.html">Experiment 128 · Color detail</a> · <a href="../000128.py">Python script</a> · <a href="128/detail-trace.html">Layer detail trace</a></li>
-  <li><a href="129/index.html">Experiment 129 · 16³ voxel encoder</a> · <a href="../000129.py">Python script</a> · <a href="129/detail-trace.html">Layer detail trace</a></li>
-  <li><a href="130/index.html">Experiment 130 · Separate RGB decoder</a> · <a href="../000130.py">Python script</a> · <a href="130/detail-trace.html">Layer detail trace</a></li>
-  <li><a href="131/index.html">Experiment 131 · 16³ encoder, RGB decoder and multiscale color</a> · <a href="../000131.py">Python script</a> · <a href="131/detail-trace.html">Layer detail trace</a></li>
+  <li><a href="experiment-log.html#experiment-128">Experiment 128 · Color detail</a> · <a href="../000128.py">Python script</a> · <a href="experiment-log.html#experiment-128">Layer detail trace</a></li>
+  <li><a href="experiment-log.html#experiment-129">Experiment 129 · 16³ voxel encoder</a> · <a href="../000129.py">Python script</a> · <a href="experiment-log.html#experiment-129">Layer detail trace</a></li>
+  <li><a href="experiment-log.html#experiment-130">Experiment 130 · Separate RGB decoder</a> · <a href="../000130.py">Python script</a> · <a href="experiment-log.html#experiment-130">Layer detail trace</a></li>
+  <li><a href="experiment-log.html#experiment-131">Experiment 131 · 16³ encoder, RGB decoder and multiscale color</a> · <a href="../000131.py">Python script</a> · <a href="experiment-log.html#experiment-131">Layer detail trace</a></li>
   <li><a href="sweep-132/index.html">132 · 14-stop learning rate sweep</a> · <a href="sweep-132/report.html">Results report</a></li>
-  <li><a href="133/index.html">Experiment 133 · Full-size LR 0.00255</a> · <a href="../000133.py">Python script</a></li>
-  <li><a href="134/index.html">Experiment 134 · Full-size LR 0.00473</a> · <a href="../000134.py">Python script</a></li>
-  <li><a href="135/index.html">Experiment 135 · 122 with doubled latent</a> · <a href="../000135.py">Python script</a></li>
-  <li><a href="136/index.html">Experiment 136 · Wider dense layers</a> · <a href="../000136.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-133">Experiment 133 · Full-size LR 0.00255</a> · <a href="../000133.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-134">Experiment 134 · Full-size LR 0.00473</a> · <a href="../000134.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-135">Experiment 135 · 122 with doubled latent</a> · <a href="../000135.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-136">Experiment 136 · Wider dense layers</a> · <a href="../000136.py">Python script</a></li>
   <li><a href="overnight/index.html">Overnight research · live results</a></li>
+  <li><a href="precision-cycle/research-summary.html">Precision research · independent geometry and prompts</a></li>
+  <li><a href="latest.html">Latest standard-format voxel report</a></li>
+  <li><a href="experiment-log.html">Rolling voxel experiments</a></li>
+  <li><a href="precision-cycle/index.html">Previous numbered precision research</a></li>
+  <li><a href="experiment-log.html#experiment-168">Experiment 168 · Repeat the precision-weighted balanced image recipe on the latest voxel decoder (short remaining-budget image continuation)</a> · <a href="../000168.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-167">Experiment 167 · Identity-initialized extra image convolution (short remaining-budget image continuation)</a> · <a href="../000167.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-166">Experiment 166 · Sharpen voxel opacity boundaries with local gradient supervision</a> · <a href="../000166.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-165">Experiment 165 · Reduce latent MSE weight to prioritize decoded geometry</a> · <a href="../000165.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-164">Experiment 164 · Global low-rank residual image latent correction</a> · <a href="../000164.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-163">Experiment 163 · Structured image-code decoder adaptation with frozen voxel encoder</a> · <a href="../000163.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-162">Experiment 162 · Voxel decoder continuation with structured image-code mixtures</a> · <a href="../000162.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-161">Experiment 161 · Recover image accuracy on the precision-trained voxel decoder</a> · <a href="../000161.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-160">Experiment 160 · Precision-weighted voxel reconstruction loss</a> · <a href="../000160.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-159">Experiment 159 · Intermediate image Tversky false-positive weight with balanced targets</a> · <a href="../000159.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-158">Experiment 158 · Per-scene precision-weighted image Tversky loss with balanced targets</a> · <a href="../000158.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-157">Experiment 157 · Balance single, pair and four-object direct voxel targets every step</a> · <a href="../000157.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-156">Experiment 156 · Frozen voxel path; supervise image voxels every step</a> · <a href="../000156.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-155">Experiment 155 · More frequent direct image voxel supervision</a> · <a href="../000155.py">Python script</a></li>
   <li><a href="daytime/index.html">Daytime latent research · live results</a> · <a href="daytime/latent-redundancy.html">Latent redundancy diagnostic</a> · <a href="daytime/seen/index.html">Seen-object comparison</a> · <a href="daytime/fresh/index.html">Fresh validation</a></li>
-  <li><a href="154/index.html">Experiment 154 · Lower-LR continuation of the 32,768-value native 16³ decoder from 153</a> · <a href="../000154.py">Python script</a></li>
-  <li><a href="153/index.html">Experiment 153 · 32,768-value latent and native 16³ decoder seed (60% training schedule) from 152</a> · <a href="../000153.py">Python script</a></li>
-  <li><a href="152/index.html">Experiment 152 · 16,384-value global latent using eight channel groups from 151</a> · <a href="../000152.py">Python script</a></li>
-  <li><a href="151/index.html">Experiment 151 · Train image code against actual 3D voxel targets from 150</a> · <a href="../000151.py">Python script</a></li>
-  <li><a href="150/index.html">Experiment 150 · Independent new channels at 8,192 latent values from 144</a> · <a href="../000150.py">Python script</a></li>
-  <li><a href="149/index.html">Experiment 149 · Independent new channels at 4,096 latent values from 144</a> · <a href="../000149.py">Python script</a></li>
-  <li><a href="148/index.html">Experiment 148 · Equal-training continuation control at 2,048</a> · <a href="../000148.py">Python script</a></li>
-  <li><a href="147/index.html">Experiment 147 · Quadruple latent to 8,192; widened from 144</a> · <a href="../000147.py">Python script</a></li>
-  <li><a href="146/index.html">Experiment 146 · Double latent to 4,096; widened from 144</a> · <a href="../000146.py">Python script</a></li>
-  <li><a href="145/index.html">Experiment 145 · Half training budget to measure quality versus runtime on the strongest comparable recipe (143)</a> · <a href="../000145.py">Python script</a></li>
-  <li><a href="144/index.html">Experiment 144 · Retain 16³ voxel features on the best decoder configuration on the strongest comparable recipe (143)</a> · <a href="../000144.py">Python script</a></li>
-  <li><a href="143/index.html">Experiment 143 · Halve latent width to test training efficiency on the strongest comparable recipe (141)</a> · <a href="../000143.py">Python script</a></li>
-  <li><a href="142/index.html">Experiment 142 · Moderately higher learning rate from sweep 132 on the strongest comparable recipe (141)</a> · <a href="../000142.py">Python script</a></li>
-  <li><a href="141/index.html">Experiment 141 · Direct image-space geometry and color supervision on the strongest comparable recipe (140)</a> · <a href="../000141.py">Python script</a></li>
-  <li><a href="140/index.html">Experiment 140 · Combine 138 native 3D decoder with 137 color supervision</a> · <a href="../000140.py">Python script</a></li>
-  <li><a href="139/index.html">Experiment 139 · Retain voxel encoder features at 16³</a> · <a href="../000139.py">Python script</a></li>
-  <li><a href="138/index.html">Experiment 138 · Learned native 3D decoder in place of the tri-plane decoder</a> · <a href="../000138.py">Python script</a></li>
-  <li><a href="137/index.html">Experiment 137 · Color and spatial RGB-gradient supervision from 128</a> · <a href="../000137.py">Python script</a></li>
-  <li><a href="127/index.html">Experiment 127 · 8,192-value latent</a> · <a href="../000127.py">Python script</a></li>
-  <li><a href="126/index.html">Experiment 126 · Full-resolution attention</a> · <a href="../000126.py">Python script</a></li>
-  <li><a href="125/index.html">Experiment 125 · Convolutional funnels</a> · <a href="../000125.py">Python script</a></li>
-  <li><a href="124/index.html">Experiment 124 · Fourier position encoding</a> · <a href="../000124.py">Python script</a></li>
-  <li><a href="123/index.html">Experiment 123 · Convolutional encoders</a> · <a href="../000123.py">Python script</a></li>
-  <li><a href="122/index.html">Experiment 122</a> · <a href="../000122.py">Python script</a></li>
-  <li><a href="121/index.html">Experiment 121</a> · <a href="../000121.py">Python script</a></li>
-  <li><a href="120/index.html">Experiment 120</a> · <a href="../000120.py">Python script</a></li>
-  <li><a href="119/index.html">Experiment 119</a> · <a href="../000119.py">Python script</a></li>
-  <li><a href="118/index.html">Experiment 118</a> · <a href="../000118.py">Python script</a></li>
-  <li><a href="117/index.html">Experiment 117</a></li>
-  <li><a href="116/index.html">Experiment 116</a></li>
-  <li><a href="115/index.html">Experiment 115</a></li>
-  <li><a href="114/index.html">Experiment 114</a></li>
-  <li><a href="113/index.html">Experiment 113</a></li>
-  <li><a href="112/index.html">Experiment 112</a></li>
-  <li><a href="111/index.html">Experiment 111</a> · <a href="../000111.py">Python script</a></li>
-  <li><a href="110/index.html">Experiment 110</a> · <a href="../000110.py">Python script</a></li>
-  <li><a href="109/index.html">Experiment 109</a> · <a href="../000109.py">Python script</a></li>
-  <li><a href="108/index.html">Experiment 108</a> · <a href="../000108.py">Python script</a></li>
-  <li><a href="107/index.html">Experiment 107</a> · <a href="../000107.py">Python script</a></li>
-  <li><a href="106/index.html">Experiment 106</a> · <a href="../000106.py">Python script</a></li>
-  <li><a href="105/index.html">Experiment 105</a> · <a href="../000105.py">Python script</a></li>
-  <li><a href="104/index.html">Experiment 104</a> · <a href="../000104.py">Python script</a></li>
-  <li><a href="103/index.html">Experiment 103</a> · <a href="../000103.py">Python script</a></li>
-  <li><a href="102/index.html">Experiment 102</a> · <a href="../000102.py">Python script</a></li>
-  <li><a href="101/index.html">Experiment 101</a> · <a href="../000101.py">Python script</a></li>
-  <li><a href="100/index.html">Experiment 100</a> · <a href="../000100.ipynb">Notebook</a></li>
-  <li><a href="99/index.html">Experiment 99</a> · <a href="../000099.ipynb">Notebook</a></li>
-  <li><a href="98/index.html">Experiment 98</a> · <a href="../000098.ipynb">Notebook</a></li>
-  <li><a href="97/index.html">Experiment 97</a> · <a href="../000097.ipynb">Notebook</a></li>
-  <li><a href="96/index.html">Experiment 96</a> · <a href="../000096.ipynb">Notebook</a></li>
-  <li><a href="94/index.html">Experiment 94</a></li>
-  <li><a href="93/index.html">Experiment 93</a></li>
-  <li><a href="92/index.html">Experiment 92</a></li>
-  <li><a href="91/index.html">Experiment 91</a> · <a href="../000091.ipynb">Notebook</a></li>
-  <li><a href="90/index.html">Experiment 90</a></li>
-  <li><a href="89/index.html">Experiment 89</a></li>
-  <li><a href="88/index.html">Experiment 88</a></li>
-  <li><a href="87/index.html">Experiment 87</a></li>
-  <li><a href="86/index.html">Experiment 86</a></li>
-  <li><a href="85/index.html">Experiment 85</a></li>
-  <li><a href="84/index.html">Experiment 84</a></li>
-  <li><a href="83/index.html">Experiment 83</a></li>
-  <li><a href="82/index.html">Experiment 82</a></li>
-  <li><a href="81/index.html">Experiment 81</a> · <a href="../000081.ipynb">Notebook</a></li>
-  <li><a href="80/index.html">Experiment 80</a></li>
-  <li><a href="79/index.html">Experiment 79</a></li>
-  <li><a href="78/index.html">Experiment 78</a></li>
-  <li><a href="77/index.html">Experiment 77</a></li>
-  <li><a href="76/index.html">Experiment 76</a></li>
-  <li><a href="75/index.html">Experiment 75</a></li>
-  <li><a href="74/index.html">Experiment 74</a></li>
-  <li><a href="73/index.html">Experiment 73</a></li>
-  <li><a href="72/index.html">Experiment 72</a></li>
-  <li><a href="71/index.html">Experiment 71</a> · <a href="../000071.ipynb">Notebook</a></li>
-  <li><a href="70/index.html">Experiment 70</a></li>
-  <li><a href="69/index.html">Experiment 69</a></li>
-  <li><a href="68/index.html">Experiment 68</a></li>
-  <li><a href="67/index.html">Experiment 67</a></li>
-  <li><a href="66/index.html">Experiment 66</a></li>
-  <li><a href="65/index.html">Experiment 65</a></li>
-  <li><a href="64/index.html">Experiment 64</a></li>
-  <li><a href="63/index.html">Experiment 63</a></li>
-  <li><a href="62/index.html">Experiment 62</a></li>
-  <li><a href="61/index.html">Experiment 61</a> · <a href="../000061.ipynb">Notebook</a></li>
-  <li><a href="60/index.html">Experiment 60</a></li>
-  <li><a href="59/index.html">Experiment 59</a></li>
-  <li><a href="58/index.html">Experiment 58</a></li>
-  <li><a href="57/index.html">Experiment 57</a></li>
-  <li><a href="56/index.html">Experiment 56</a></li>
-  <li><a href="55/index.html">Experiment 55</a></li>
-  <li><a href="54/index.html">Experiment 54</a></li>
-  <li><a href="53/index.html">Experiment 53</a></li>
-  <li><a href="52/index.html">Experiment 52</a></li>
-  <li><a href="51/index.html">Experiment 51</a> · <a href="../000051.ipynb">Notebook</a></li>
-  <li><a href="50/index.html">Experiment 50</a></li>
-  <li><a href="49/index.html">Experiment 49</a></li>
-  <li><a href="48/index.html">Experiment 48</a></li>
-  <li><a href="47/index.html">Experiment 47</a></li>
-  <li><a href="46/index.html">Experiment 46</a></li>
-  <li><a href="45/index.html">Experiment 45</a></li>
-  <li><a href="44/index.html">Experiment 44</a></li>
-  <li><a href="43/index.html">Experiment 43</a></li>
-  <li><a href="42/index.html">Experiment 42</a></li>
-  <li><a href="41/index.html">Experiment 41</a> · <a href="../000041.ipynb">Notebook</a></li>
-  <li><a href="40/index.html">Experiment 40</a></li>
-  <li><a href="39/index.html">Experiment 39</a></li>
-  <li><a href="38/index.html">Experiment 38</a></li>
-  <li><a href="37/index.html">Experiment 37</a></li>
-  <li><a href="36/index.html">Experiment 36</a></li>
-  <li><a href="35/index.html">Experiment 35</a></li>
-  <li><a href="34/index.html">Experiment 34</a></li>
-  <li><a href="33/index.html">Experiment 33</a></li>
-  <li><a href="32/index.html">Experiment 32</a></li>
-  <li><a href="31/index.html">Experiment 31</a> · <a href="../000031.ipynb">Notebook</a></li>
-  <li><a href="30/index.html">Experiment 30</a></li>
-  <li><a href="29/index.html">Experiment 29</a></li>
-  <li><a href="28/index.html">Experiment 28</a></li>
-  <li><a href="27/index.html">Experiment 27</a></li>
-  <li><a href="26/index.html">Experiment 26</a></li>
-  <li><a href="25/index.html">Experiment 25</a></li>
-  <li><a href="24/index.html">Experiment 24</a></li>
-  <li><a href="23/index.html">Experiment 23</a></li>
-  <li><a href="22/index.html">Experiment 22</a></li>
-  <li><a href="21/index.html">Experiment 21</a> · <a href="../000021.ipynb">Notebook</a></li>
-  <li><a href="20/index.html">Experiment 20</a></li>
-  <li><a href="19/index.html">Experiment 19</a></li>
-  <li><a href="18/index.html">Experiment 18</a></li>
-  <li><a href="17/index.html">Experiment 17</a></li>
-  <li><a href="16/index.html">Experiment 16</a></li>
-  <li><a href="15/index.html">Experiment 15</a></li>
-  <li><a href="14/index.html">Experiment 14</a></li>
-  <li><a href="13/index.html">Experiment 13</a></li>
-  <li><a href="12/index.html">Experiment 12</a></li>
-  <li><a href="11/index.html">Experiment 11</a> · <a href="../000011.ipynb">Notebook</a></li>
-  <li><a href="10/index.html">Experiment 10</a></li>
-  <li><a href="9/index.html">Experiment 9</a></li>
-  <li><a href="8/index.html">Experiment 8</a></li>
-  <li><a href="7/index.html">Experiment 7</a></li>
-  <li><a href="6/index.html">Experiment 6</a></li>
-  <li><a href="5/index.html">Experiment 5</a></li>
-  <li><a href="4/index.html">Experiment 4</a></li>
-  <li><a href="3/index.html">Experiment 3</a></li>
-  <li><a href="2/index.html">Experiment 2</a></li>
-  <li><a href="1/index.html">Experiment 1</a> · <a href="../000001.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-154">Experiment 154 · Lower-LR continuation of the 32,768-value native 16³ decoder from 153</a> · <a href="../000154.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-153">Experiment 153 · 32,768-value latent and native 16³ decoder seed (60% training schedule) from 152</a> · <a href="../000153.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-152">Experiment 152 · 16,384-value global latent using eight channel groups from 151</a> · <a href="../000152.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-151">Experiment 151 · Train image code against actual 3D voxel targets from 150</a> · <a href="../000151.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-150">Experiment 150 · Independent new channels at 8,192 latent values from 144</a> · <a href="../000150.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-149">Experiment 149 · Independent new channels at 4,096 latent values from 144</a> · <a href="../000149.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-148">Experiment 148 · Equal-training continuation control at 2,048</a> · <a href="../000148.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-147">Experiment 147 · Quadruple latent to 8,192; widened from 144</a> · <a href="../000147.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-146">Experiment 146 · Double latent to 4,096; widened from 144</a> · <a href="../000146.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-145">Experiment 145 · Half training budget to measure quality versus runtime on the strongest comparable recipe (143)</a> · <a href="../000145.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-144">Experiment 144 · Retain 16³ voxel features on the best decoder configuration on the strongest comparable recipe (143)</a> · <a href="../000144.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-143">Experiment 143 · Halve latent width to test training efficiency on the strongest comparable recipe (141)</a> · <a href="../000143.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-142">Experiment 142 · Moderately higher learning rate from sweep 132 on the strongest comparable recipe (141)</a> · <a href="../000142.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-141">Experiment 141 · Direct image-space geometry and color supervision on the strongest comparable recipe (140)</a> · <a href="../000141.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-140">Experiment 140 · Combine 138 native 3D decoder with 137 color supervision</a> · <a href="../000140.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-139">Experiment 139 · Retain voxel encoder features at 16³</a> · <a href="../000139.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-138">Experiment 138 · Learned native 3D decoder in place of the tri-plane decoder</a> · <a href="../000138.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-137">Experiment 137 · Color and spatial RGB-gradient supervision from 128</a> · <a href="../000137.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-127">Experiment 127 · 8,192-value latent</a> · <a href="../000127.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-126">Experiment 126 · Full-resolution attention</a> · <a href="../000126.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-125">Experiment 125 · Convolutional funnels</a> · <a href="../000125.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-124">Experiment 124 · Fourier position encoding</a> · <a href="../000124.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-123">Experiment 123 · Convolutional encoders</a> · <a href="../000123.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-122">Experiment 122</a> · <a href="../000122.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-121">Experiment 121</a> · <a href="../000121.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-120">Experiment 120</a> · <a href="../000120.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-119">Experiment 119</a> · <a href="../000119.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-118">Experiment 118</a> · <a href="../000118.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-117">Experiment 117</a></li>
+  <li><a href="experiment-log.html#experiment-116">Experiment 116</a></li>
+  <li><a href="experiment-log.html#experiment-115">Experiment 115</a></li>
+  <li><a href="experiment-log.html#experiment-114">Experiment 114</a></li>
+  <li><a href="experiment-log.html#experiment-113">Experiment 113</a></li>
+  <li><a href="experiment-log.html#experiment-112">Experiment 112</a></li>
+  <li><a href="experiment-log.html#experiment-111">Experiment 111</a> · <a href="../000111.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-110">Experiment 110</a> · <a href="../000110.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-109">Experiment 109</a> · <a href="../000109.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-108">Experiment 108</a> · <a href="../000108.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-107">Experiment 107</a> · <a href="../000107.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-106">Experiment 106</a> · <a href="../000106.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-105">Experiment 105</a> · <a href="../000105.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-104">Experiment 104</a> · <a href="../000104.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-103">Experiment 103</a> · <a href="../000103.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-102">Experiment 102</a> · <a href="../000102.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-101">Experiment 101</a> · <a href="../000101.py">Python script</a></li>
+  <li><a href="experiment-log.html#experiment-100">Experiment 100</a> · <a href="../000100.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-99">Experiment 99</a> · <a href="../000099.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-98">Experiment 98</a> · <a href="../000098.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-97">Experiment 97</a> · <a href="../000097.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-96">Experiment 96</a> · <a href="../000096.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-94">Experiment 94</a></li>
+  <li><a href="experiment-log.html#experiment-93">Experiment 93</a></li>
+  <li><a href="experiment-log.html#experiment-92">Experiment 92</a></li>
+  <li><a href="experiment-log.html#experiment-91">Experiment 91</a> · <a href="../000091.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-90">Experiment 90</a></li>
+  <li><a href="experiment-log.html#experiment-89">Experiment 89</a></li>
+  <li><a href="experiment-log.html#experiment-88">Experiment 88</a></li>
+  <li><a href="experiment-log.html#experiment-87">Experiment 87</a></li>
+  <li><a href="experiment-log.html#experiment-86">Experiment 86</a></li>
+  <li><a href="experiment-log.html#experiment-85">Experiment 85</a></li>
+  <li><a href="experiment-log.html#experiment-84">Experiment 84</a></li>
+  <li><a href="experiment-log.html#experiment-83">Experiment 83</a></li>
+  <li><a href="experiment-log.html#experiment-82">Experiment 82</a></li>
+  <li><a href="experiment-log.html#experiment-81">Experiment 81</a> · <a href="../000081.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-80">Experiment 80</a></li>
+  <li><a href="experiment-log.html#experiment-79">Experiment 79</a></li>
+  <li><a href="experiment-log.html#experiment-78">Experiment 78</a></li>
+  <li><a href="experiment-log.html#experiment-77">Experiment 77</a></li>
+  <li><a href="experiment-log.html#experiment-76">Experiment 76</a></li>
+  <li><a href="experiment-log.html#experiment-75">Experiment 75</a></li>
+  <li><a href="experiment-log.html#experiment-74">Experiment 74</a></li>
+  <li><a href="experiment-log.html#experiment-73">Experiment 73</a></li>
+  <li><a href="experiment-log.html#experiment-72">Experiment 72</a></li>
+  <li><a href="experiment-log.html#experiment-71">Experiment 71</a> · <a href="../000071.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-70">Experiment 70</a></li>
+  <li><a href="experiment-log.html#experiment-69">Experiment 69</a></li>
+  <li><a href="experiment-log.html#experiment-68">Experiment 68</a></li>
+  <li><a href="experiment-log.html#experiment-67">Experiment 67</a></li>
+  <li><a href="experiment-log.html#experiment-66">Experiment 66</a></li>
+  <li><a href="experiment-log.html#experiment-65">Experiment 65</a></li>
+  <li><a href="experiment-log.html#experiment-64">Experiment 64</a></li>
+  <li><a href="experiment-log.html#experiment-63">Experiment 63</a></li>
+  <li><a href="experiment-log.html#experiment-62">Experiment 62</a></li>
+  <li><a href="experiment-log.html#experiment-61">Experiment 61</a> · <a href="../000061.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-60">Experiment 60</a></li>
+  <li><a href="experiment-log.html#experiment-59">Experiment 59</a></li>
+  <li><a href="experiment-log.html#experiment-58">Experiment 58</a></li>
+  <li><a href="experiment-log.html#experiment-57">Experiment 57</a></li>
+  <li><a href="experiment-log.html#experiment-56">Experiment 56</a></li>
+  <li><a href="experiment-log.html#experiment-55">Experiment 55</a></li>
+  <li><a href="experiment-log.html#experiment-54">Experiment 54</a></li>
+  <li><a href="experiment-log.html#experiment-53">Experiment 53</a></li>
+  <li><a href="experiment-log.html#experiment-52">Experiment 52</a></li>
+  <li><a href="experiment-log.html#experiment-51">Experiment 51</a> · <a href="../000051.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-50">Experiment 50</a></li>
+  <li><a href="experiment-log.html#experiment-49">Experiment 49</a></li>
+  <li><a href="experiment-log.html#experiment-48">Experiment 48</a></li>
+  <li><a href="experiment-log.html#experiment-47">Experiment 47</a></li>
+  <li><a href="experiment-log.html#experiment-46">Experiment 46</a></li>
+  <li><a href="experiment-log.html#experiment-45">Experiment 45</a></li>
+  <li><a href="experiment-log.html#experiment-44">Experiment 44</a></li>
+  <li><a href="experiment-log.html#experiment-43">Experiment 43</a></li>
+  <li><a href="experiment-log.html#experiment-42">Experiment 42</a></li>
+  <li><a href="experiment-log.html#experiment-41">Experiment 41</a> · <a href="../000041.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-40">Experiment 40</a></li>
+  <li><a href="experiment-log.html#experiment-39">Experiment 39</a></li>
+  <li><a href="experiment-log.html#experiment-38">Experiment 38</a></li>
+  <li><a href="experiment-log.html#experiment-37">Experiment 37</a></li>
+  <li><a href="experiment-log.html#experiment-36">Experiment 36</a></li>
+  <li><a href="experiment-log.html#experiment-35">Experiment 35</a></li>
+  <li><a href="experiment-log.html#experiment-34">Experiment 34</a></li>
+  <li><a href="experiment-log.html#experiment-33">Experiment 33</a></li>
+  <li><a href="experiment-log.html#experiment-32">Experiment 32</a></li>
+  <li><a href="experiment-log.html#experiment-31">Experiment 31</a> · <a href="../000031.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-30">Experiment 30</a></li>
+  <li><a href="experiment-log.html#experiment-29">Experiment 29</a></li>
+  <li><a href="experiment-log.html#experiment-28">Experiment 28</a></li>
+  <li><a href="experiment-log.html#experiment-27">Experiment 27</a></li>
+  <li><a href="experiment-log.html#experiment-26">Experiment 26</a></li>
+  <li><a href="experiment-log.html#experiment-25">Experiment 25</a></li>
+  <li><a href="experiment-log.html#experiment-24">Experiment 24</a></li>
+  <li><a href="experiment-log.html#experiment-23">Experiment 23</a></li>
+  <li><a href="experiment-log.html#experiment-22">Experiment 22</a></li>
+  <li><a href="experiment-log.html#experiment-21">Experiment 21</a> · <a href="../000021.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-20">Experiment 20</a></li>
+  <li><a href="experiment-log.html#experiment-19">Experiment 19</a></li>
+  <li><a href="experiment-log.html#experiment-18">Experiment 18</a></li>
+  <li><a href="experiment-log.html#experiment-17">Experiment 17</a></li>
+  <li><a href="experiment-log.html#experiment-16">Experiment 16</a></li>
+  <li><a href="experiment-log.html#experiment-15">Experiment 15</a></li>
+  <li><a href="experiment-log.html#experiment-14">Experiment 14</a></li>
+  <li><a href="experiment-log.html#experiment-13">Experiment 13</a></li>
+  <li><a href="experiment-log.html#experiment-12">Experiment 12</a></li>
+  <li><a href="experiment-log.html#experiment-11">Experiment 11</a> · <a href="../000011.ipynb">Notebook</a></li>
+  <li><a href="experiment-log.html#experiment-10">Experiment 10</a></li>
+  <li><a href="experiment-log.html#experiment-9">Experiment 9</a></li>
+  <li><a href="experiment-log.html#experiment-8">Experiment 8</a></li>
+  <li><a href="experiment-log.html#experiment-7">Experiment 7</a></li>
+  <li><a href="experiment-log.html#experiment-6">Experiment 6</a></li>
+  <li><a href="experiment-log.html#experiment-5">Experiment 5</a></li>
+  <li><a href="experiment-log.html#experiment-4">Experiment 4</a></li>
+  <li><a href="experiment-log.html#experiment-3">Experiment 3</a></li>
+  <li><a href="experiment-log.html#experiment-2">Experiment 2</a></li>
+  <li><a href="experiment-log.html#experiment-1">Experiment 1</a> · <a href="../000001.ipynb">Notebook</a></li>
 </ul></main></html>

@@ -1,0 +1,26 @@
+{
+  "trial": "20261222T024014Z-071742398",
+  "description": "Stronger voxel false-positive penalty",
+  "config": {
+    "dim": 32768,
+    "source": "baseline",
+    "variant": "grouped16_seed16",
+    "rate": 0.00055,
+    "image_target_interval": 1,
+    "image_target_batch": 2,
+    "image_tversky_fp": 0.58,
+    "field_tversky_fp": 0.75,
+    "image_translation_radius": 1,
+    "image_latent_weight": 1.0,
+    "field_image_code_mix": 0.25,
+    "image_target_sampling": "balanced",
+    "field_boundary_weight": 0.5,
+    "field_encoder_frozen": false,
+    "image_boundary_weight": 0.0,
+    "image_voxel_weight": 1.0,
+    "image_render_weight": 1.0,
+    "field_steps": 11639,
+    "image_steps": 15000
+  },
+  "parent_checkpoint_sha256": "ddab775cf1c5a17db8227c5dfbb7e307f3a5ebd3ad30285761b9ef81dbaede03"
+}

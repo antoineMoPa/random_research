@@ -1,0 +1,32 @@
+{
+  "passed": false,
+  "checks": {
+    "field_iou": true,
+    "image_iou": true,
+    "field_rgb": true,
+    "image_rgb": true
+  },
+  "material_gain": false,
+  "previous": 155,
+  "current_metrics": {
+    "field_voxel_iou": 0.7287706111868223,
+    "field_silhouette_iou": 0.9123414680361748,
+    "image_voxel_iou": 0.2746813694636027,
+    "image_silhouette_iou": 0.6632984851797422,
+    "field_chroma": 0.8063015212183413,
+    "field_rgb_error": 0.08114414524036093,
+    "image_chroma": 0.5852761639120139,
+    "image_rgb_error": 0.09870076833986768
+  },
+  "reference_metrics": {
+    "field_voxel_iou": 0.7287706111868223,
+    "field_silhouette_iou": 0.9123414680361748,
+    "image_voxel_iou": 0.27126362919807434,
+    "image_silhouette_iou": 0.6596077266666625,
+    "field_chroma": 0.8063011350839034,
+    "field_rgb_error": 0.08114411141866308,
+    "image_chroma": 0.5579908091736876,
+    "image_rgb_error": 0.0957010091926334
+  },
+  "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+}

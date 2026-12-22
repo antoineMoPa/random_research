@@ -182,7 +182,8 @@ def architecture_html(out, state, samples):
         if funnel:
             rgb_vector = f'Image feature vector ({image_hidden:,})'
             voxel_vector = f'Voxel feature vector ({field_hidden:,})'
-            image_input = convolution_layers('image_encoder.0', rgb, 2, 'XY', rgb_vector, (64, 32, 16))
+            image_sizes = (64, 32, 16, 16) if 'image_encoder.0.7.weight' in state else (64, 32, 16)
+            image_input = convolution_layers('image_encoder.0', rgb, 2, 'XY', rgb_vector, image_sizes)
             voxel_input = convolution_layers('field_stem', grid, 3, 'XYZ', voxel_vector, (64, 32, 16) if grouped else (64, 32, 16, 8))
         else:
             rgb_vector, voxel_vector = 'Image feature vector (12,288)', 'Voxel feature vector (61,440)'
@@ -212,6 +213,12 @@ def architecture_html(out, state, samples):
                        if image_groups > 1 else 'Linear')
         image_encoder = image_input + layer(image_label, rgb_vector, f'Raw image code ({latent:,})', image_code_key)
         image_encoder += layer('LayerNorm', f'Raw image code ({latent:,})', code, 'image_encoder.2', normalization=True)
+        if 'image_encoder.3.down.weight' in state:
+            rank = state['image_encoder.3.down.weight'].shape[0]
+            image_encoder += layer('Global latent correction · Linear + ReLU', code, f'{rank:,} correction features',
+                                   'image_encoder.3.down')
+            image_encoder += layer('Linear + residual', f'{rank:,} correction features', code, 'image_encoder.3.up',
+                                   note='Add the global correction to the normalized image code.')
         voxel_encoder = voxel_input + layer(f'{field_groups} global channel groups, each {field_hidden//field_groups:,} → {latent//field_groups:,}' if grouped else 'Linear', voxel_vector, f'Raw field code ({latent:,})', field_code_key)
         voxel_encoder += layer('LayerNorm', f'Raw field code ({latent:,})', code, 'field_encoder.1', normalization=True)
         plane_decoder = '' if volume else ''.join((

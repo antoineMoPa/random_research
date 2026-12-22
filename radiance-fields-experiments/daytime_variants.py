@@ -26,7 +26,24 @@ class GroupedProjection(nn.Linear):
         return projected+self.bias.to(projected.dtype)
 
 
+class LatentResidual(nn.Module):
+    """A global image-code correction initialized to preserve the parent code."""
+    def __init__(self, dim):
+        super().__init__()
+        rank = min(256, dim//4)
+        self.down = nn.Linear(dim, rank)
+        self.up = nn.Linear(rank, dim)
+        nn.init.zeros_(self.up.weight)
+        nn.init.zeros_(self.up.bias)
+
+    def forward(self, code):
+        return code + self.up(self.down(code).relu())
+
+
 def build_model(dim, *, variant='grouped8'):
+    extra_image_conv = '_imageconv' in variant
+    extra_latent_mix = '_latentmix' in variant
+    variant = variant.replace('_imageconv', '').replace('_latentmix', '')
     groups={'grouped8':8,'grouped16':16,'grouped16_seed16':16}[variant]
     # Construct only a small temporary latent before creating the new grouped
     # projections. This avoids ever allocating the enormous ungrouped matrices.
@@ -36,8 +53,16 @@ def build_model(dim, *, variant='grouped8'):
     model.field_encoder=nn.Sequential(GroupedProjection(16*16**3,dim,groups),nn.LayerNorm(dim))
     if image_channels!=64:
         model.image_encoder[0][5]=nn.Conv2d(32,image_channels,3,stride=2,padding=1)
+    if extra_image_conv:
+        convolution = nn.Conv2d(image_channels, image_channels, 3, padding=1)
+        nn.init.dirac_(convolution.weight)
+        nn.init.zeros_(convolution.bias)
+        layers = list(model.image_encoder[0].children())
+        model.image_encoder[0] = nn.Sequential(*layers[:-1], convolution, nn.ReLU(), layers[-1])
     model.image_encoder[1]=GroupedProjection(image_channels*16**2,dim,groups)
     model.image_encoder[2]=nn.LayerNorm(dim)
+    if extra_latent_mix:
+        model.image_encoder.append(LatentResidual(dim))
     if variant=='grouped16_seed16':
         seed_channels=max(4,dim//16**3)
         model.planes=nn.Sequential(

@@ -1,0 +1,164 @@
+[
+  {
+    "description": "Frozen voxel path; supervise image voxels every step",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "image_target_interval": 1
+    }
+  },
+  {
+    "description": "Balance single, pair and four-object direct voxel targets every step",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "image_target_interval": 1,
+      "image_target_sampling": "balanced"
+    }
+  },
+  {
+    "description": "Per-scene precision-weighted image Tversky loss with balanced targets",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "image_target_interval": 1,
+      "image_target_sampling": "balanced",
+      "image_tversky_fp": 0.65
+    }
+  },
+  {
+    "description": "Intermediate image Tversky false-positive weight with balanced targets",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "image_target_interval": 1,
+      "image_target_sampling": "balanced",
+      "image_tversky_fp": 0.58
+    }
+  },
+  {
+    "description": "Precision-weighted voxel reconstruction loss",
+    "updates": {
+      "field_steps": 11639,
+      "image_steps": 15000,
+      "field_tversky_fp": 0.65
+    }
+  },
+  {
+    "description": "Recover image accuracy on the precision-trained voxel decoder",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "image_target_interval": 1,
+      "image_target_sampling": "balanced",
+      "image_tversky_fp": 0.58
+    }
+  },
+  {
+    "description": "Voxel decoder continuation with structured image-code mixtures",
+    "updates": {
+      "field_steps": 11639,
+      "image_steps": 15000,
+      "field_image_code_mix": 0.25
+    }
+  },
+  {
+    "description": "Structured image-code decoder adaptation with frozen voxel encoder",
+    "updates": {
+      "field_steps": 11639,
+      "image_steps": 15000,
+      "field_image_code_mix": 0.25,
+      "field_encoder_frozen": true
+    }
+  },
+  {
+    "description": "Global low-rank residual image latent correction",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "variant": "grouped16_seed16_latentmix"
+    }
+  },
+  {
+    "description": "Reduce latent MSE weight to prioritize decoded geometry",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "image_latent_weight": 0.25
+    }
+  },
+  {
+    "description": "Sharpen voxel opacity boundaries with local gradient supervision",
+    "updates": {
+      "field_steps": 11639,
+      "image_steps": 15000,
+      "field_boundary_weight": 0.5
+    }
+  },
+  {
+    "description": "Identity-initialized extra image convolution",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "variant": "grouped16_seed16_imageconv"
+    }
+  },
+  {
+    "description": "Repeat the precision-weighted balanced image recipe on the latest voxel decoder",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 15000,
+      "image_target_interval": 1,
+      "image_target_sampling": "balanced",
+      "image_tversky_fp": 0.58
+    }
+  },
+  {
+    "description": "Double direct image-supervision batch",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "image_target_batch": 4
+    }
+  },
+  {
+    "description": "Small source-image translations with canonical voxel targets",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "image_translation_radius": 2
+    }
+  },
+  {
+    "description": "Lower-rate full pipeline continuation",
+    "updates": {
+      "field_steps": 23278,
+      "image_steps": 15000,
+      "rate": 0.0003
+    }
+  },
+  {
+    "description": "Longer frozen-field image continuation",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 45000,
+      "rate": 0.0003
+    }
+  },
+  {
+    "description": "Stronger voxel false-positive penalty",
+    "updates": {
+      "field_steps": 11639,
+      "image_steps": 15000,
+      "field_tversky_fp": 0.75
+    }
+  },
+  {
+    "description": "Balanced per-scene image overlap loss",
+    "updates": {
+      "field_steps": 0,
+      "image_steps": 30000,
+      "image_tversky_fp": 0.5
+    }
+  }
+]

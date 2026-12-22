@@ -1,0 +1,260 @@
+{
+  "experiment": 157,
+  "checkpoint_sha256": "c41bf7fa8b221abe8bcbb296a29bda3a5520cca71698131ce92107a46e3dec2a",
+  "tensors": {
+    "field_encoder.0.weight": {
+      "offset": 0,
+      "shape": [
+        32768,
+        4096
+      ],
+      "dtype": "float16"
+    },
+    "field_encoder.0.bias": {
+      "offset": 268435456,
+      "shape": [
+        32768
+      ],
+      "dtype": "float32"
+    },
+    "field_encoder.1.weight": {
+      "offset": 268566528,
+      "shape": [
+        32768
+      ],
+      "dtype": "float32"
+    },
+    "field_encoder.1.bias": {
+      "offset": 268697600,
+      "shape": [
+        32768
+      ],
+      "dtype": "float32"
+    },
+    "planes.0.weight": {
+      "offset": 268828672,
+      "shape": [
+        32768,
+        2048
+      ],
+      "dtype": "float16"
+    },
+    "planes.0.bias": {
+      "offset": 403046400,
+      "shape": [
+        32768
+      ],
+      "dtype": "float32"
+    },
+    "planes.3.weight": {
+      "offset": 403177472,
+      "shape": [
+        8,
+        16,
+        4,
+        4,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "planes.3.bias": {
+      "offset": 403210240,
+      "shape": [
+        16
+      ],
+      "dtype": "float32"
+    },
+    "planes.5.weight": {
+      "offset": 403210304,
+      "shape": [
+        16,
+        8,
+        4,
+        4,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "planes.5.bias": {
+      "offset": 403243072,
+      "shape": [
+        8
+      ],
+      "dtype": "float32"
+    },
+    "rgba.0.weight": {
+      "offset": 403243104,
+      "shape": [
+        48,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "rgba.0.bias": {
+      "offset": 403244640,
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "rgba.2.weight": {
+      "offset": 403244832,
+      "shape": [
+        4,
+        48
+      ],
+      "dtype": "float32"
+    },
+    "rgba.2.bias": {
+      "offset": 403245600,
+      "shape": [
+        4
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.1.weight": {
+      "offset": 403245616,
+      "shape": [
+        16,
+        5,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.1.bias": {
+      "offset": 403248496,
+      "shape": [
+        16
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.3.weight": {
+      "offset": 403248560,
+      "shape": [
+        32,
+        16,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.3.bias": {
+      "offset": 403266992,
+      "shape": [
+        32
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.5.weight": {
+      "offset": 403267120,
+      "shape": [
+        128,
+        32,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.0.5.bias": {
+      "offset": 403414576,
+      "shape": [
+        128
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.1.weight": {
+      "offset": 403415088,
+      "shape": [
+        32768,
+        2048
+      ],
+      "dtype": "float16"
+    },
+    "image_encoder.1.bias": {
+      "offset": 537632816,
+      "shape": [
+        32768
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.2.weight": {
+      "offset": 537763888,
+      "shape": [
+        32768
+      ],
+      "dtype": "float32"
+    },
+    "image_encoder.2.bias": {
+      "offset": 537894960,
+      "shape": [
+        32768
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.1.weight": {
+      "offset": 538026032,
+      "shape": [
+        8,
+        7,
+        3,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.1.bias": {
+      "offset": 538032080,
+      "shape": [
+        8
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.3.weight": {
+      "offset": 538032112,
+      "shape": [
+        8,
+        8,
+        3,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.3.bias": {
+      "offset": 538039024,
+      "shape": [
+        8
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.5.weight": {
+      "offset": 538039056,
+      "shape": [
+        16,
+        8,
+        3,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "field_stem.5.bias": {
+      "offset": 538052880,
+      "shape": [
+        16
+      ],
+      "dtype": "float32"
+    }
+  },
+  "config": {
+    "image_field": "latent125",
+    "image_only": true,
+    "image_side": 64,
+    "field_side": 64,
+    "latent_dim": 32768
+  },
+  "experimental": true,
+  "quality_accepted": false,
+  "weight_bytes": 538052944
+}

@@ -17,6 +17,8 @@ from torch.nn import functional as F
 ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'radiance-fields-experiments/data'))
+sys.path.insert(0, str(ROOT / 'scripts'))
+from experiment_retention import publish_experiment, reset_experiment
 from radiance_cycle.backgrounds import PATTERNED_RECIPE, backdrop, source_objects
 from radiance_cycle.core import BACKGROUND, ISO, field_loss, ray_samples, render_field
 from radiance_cycle.image_pose import rotate_fields, translate
@@ -1092,7 +1094,7 @@ def main():
     parser.add_argument('--count', type=int, default=12)
     parser.add_argument('--color-output', action='store_true', help='Opt into the earlier RGB training path')
     parser.add_argument('--steps', type=int, default=500)
-    parser.add_argument('--number', type=int, default=1)
+    parser.add_argument('--number', type=int, help='Reproduce a historical numbered run')
     parser.add_argument('--parent', type=Path)
     parser.add_argument('--diverse-growth', action='store_true', help='Choose new meshes by silhouette diversity')
     parser.add_argument('--adapter', type=int, default=0)
@@ -1185,7 +1187,7 @@ def main():
         parser.error('The overfitting study requires a validation catalog and recovery, with weight averaging disabled')
     if args.source_degradation_probability is None:
         args.source_degradation_probability = DEFAULT_SOURCE_DEGRADATION_PROBABILITY if args.count > 1 else 0.
-    if min(args.count, args.steps, args.number, args.batch_size) < 1 or min(args.grow, args.fine_grow, args.pixel_grow, args.widen_pixel,
+    if min(args.count, args.steps, args.number if args.number is not None else 1, args.batch_size) < 1 or min(args.grow, args.fine_grow, args.pixel_grow, args.widen_pixel,
                                                           args.attention_grow, args.output_grow,
                                                           args.render_weight, args.source_weight, args.field_weight,
                                                           args.silhouette_weight, args.ray_profile_weight,
@@ -1398,9 +1400,16 @@ def main():
             if args.parent_pixel_lr_scale:
                 tuned_block = model.pixel_refinements[-2]
                 tuned_block.requires_grad_(True)
-    directory = HERE / 'data' / f'{args.number:06d}'
+    rolling = args.number is None
+    directory = HERE / 'data' / ('experiment' if rolling else f'{args.number:06d}')
     progress = directory / 'training-progress.pt'
-    directory.mkdir(parents=True, exist_ok=args.sequence_control and progress.is_file())
+    if rolling:
+        if args.parent and args.parent.resolve().is_relative_to(directory.resolve()):
+            parser.error('Use the baseline checkpoint as the parent of a reusable experiment')
+        if not (args.sequence_control and progress.is_file()):
+            reset_experiment(directory)
+    else:
+        directory.mkdir(parents=True, exist_ok=args.sequence_control and progress.is_file())
     images, fields, views, names, ray_teacher, variants = load_training(
         args.count, ROOT / args.source_dataset, parent_names, args.new_object_offset, output_side,
         args.ray_teacher_side, diverse_growth=args.diverse_growth, pool_field_target=args.pool_field_target,
@@ -1770,7 +1779,7 @@ def main():
             gate = previous['silhouette_iou']
             if args.sequence_control:
                 for path in (HERE / 'data').glob('*/recipe.json'):
-                    if int(path.parent.name) >= args.number:
+                    if not path.parent.name.isdecimal() or (args.number is not None and int(path.parent.name) >= args.number):
                         continue
                     prior = json.loads(path.read_text())
                     if args.overfit_study and prior.get('overfit_study'):
@@ -1784,8 +1793,11 @@ def main():
                                          if key in metrics and key in previous}
     (directory/'recipe.json').write_text(json.dumps(recipe,indent=2)); (directory/'scores.json').write_text(json.dumps(metrics,indent=2))
     write_report(directory, metrics)
-    write_notebook(directory, recipe, metrics)
     if args.sequence_control:
         progress.unlink(missing_ok=True)
+    if rolling:
+        publish_experiment(directory, 'standard_report_format.html', accepted=recipe['quality_accepted'])
+    else:
+        write_notebook(directory, recipe, metrics)
     print(json.dumps(dict(recipe=recipe,metrics=metrics),indent=2),flush=True)
 if __name__=='__main__': main()

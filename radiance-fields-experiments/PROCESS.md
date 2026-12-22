@@ -1,19 +1,21 @@
 # Radiance experiment process
 
-1. Copy the latest accepted experiment to the next six-digit notebook. Use its recipe and dataset. For a continuation, start from a compatible retained checkpoint.
+1. Copy the latest accepted experiment to the reusable [experiment](rolling_experiment.py). Use its recipe and dataset. For a continuation, start from a compatible retained checkpoint.
 2. Change the requested axis. Preserve unaffected targets. Reuse compatible weights when widening.
 3. Train within the time limit. Evaluate the same views and canonical and held-out prompts.
 4. Report the change from the parent separately.
-5. Save the recipe, checkpoint, scores, and `standard_report_format` HTML. The `prompt_set` in provenance points to the shared snapshot relative to `data/`.
+5. Save the recipe, checkpoint, scores, and `standard_report_format` [HTML](data/latest.html). The `prompt_set` in provenance points to the shared snapshot relative to `data/`.
 6. Set `quality_accepted` and refresh the local viewer only on a pass.
 
-- After each experiment, remove old `intermediates.pt` files and caches duplicating published viewer weights. Keep datasets and reports.
+- After each experiment, remove old `intermediates.pt` files and caches duplicating published viewer weights. Keep datasets.
 
-## Retention
+Keep only the experiment and baseline; append results to one log, replacing the baseline on acceptance.
 
-After verifying experiment N, prune local training checkpoints older than N−1. Preserve datasets, recipes, scores, reports, and published viewer weights.
+## Retention (historical numbered experiments)
 
-After verifying experiment N, delete report images from N−4 and earlier. Preserve HTML, scores, provenance, datasets, and viewer weights.
+After verifying experiment N, prune local training checkpoints older than N−1. Preserve datasets, recipes, scores, and published viewer weights.
+
+After verifying experiment N, delete report images from N−4 and earlier. Preserve scores, provenance, datasets, and viewer weights.
 
 Train on host CUDA with [run_radiance_gpu.sh](../scripts/run_radiance_gpu.sh).
 

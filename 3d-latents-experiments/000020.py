@@ -1,5 +1,6 @@
 """Train a token at every voxel with shared local attention and global cross-attention."""
 import argparse
+import sys
 from pathlib import Path
 
 import torch
@@ -12,7 +13,10 @@ from image_to_latent import ImageEncoder
 from volume_comparison import comparison
 from model import reconstruction_loss
 
-OUTPUT = ROOT / 'data/3d-latents/000020'
+sys.path.insert(0, str(ROOT / 'scripts'))
+from experiment_retention import publish_experiment, reset_experiment
+
+OUTPUT = ROOT / 'data/3d-latents/experiment'
 VOXEL_ARCHITECTURE = dict(kind='voxel_attention', latent_dim=1024)
 IMAGE_ARCHITECTURE = dict(image_side=128, channels=(32, 64, 96, 160, 256), hidden_dim=512)
 
@@ -62,7 +66,13 @@ def main(argv=None):
     parser.add_argument('--workers', type=int, default=2)
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--report-only', action='store_true')
+    parser.add_argument('--accept', action='store_true', help='Promote the completed reusable experiment after evaluation')
     args = parser.parse_args(argv)
+    rolling = args.output.resolve() == OUTPUT.resolve()
+    if args.accept and not rolling:
+        parser.error('--accept applies to the reusable experiment')
+    if rolling and not args.resume and not args.report_only:
+        reset_experiment(args.output)
     voxel_output = args.output / 'voxel2voxel'
     image_output = args.output / 'image2voxel'
     if args.report_only:
@@ -73,14 +83,14 @@ def main(argv=None):
 
     voxel_checkpoint = voxel_output / 'checkpoint.pt'
     image_checkpoint = image_output / 'checkpoint.pt'
-    if not (args.resume and (voxel_output / 'standard_report_format.html').is_file()):
+    if not (args.resume and voxel_checkpoint.is_file() and (voxel_output / 'standard_report_format.html').is_file()):
         voxel_checkpoint = voxel2voxel(
             voxels=FILLED_VOXELS, output=voxel_output, architecture=VOXEL_ARCHITECTURE,
             epochs=6, batch_size=4, device=args.device, workers=args.workers,
             no_coarse_supervision=True, train_batch=update_voxel_batch,
             resume=args.resume and voxel_checkpoint.is_file(),
         )
-    if not (args.resume and (image_output / 'standard_report_format.html').is_file()):
+    if not (args.resume and image_checkpoint.is_file() and (image_output / 'standard_report_format.html').is_file()):
         image2voxel(
             voxels=FILLED_VOXELS, output=image_output, voxel_checkpoint=voxel_checkpoint,
             architecture=IMAGE_ARCHITECTURE, epochs=20, batch_size=16, device=args.device,
@@ -88,6 +98,8 @@ def main(argv=None):
             resume=args.resume and image_checkpoint.is_file(),
         )
     comparison(args.output, args.device, run='000020')
+    if rolling:
+        publish_experiment(args.output, 'report.html', accepted=args.accept)
 
 
 if __name__ == '__main__':

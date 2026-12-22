@@ -92,8 +92,28 @@ def cache_image_targets(model, corpus, pairs, quads, *, retain_fields=False, cod
     return images, codes
 
 
+def translate_images(rgb, shifts, background):
+    """Translate each source image by integer pixels, filling the uncovered edges."""
+    batch, height, width, _ = rgb.shape
+    dy, dx = shifts.unbind(-1)
+    y = torch.arange(height, device=rgb.device)[None, :, None] - dy[:, None, None]
+    x = torch.arange(width, device=rgb.device)[None, None, :] - dx[:, None, None]
+    valid = (y >= 0) & (y < height) & (x >= 0) & (x < width)
+    translated = rgb[torch.arange(batch, device=rgb.device)[:, None, None],
+                     y.clamp(0, height - 1), x.clamp(0, width - 1)]
+    return torch.where(valid[..., None], translated, background)
+
+
+def balanced_target_ids(counts, offsets, update_index, batch, generator):
+    """Cycle equally across scene groups, sampling a random entry within each group."""
+    groups = (torch.arange(batch, device=counts.device) + update_index * batch) % len(counts)
+    local = (torch.rand(batch, device=counts.device, generator=generator) * counts[groups]).long()
+    return offsets[groups] + local
+
+
 def train_images(model, corpus, pairs, quads, *, extra_loss=None, learning_rate=None, min_rate=None, steps=None,
-                 extra_target_loss=None, target_interval=8, target_batch=2, code_cache=None):
+                 extra_target_loss=None, target_interval=8, target_batch=2, code_cache=None,
+                 translation_radius=0, latent_weight=1.0, target_sampling='uniform'):
     steps = IMAGE_STEPS if steps is None else steps
     learning_rate = IMAGE_LR if learning_rate is None else learning_rate
     min_rate = IMAGE_MIN_LR if min_rate is None else min_rate
@@ -106,6 +126,11 @@ def train_images(model, corpus, pairs, quads, *, extra_loss=None, learning_rate=
     optimizer = torch.optim.AdamW(model.image_encoder.parameters(), lr=learning_rate, fused=True)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=min_rate)
     generator = torch.Generator(device='cuda').manual_seed(SEED)
+    augmentation_generator = torch.Generator(device='cuda').manual_seed(SEED + 1)
+    if target_sampling == 'balanced':
+        target_generator = torch.Generator(device='cuda').manual_seed(SEED + 2)
+        counts = torch.tensor([len(corpus), len(pairs), len(quads)], device='cuda')
+        offsets = counts.cumsum(0) - counts
     background = torch.tensor(BACKGROUND, device='cuda')
     matte = quantize(background)
     history = []
@@ -113,15 +138,25 @@ def train_images(model, corpus, pairs, quads, *, extra_loss=None, learning_rate=
     started = perf_counter()
     for step in range(1, steps + 1):
         ids = torch.randint(len(images), (32,), device='cuda', generator=generator)
+        if extra_target_loss and step % target_interval == 0 and target_sampling == 'balanced':
+            ids[:target_batch] = balanced_target_ids(counts, offsets, step//target_interval-1,
+                                                    target_batch, target_generator)
         pixels = images[ids]
         rgb = torch.where((pixels == matte).all(-1, keepdim=True), background, pixels.float().div(255))
         optimizer.zero_grad(set_to_none=True)
-        code = model.image_code(rgb)
+        source = rgb
+        if translation_radius:
+            shifts = torch.randint(-translation_radius, translation_radius + 1, (len(rgb), 2),
+                                   device=rgb.device, generator=augmentation_generator)
+            source = translate_images(rgb, shifts, background)
+        code = model.image_code(source)
         indices = ids if targets.is_cuda else ids.cpu()
         expected_codes = targets[indices].to(code.device)
         latent_loss = F.mse_loss(code, expected_codes)
         detail = extra_loss(model, code, rgb, step) if extra_loss else None
-        loss = latent_loss + detail if detail is not None else latent_loss
+        loss = latent_weight * latent_loss
+        if detail is not None:
+            loss = loss + detail
         target_detail = None
         if extra_target_loss and step % target_interval == 0:
             selected = ids[:target_batch].tolist()
@@ -176,7 +211,11 @@ def evaluate(model, corpus, out):
             for camera, mask in zip(NOVEL, masks, strict=True):
                 _, opacity = render_field(field, *camera, side=64, return_alpha=True)
                 silhouettes.append(float(iou(opacity >= .5, mask >= .5)[0]))
-            metrics[method] = dict(voxel_iou=float(iou(field[..., 3] >= .5, occupied)[0]),
+            predicted = field[..., 3] >= .5
+            intersection = (predicted & occupied).sum()
+            metrics[method] = dict(voxel_iou=float(iou(predicted, occupied)[0]),
+                                   voxel_precision=float(intersection / predicted.sum().clamp_min(1)),
+                                   voxel_recall=float(intersection / occupied.sum().clamp_min(1)),
                                    silhouette_iou=mean(silhouettes))
         scores.setdefault(group, {})[name] = metrics
         for angle, camera in enumerate((ISO, NOVEL[0])):
@@ -270,6 +309,26 @@ def report(out, number, record, scores, samples, state):
         else:
             cells = ''.join(f'<td>{value:.1%}</td>' for value in values)
         rows.append(f'<tr><th scope="row">{group}</th>{cells}</tr>')
+    precision_report = ''
+    if all('voxel_precision' in result for entries in scores.values() for example in entries.values()
+           for result in example.values()):
+        precision_rows = []
+        for group, entries in scores.items():
+            cells = []
+            for method in ('Image', 'Field'):
+                for metric in ('voxel_precision', 'voxel_recall'):
+                    value = mean(example[method][metric] for example in entries.values())
+                    old_entries = baseline[group] if baseline else {}
+                    if old_entries and all(metric in example[method] for example in old_entries.values()):
+                        old = mean(example[method][metric] for example in old_entries.values())
+                        cells.append(f'<td>{old:.1%} → {value:.1%}</td>')
+                    else:
+                        cells.append(f'<td>{value:.1%}</td>')
+            precision_rows.append(f'<tr><th scope="row">{group}</th>{"".join(cells)}</tr>')
+        precision_report = ('<h2>Voxel precision and recall</h2><p>Macro-averaged occupied-cell precision and recall '
+                            'at the same 0.5 opacity threshold.</p><table><tr><th>Group</th><th>Image precision</th>'
+                            '<th>Image recall</th><th>Voxel precision</th><th>Voxel recall</th></tr>'
+                            + ''.join(precision_rows) + '</table>')
     def image_cell(path, label):
         if path is None:
             return '<td>Image unavailable</td>'
@@ -336,6 +395,7 @@ def report(out, number, record, scores, samples, state):
                   if number in (125, 127, 128) and (out.parent / '128/detail-trace.html').is_file() else '')
     if number in (129, 130, 131, 133, 134):
         trace_link = ' · <a href="detail-trace.html">Layer detail trace</a>'
+    script = f'{number:06}.py' if isinstance(number, int) else 'rolling_experiment.py'
     page = f'''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{number} · Image and voxel reconstruction</title>
@@ -344,7 +404,7 @@ td,th{{text-align:left;padding:.35rem}}.scroll{{overflow:auto}}.views{{width:100
 img{{width:100%}}
 {ARCHITECTURE_CSS}</style>
 <main><h1>{number} · Image and voxel reconstruction</h1>
-<p><a href="../../{number:06}.py">Training script</a> · {viewer}<a href="voxel-scores.json">Per-scene scores</a>{trace_link}</p>
+<p><a href="../../{script}">Training script</a> · {viewer}<a href="voxel-scores.json">Per-scene scores</a>{trace_link}</p>
 {architecture}
 <p>The voxel autoencoder trained for {record['field_steps']:,} steps on {record['training_entries']:,} fields.
 The image encoder then trained for {record['image_steps']:,} steps to predict the voxel encoder's
@@ -358,6 +418,7 @@ opacity ≥ 0.5. Silhouette IoU averages three novel output views.{comparison}</
 <table><tr><th>Group</th><th>Image voxel IoU ↑</th><th>Field voxel IoU ↑</th>
 <th>Image silhouette IoU ↑</th><th>Field silhouette IoU ↑</th></tr>{''.join(rows)}</table>
 {color_report}
+{precision_report}
 {''.join(renders)}</main></html>'''
     pending = out / 'index.pending'
     pending.write_text(embed_report_images(page, out), encoding='utf-8')
@@ -367,7 +428,9 @@ opacity ≥ 0.5. Silhouette IoU averages three novel output views.{comparison}</
 def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_kind=None,
          host_cache=False, extra_field_loss=None, extra_image_loss=None, color_supervision=None,
          learning_rate_scale=1.0, record_extra=None, field_steps_override=None, image_steps_override=None,
-         extra_image_target_loss=None, image_target_interval=8, image_target_batch=2):
+         extra_image_target_loss=None, image_target_interval=8, image_target_batch=2,
+         image_translation_radius=0, image_latent_weight=1.0, field_image_code_mix=0.0,
+         image_target_sampling='uniform', field_encoder_frozen=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--initialize-from', type=int, help='Warm-start both stages from a full checkpoint')
     reports = parser.add_mutually_exclusive_group()
@@ -397,7 +460,10 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
     assert total == reference['total_entries'] and field_steps == reference['field_steps']
     field_steps = field_steps if field_steps_override is None else field_steps_override
     image_steps = IMAGE_STEPS if image_steps_override is None else image_steps_override
-    assert field_steps > 0 and image_steps > 0
+    assert field_steps >= 0 and image_steps > 0
+    if field_steps == 0:
+        if not record_extra or not record_extra.get('parent_experiment'):
+            parser.error('A frozen field stage requires a compatible parent experiment')
     field_rates = {key: value * learning_rate_scale for key, value in reference['learning_rates'].items()}
     torch.manual_seed(SEED)
     torch.set_float32_matmul_precision('high')
@@ -437,18 +503,26 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
                 record.update(initialization='full_pipeline', parent_experiment=args.initialize_from)
             model.cuda()
             model.image_encoder.requires_grad_(False)
+            if field_encoder_frozen:
+                model.field_stem.requires_grad_(False)
+                model.field_encoder.requires_grad_(False)
             if host_cache:
-                model.image_encoder.cpu()
+                if not field_image_code_mix:
+                    model.image_encoder.cpu()
                 record['field_cache'] = 'host'
             if color_supervision:
                 record['color_supervision'] = color_supervision
-            print(f'Voxel stage · {field_steps:,} steps · {dim:,} latent values', flush=True)
             if encoder_kind:
                 record['encoder'] = encoder_kind
-            field_history, record['field_training_seconds'] = scenes.fit(
-                model, corpus, pairs, quads, field_steps, field_rates,
-                encode=model.encode if encoder_kind else None, host_cache=host_cache,
-                extra_loss=extra_field_loss)
+            if field_steps:
+                print(f'Voxel stage · {field_steps:,} steps · {dim:,} latent values', flush=True)
+                field_history, record['field_training_seconds'] = scenes.fit(
+                    model, corpus, pairs, quads, field_steps, field_rates,
+                    encode=model.encode if encoder_kind else None, host_cache=host_cache,
+                    extra_loss=extra_field_loss, image_code_mix=field_image_code_mix)
+            else:
+                print('Voxel stage · retaining the compatible parent weights unchanged', flush=True)
+                field_history, record['field_training_seconds'] = [], 0.0
             save_checkpoint(intermediate, state=model.state_dict(), record=record, field_history=field_history)
         print(f'Image stage · {record["image_steps"]:,} steps', flush=True)
         model.image_encoder.cuda()
@@ -458,7 +532,9 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
                 model, corpus, pairs, quads, extra_loss=extra_image_loss,
                 learning_rate=record['image_lr'], min_rate=record['image_min_lr'], steps=record['image_steps'],
                 extra_target_loss=extra_image_target_loss, target_interval=image_target_interval,
-                target_batch=image_target_batch, code_cache=code_cache)
+                target_batch=image_target_batch, code_cache=code_cache,
+                translation_radius=image_translation_radius, latent_weight=image_latent_weight,
+                target_sampling=image_target_sampling)
         finally:
             if code_cache is not None:
                 code_cache.unlink(missing_ok=True)

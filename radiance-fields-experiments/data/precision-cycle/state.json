@@ -1,0 +1,1020 @@
+{
+  "deadline": 1797887377.0,
+  "status": "Completed eight-hour research window",
+  "accepted": 166,
+  "rows": [
+    {
+      "number": 154,
+      "description": "Accepted baseline at start",
+      "metrics": {
+        "field_voxel_iou": 0.7196793307860693,
+        "field_silhouette_iou": 0.9094242105881373,
+        "image_voxel_iou": 0.2641947626446684,
+        "image_silhouette_iou": 0.6738791958325439,
+        "field_chroma": 0.8079370390623808,
+        "field_rgb_error": 0.08177552219140459,
+        "image_chroma": 0.5369814960286021,
+        "image_rgb_error": 0.09290009585589501,
+        "field_voxel_precision": 0.7602314725518227,
+        "field_voxel_recall": 0.9311159228285154,
+        "image_voxel_precision": 0.3195045857379834,
+        "image_voxel_recall": 0.5965768943230311
+      },
+      "status": "Reference"
+    },
+    {
+      "number": 155,
+      "source": 154,
+      "description": "More frequent direct image voxel supervision",
+      "status": "Accepted and promoted locally",
+      "metrics": {
+        "field_voxel_iou": 0.7287706111868223,
+        "field_silhouette_iou": 0.9123414680361748,
+        "image_voxel_iou": 0.27126362919807434,
+        "image_silhouette_iou": 0.6596077266666625,
+        "field_chroma": 0.8063011350839034,
+        "field_rgb_error": 0.08114411141866308,
+        "image_chroma": 0.5579908091736876,
+        "image_rgb_error": 0.0957010091926334,
+        "field_voxel_precision": 0.7697675774494807,
+        "field_voxel_recall": 0.9319898560643196,
+        "image_voxel_precision": 0.317849679539601,
+        "image_voxel_recall": 0.6357705630362034
+      },
+      "precision_result": 0,
+      "minutes": 29.861729296900254,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": true,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": true,
+        "previous": 154,
+        "current_metrics": {
+          "field_voxel_iou": 0.7287706111868223,
+          "field_silhouette_iou": 0.9123414680361748,
+          "image_voxel_iou": 0.27126362919807434,
+          "image_silhouette_iou": 0.6596077266666625,
+          "field_chroma": 0.8063011350839034,
+          "field_rgb_error": 0.08114411141866308,
+          "image_chroma": 0.5579908091736876,
+          "image_rgb_error": 0.0957010091926334
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7196793307860693,
+          "field_silhouette_iou": 0.9094242105881373,
+          "image_voxel_iou": 0.2641947626446684,
+          "image_silhouette_iou": 0.6738791958325439,
+          "field_chroma": 0.8079370390623808,
+          "field_rgb_error": 0.08177552219140459,
+          "image_chroma": 0.5369814960286021,
+          "image_rgb_error": 0.09290009585589501
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "viewer_verification": 0,
+      "pruned_bytes": 1077705916
+    },
+    {
+      "number": 156,
+      "source": 155,
+      "description": "Frozen voxel path; supervise image voxels every step",
+      "config": {
+        "dim": 32768,
+        "source": 155,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 1,
+        "image_target_batch": 2,
+        "image_tversky_fp": null,
+        "field_tversky_fp": null,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_steps": 0,
+        "image_steps": 30000
+      },
+      "status": "Completed; acceptance gate failed",
+      "failure_before_training": "Obsolete zero-valued field_latent_noise argument in the waiting controller; corrected before retry.",
+      "retries": 1,
+      "metrics": {
+        "field_voxel_iou": 0.7287706111868223,
+        "field_silhouette_iou": 0.9123414680361748,
+        "image_voxel_iou": 0.2736161605765422,
+        "image_silhouette_iou": 0.6523041915562418,
+        "field_chroma": 0.8063011350839034,
+        "field_rgb_error": 0.08114411141866308,
+        "image_chroma": 0.5853373066157751,
+        "image_rgb_error": 0.09680787303563579,
+        "field_voxel_precision": 0.7697461495796839,
+        "field_voxel_recall": 0.9320201451579729,
+        "image_voxel_precision": 0.31990700711806613,
+        "image_voxel_recall": 0.6418134259680907
+      },
+      "minutes": 20.441090014150056,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": false,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": false,
+        "previous": 155,
+        "current_metrics": {
+          "field_voxel_iou": 0.7287706111868223,
+          "field_silhouette_iou": 0.9123414680361748,
+          "image_voxel_iou": 0.2736161605765422,
+          "image_silhouette_iou": 0.6523041915562418,
+          "field_chroma": 0.8063011350839034,
+          "field_rgb_error": 0.08114411141866308,
+          "image_chroma": 0.5853373066157751,
+          "image_rgb_error": 0.09680787303563579
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7287706111868223,
+          "field_silhouette_iou": 0.9123414680361748,
+          "image_voxel_iou": 0.27126362919807434,
+          "image_silhouette_iou": 0.6596077266666625,
+          "field_chroma": 0.8063011350839034,
+          "field_rgb_error": 0.08114411141866308,
+          "image_chroma": 0.5579908091736876,
+          "image_rgb_error": 0.0957010091926334
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "pruned_bytes": 1077949282
+    },
+    {
+      "number": 157,
+      "source": 155,
+      "description": "Balance single, pair and four-object direct voxel targets every step",
+      "config": {
+        "dim": 32768,
+        "source": 155,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 1,
+        "image_target_batch": 2,
+        "image_tversky_fp": null,
+        "field_tversky_fp": null,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.0,
+        "field_steps": 0,
+        "image_steps": 30000,
+        "image_target_sampling": "balanced"
+      },
+      "status": "Completed; acceptance gate failed",
+      "metrics": {
+        "field_voxel_iou": 0.7287706111868223,
+        "field_silhouette_iou": 0.9123414680361748,
+        "image_voxel_iou": 0.2746813694636027,
+        "image_silhouette_iou": 0.6632984851797422,
+        "field_chroma": 0.8063015212183413,
+        "field_rgb_error": 0.08114414524036093,
+        "image_chroma": 0.5852761639120139,
+        "image_rgb_error": 0.09870076833986768,
+        "field_voxel_precision": 0.7697461495796839,
+        "field_voxel_recall": 0.9320201451579729,
+        "image_voxel_precision": 0.3262667159239451,
+        "image_voxel_recall": 0.6267560161650181
+      },
+      "minutes": 20.45832434366651,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": false,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": false,
+        "previous": 155,
+        "current_metrics": {
+          "field_voxel_iou": 0.7287706111868223,
+          "field_silhouette_iou": 0.9123414680361748,
+          "image_voxel_iou": 0.2746813694636027,
+          "image_silhouette_iou": 0.6632984851797422,
+          "field_chroma": 0.8063015212183413,
+          "field_rgb_error": 0.08114414524036093,
+          "image_chroma": 0.5852761639120139,
+          "image_rgb_error": 0.09870076833986768
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7287706111868223,
+          "field_silhouette_iou": 0.9123414680361748,
+          "image_voxel_iou": 0.27126362919807434,
+          "image_silhouette_iou": 0.6596077266666625,
+          "field_chroma": 0.8063011350839034,
+          "field_rgb_error": 0.08114411141866308,
+          "image_chroma": 0.5579908091736876,
+          "image_rgb_error": 0.0957010091926334
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "pruned_bytes": 3238956
+    },
+    {
+      "number": 158,
+      "source": 155,
+      "description": "Per-scene precision-weighted image Tversky loss with balanced targets",
+      "config": {
+        "dim": 32768,
+        "source": 155,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 1,
+        "image_target_batch": 2,
+        "image_tversky_fp": 0.65,
+        "field_tversky_fp": null,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.0,
+        "field_steps": 0,
+        "image_steps": 30000,
+        "image_target_sampling": "balanced"
+      },
+      "status": "Completed; acceptance gate failed",
+      "metrics": {
+        "field_voxel_iou": 0.7287706111868223,
+        "field_silhouette_iou": 0.9123414680361748,
+        "image_voxel_iou": 0.27387950755655766,
+        "image_silhouette_iou": 0.6752460507882966,
+        "field_chroma": 0.8063014642052029,
+        "field_rgb_error": 0.08114412491482136,
+        "image_chroma": 0.6042976047357788,
+        "image_rgb_error": 0.09999277492110178,
+        "field_voxel_precision": 0.7697461495796839,
+        "field_voxel_recall": 0.9320201451579729,
+        "image_voxel_precision": 0.34278979276617366,
+        "image_voxel_recall": 0.5722211798032125
+      },
+      "minutes": 21.21980291433283,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": false,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": false,
+        "previous": 155,
+        "current_metrics": {
+          "field_voxel_iou": 0.7287706111868223,
+          "field_silhouette_iou": 0.9123414680361748,
+          "image_voxel_iou": 0.27387950755655766,
+          "image_silhouette_iou": 0.6752460507882966,
+          "field_chroma": 0.8063014642052029,
+          "field_rgb_error": 0.08114412491482136,
+          "image_chroma": 0.6042976047357788,
+          "image_rgb_error": 0.09999277492110178
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7287706111868223,
+          "field_silhouette_iou": 0.9123414680361748,
+          "image_voxel_iou": 0.27126362919807434,
+          "image_silhouette_iou": 0.6596077266666625,
+          "field_chroma": 0.8063011350839034,
+          "field_rgb_error": 0.08114411141866308,
+          "image_chroma": 0.5579908091736876,
+          "image_rgb_error": 0.0957010091926334
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "pruned_bytes": 1078197365
+    },
+    {
+      "number": 159,
+      "source": 155,
+      "description": "Intermediate image Tversky false-positive weight with balanced targets",
+      "config": {
+        "dim": 32768,
+        "source": 155,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 1,
+        "image_target_batch": 2,
+        "image_tversky_fp": 0.58,
+        "field_tversky_fp": null,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.0,
+        "field_steps": 0,
+        "image_steps": 30000,
+        "image_target_sampling": "balanced"
+      },
+      "status": "Completed; acceptance gate failed",
+      "metrics": {
+        "field_voxel_iou": 0.7287706111868223,
+        "field_silhouette_iou": 0.9123414680361748,
+        "image_voxel_iou": 0.27580220128099125,
+        "image_silhouette_iou": 0.6706786958707703,
+        "field_chroma": 0.806301026240639,
+        "field_rgb_error": 0.0811441174350228,
+        "image_chroma": 0.5942403279528345,
+        "image_rgb_error": 0.09906398776445446,
+        "field_voxel_precision": 0.7697461495796839,
+        "field_voxel_recall": 0.9320201451579729,
+        "image_voxel_precision": 0.33474324829876423,
+        "image_voxel_recall": 0.6038459291060766
+      },
+      "minutes": 20.98475747741565,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": false,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": false,
+        "previous": 155,
+        "current_metrics": {
+          "field_voxel_iou": 0.7287706111868223,
+          "field_silhouette_iou": 0.9123414680361748,
+          "image_voxel_iou": 0.27580220128099125,
+          "image_silhouette_iou": 0.6706786958707703,
+          "field_chroma": 0.806301026240639,
+          "field_rgb_error": 0.0811441174350228,
+          "image_chroma": 0.5942403279528345,
+          "image_rgb_error": 0.09906398776445446
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7287706111868223,
+          "field_silhouette_iou": 0.9123414680361748,
+          "image_voxel_iou": 0.27126362919807434,
+          "image_silhouette_iou": 0.6596077266666625,
+          "field_chroma": 0.8063011350839034,
+          "field_rgb_error": 0.08114411141866308,
+          "image_chroma": 0.5579908091736876,
+          "image_rgb_error": 0.0957010091926334
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "pruned_bytes": 1074938285
+    },
+    {
+      "number": 160,
+      "source": 155,
+      "description": "Precision-weighted voxel reconstruction loss",
+      "config": {
+        "dim": 32768,
+        "source": 155,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 2,
+        "image_target_batch": 2,
+        "image_tversky_fp": null,
+        "field_tversky_fp": 0.65,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.0,
+        "field_steps": 11639,
+        "image_steps": 15000
+      },
+      "status": "Accepted and promoted locally",
+      "metrics": {
+        "field_voxel_iou": 0.7541990329821905,
+        "field_silhouette_iou": 0.9206398899356524,
+        "image_voxel_iou": 0.2617655871436,
+        "image_silhouette_iou": 0.6601554921103848,
+        "field_chroma": 0.8088006776474093,
+        "field_rgb_error": 0.08279932409093,
+        "image_chroma": 0.5455442915630081,
+        "image_rgb_error": 0.09909965103747798,
+        "field_voxel_precision": 0.8217858771483103,
+        "field_voxel_recall": 0.9016108314196268,
+        "image_voxel_precision": 0.3213285468518734,
+        "image_voxel_recall": 0.5755694371958574
+      },
+      "minutes": 30.459546073832705,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": true,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": true,
+        "previous": 155,
+        "current_metrics": {
+          "field_voxel_iou": 0.7541990329821905,
+          "field_silhouette_iou": 0.9206398899356524,
+          "image_voxel_iou": 0.2617655871436,
+          "image_silhouette_iou": 0.6601554921103848,
+          "field_chroma": 0.8088006776474093,
+          "field_rgb_error": 0.08279932409093,
+          "image_chroma": 0.5455442915630081,
+          "image_rgb_error": 0.09909965103747798
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7287706111868223,
+          "field_silhouette_iou": 0.9123414680361748,
+          "image_voxel_iou": 0.27126362919807434,
+          "image_silhouette_iou": 0.6596077266666625,
+          "field_chroma": 0.8063011350839034,
+          "field_rgb_error": 0.08114411141866308,
+          "image_chroma": 0.5579908091736876,
+          "image_rgb_error": 0.0957010091926334
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "viewer_verification": 0,
+      "pruned_bytes": 2156575494
+    },
+    {
+      "number": 161,
+      "source": 160,
+      "description": "Recover image accuracy on the precision-trained voxel decoder",
+      "config": {
+        "dim": 32768,
+        "source": 160,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 1,
+        "image_target_batch": 2,
+        "image_tversky_fp": 0.58,
+        "field_tversky_fp": 0.65,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.0,
+        "field_steps": 0,
+        "image_steps": 30000,
+        "image_target_sampling": "balanced"
+      },
+      "status": "Completed; acceptance gate failed",
+      "metrics": {
+        "field_voxel_iou": 0.7541990329821905,
+        "field_silhouette_iou": 0.9206398899356524,
+        "image_voxel_iou": 0.26446347621579963,
+        "image_silhouette_iou": 0.6674091228180461,
+        "field_chroma": 0.8088006776474093,
+        "field_rgb_error": 0.0827993427904264,
+        "image_chroma": 0.5916564148071263,
+        "image_rgb_error": 0.10012546345807503,
+        "field_voxel_precision": 0.8217858771483103,
+        "field_voxel_recall": 0.9016108314196268,
+        "image_voxel_precision": 0.3322505485266447,
+        "image_voxel_recall": 0.5583184162775675
+      },
+      "minutes": 20.781740367150633,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": false,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": false,
+        "previous": 160,
+        "current_metrics": {
+          "field_voxel_iou": 0.7541990329821905,
+          "field_silhouette_iou": 0.9206398899356524,
+          "image_voxel_iou": 0.26446347621579963,
+          "image_silhouette_iou": 0.6674091228180461,
+          "field_chroma": 0.8088006776474093,
+          "field_rgb_error": 0.0827993427904264,
+          "image_chroma": 0.5916564148071263,
+          "image_rgb_error": 0.10012546345807503
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7541990329821905,
+          "field_silhouette_iou": 0.9206398899356524,
+          "image_voxel_iou": 0.2617655871436,
+          "image_silhouette_iou": 0.6601554921103848,
+          "field_chroma": 0.8088006776474093,
+          "field_rgb_error": 0.08279932409093,
+          "image_chroma": 0.5455442915630081,
+          "image_rgb_error": 0.09909965103747798
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "pruned_bytes": 1078307837
+    },
+    {
+      "number": 162,
+      "source": 160,
+      "description": "Voxel decoder continuation with structured image-code mixtures",
+      "config": {
+        "dim": 32768,
+        "source": 160,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 2,
+        "image_target_batch": 2,
+        "image_tversky_fp": null,
+        "field_tversky_fp": 0.65,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.25,
+        "field_steps": 11639,
+        "image_steps": 15000
+      },
+      "status": "Accepted and promoted locally",
+      "metrics": {
+        "field_voxel_iou": 0.7620934347311655,
+        "field_silhouette_iou": 0.9209978928168615,
+        "image_voxel_iou": 0.26300713202605647,
+        "image_silhouette_iou": 0.6672109096414514,
+        "field_chroma": 0.8279735003800496,
+        "field_rgb_error": 0.08611556603577232,
+        "image_chroma": 0.5343246827630893,
+        "image_rgb_error": 0.09947152149951671,
+        "field_voxel_precision": 0.8266862109303474,
+        "field_voxel_recall": 0.907106248040994,
+        "image_voxel_precision": 0.3193144941081603,
+        "image_voxel_recall": 0.5894132678707441
+      },
+      "minutes": 31.038208406967655,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": true,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": true,
+        "previous": 160,
+        "current_metrics": {
+          "field_voxel_iou": 0.7620934347311655,
+          "field_silhouette_iou": 0.9209978928168615,
+          "image_voxel_iou": 0.26300713202605647,
+          "image_silhouette_iou": 0.6672109096414514,
+          "field_chroma": 0.8279735003800496,
+          "field_rgb_error": 0.08611556603577232,
+          "image_chroma": 0.5343246827630893,
+          "image_rgb_error": 0.09947152149951671
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7541990329821905,
+          "field_silhouette_iou": 0.9206398899356524,
+          "image_voxel_iou": 0.2617655871436,
+          "image_silhouette_iou": 0.6601554921103848,
+          "field_chroma": 0.8088006776474093,
+          "field_rgb_error": 0.08279932409093,
+          "image_chroma": 0.5455442915630081,
+          "image_rgb_error": 0.09909965103747798
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "viewer_verification": 0,
+      "pruned_bytes": 1078296717
+    },
+    {
+      "number": 163,
+      "source": 162,
+      "description": "Structured image-code decoder adaptation with frozen voxel encoder",
+      "config": {
+        "dim": 32768,
+        "source": 162,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 2,
+        "image_target_batch": 2,
+        "image_tversky_fp": null,
+        "field_tversky_fp": 0.65,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.25,
+        "image_target_sampling": "uniform",
+        "field_boundary_weight": 0.0,
+        "field_steps": 11639,
+        "image_steps": 15000,
+        "field_encoder_frozen": true
+      },
+      "status": "Completed; acceptance gate failed",
+      "metrics": {
+        "field_voxel_iou": 0.7657480041186014,
+        "field_silhouette_iou": 0.9212081780036291,
+        "image_voxel_iou": 0.26117278914898634,
+        "image_silhouette_iou": 0.667227626674705,
+        "field_chroma": 0.8316941022387018,
+        "field_rgb_error": 0.08479330049857865,
+        "image_chroma": 0.5250256120672693,
+        "image_rgb_error": 0.10031183280196844,
+        "field_voxel_precision": 0.8290667062004408,
+        "field_voxel_recall": 0.9092974985639254,
+        "image_voxel_precision": 0.3196969795972109,
+        "image_voxel_recall": 0.5808995800713698
+      },
+      "minutes": 21.74184630396776,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": false,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": false,
+        "previous": 162,
+        "current_metrics": {
+          "field_voxel_iou": 0.7657480041186014,
+          "field_silhouette_iou": 0.9212081780036291,
+          "image_voxel_iou": 0.26117278914898634,
+          "image_silhouette_iou": 0.667227626674705,
+          "field_chroma": 0.8316941022387018,
+          "field_rgb_error": 0.08479330049857865,
+          "image_chroma": 0.5250256120672693,
+          "image_rgb_error": 0.10031183280196844
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7620934347311655,
+          "field_silhouette_iou": 0.9209978928168615,
+          "image_voxel_iou": 0.26300713202605647,
+          "image_silhouette_iou": 0.6672109096414514,
+          "field_chroma": 0.8279735003800496,
+          "field_rgb_error": 0.08611556603577232,
+          "image_chroma": 0.5343246827630893,
+          "image_rgb_error": 0.09947152149951671
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "pruned_bytes": 1078301723
+    },
+    {
+      "number": 164,
+      "source": 162,
+      "description": "Global low-rank residual image latent correction",
+      "config": {
+        "dim": 32768,
+        "source": 162,
+        "variant": "grouped16_seed16_latentmix",
+        "rate": 0.00055,
+        "image_target_interval": 2,
+        "image_target_batch": 2,
+        "image_tversky_fp": null,
+        "field_tversky_fp": 0.65,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.25,
+        "image_target_sampling": "uniform",
+        "field_boundary_weight": 0.0,
+        "field_encoder_frozen": false,
+        "field_steps": 0,
+        "image_steps": 30000
+      },
+      "status": "Completed; acceptance gate failed",
+      "metrics": {
+        "field_voxel_iou": 0.7620934347311655,
+        "field_silhouette_iou": 0.9209978928168615,
+        "image_voxel_iou": 0.2643765223522981,
+        "image_silhouette_iou": 0.6612056895262666,
+        "field_chroma": 0.8279735003800496,
+        "field_rgb_error": 0.0861155362791824,
+        "image_chroma": 0.5386997284772603,
+        "image_rgb_error": 0.09806711883089629,
+        "field_voxel_precision": 0.8266862109303474,
+        "field_voxel_recall": 0.907106248040994,
+        "image_voxel_precision": 0.3180056903511286,
+        "image_voxel_recall": 0.6020561108986536
+      },
+      "minutes": 19.739761810868124,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": false,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": false,
+        "previous": 162,
+        "current_metrics": {
+          "field_voxel_iou": 0.7620934347311655,
+          "field_silhouette_iou": 0.9209978928168615,
+          "image_voxel_iou": 0.2643765223522981,
+          "image_silhouette_iou": 0.6612056895262666,
+          "field_chroma": 0.8279735003800496,
+          "field_rgb_error": 0.0861155362791824,
+          "image_chroma": 0.5386997284772603,
+          "image_rgb_error": 0.09806711883089629
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7620934347311655,
+          "field_silhouette_iou": 0.9209978928168615,
+          "image_voxel_iou": 0.26300713202605647,
+          "image_silhouette_iou": 0.6672109096414514,
+          "field_chroma": 0.8279735003800496,
+          "field_rgb_error": 0.08611556603577232,
+          "image_chroma": 0.5343246827630893,
+          "image_rgb_error": 0.09947152149951671
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "pruned_bytes": 3356342
+    },
+    {
+      "number": 165,
+      "source": 162,
+      "description": "Reduce latent MSE weight to prioritize decoded geometry",
+      "config": {
+        "dim": 32768,
+        "source": 162,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 2,
+        "image_target_batch": 2,
+        "image_tversky_fp": null,
+        "field_tversky_fp": 0.65,
+        "image_translation_radius": 0,
+        "image_latent_weight": 0.25,
+        "field_image_code_mix": 0.25,
+        "image_target_sampling": "uniform",
+        "field_boundary_weight": 0.0,
+        "field_encoder_frozen": false,
+        "field_steps": 0,
+        "image_steps": 30000
+      },
+      "status": "Completed; acceptance gate failed",
+      "metrics": {
+        "field_voxel_iou": 0.7620934347311655,
+        "field_silhouette_iou": 0.9209978928168615,
+        "image_voxel_iou": 0.26363666479786235,
+        "image_silhouette_iou": 0.651507553540998,
+        "field_chroma": 0.8279735003800496,
+        "field_rgb_error": 0.0861155362791824,
+        "image_chroma": 0.5586029811073905,
+        "image_rgb_error": 0.09984196762904486,
+        "field_voxel_precision": 0.8266862109303474,
+        "field_voxel_recall": 0.907106248040994,
+        "image_voxel_precision": 0.3151228471348683,
+        "image_voxel_recall": 0.6090420397619406
+      },
+      "minutes": 17.70386060946621,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": false,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": false,
+        "previous": 162,
+        "current_metrics": {
+          "field_voxel_iou": 0.7620934347311655,
+          "field_silhouette_iou": 0.9209978928168615,
+          "image_voxel_iou": 0.26363666479786235,
+          "image_silhouette_iou": 0.651507553540998,
+          "field_chroma": 0.8279735003800496,
+          "field_rgb_error": 0.0861155362791824,
+          "image_chroma": 0.5586029811073905,
+          "image_rgb_error": 0.09984196762904486
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7620934347311655,
+          "field_silhouette_iou": 0.9209978928168615,
+          "image_voxel_iou": 0.26300713202605647,
+          "image_silhouette_iou": 0.6672109096414514,
+          "field_chroma": 0.8279735003800496,
+          "field_rgb_error": 0.08611556603577232,
+          "image_chroma": 0.5343246827630893,
+          "image_rgb_error": 0.09947152149951671
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "pruned_bytes": 1078335931
+    },
+    {
+      "number": 166,
+      "source": 162,
+      "description": "Sharpen voxel opacity boundaries with local gradient supervision",
+      "config": {
+        "dim": 32768,
+        "source": 162,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 2,
+        "image_target_batch": 2,
+        "image_tversky_fp": null,
+        "field_tversky_fp": 0.65,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.25,
+        "image_target_sampling": "uniform",
+        "field_boundary_weight": 0.5,
+        "field_encoder_frozen": false,
+        "field_steps": 11639,
+        "image_steps": 15000
+      },
+      "status": "Accepted and promoted locally",
+      "metrics": {
+        "field_voxel_iou": 0.7695977613329887,
+        "field_silhouette_iou": 0.9207558929920197,
+        "image_voxel_iou": 0.2646067390839259,
+        "image_silhouette_iou": 0.6724496769408385,
+        "field_chroma": 0.806250705383718,
+        "field_rgb_error": 0.08521848712735773,
+        "image_chroma": 0.5236788115099721,
+        "image_rgb_error": 0.10122086963182012,
+        "field_voxel_precision": 0.8222576156258583,
+        "field_voxel_recall": 0.9234756579001745,
+        "image_voxel_precision": 0.31733819656074047,
+        "image_voxel_recall": 0.6072335367401441
+      },
+      "minutes": 30.75007378096731,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": true,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": true,
+        "previous": 162,
+        "current_metrics": {
+          "field_voxel_iou": 0.7695977613329887,
+          "field_silhouette_iou": 0.9207558929920197,
+          "image_voxel_iou": 0.2646067390839259,
+          "image_silhouette_iou": 0.6724496769408385,
+          "field_chroma": 0.806250705383718,
+          "field_rgb_error": 0.08521848712735773,
+          "image_chroma": 0.5236788115099721,
+          "image_rgb_error": 0.10122086963182012
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7620934347311655,
+          "field_silhouette_iou": 0.9209978928168615,
+          "image_voxel_iou": 0.26300713202605647,
+          "image_silhouette_iou": 0.6672109096414514,
+          "field_chroma": 0.8279735003800496,
+          "field_rgb_error": 0.08611556603577232,
+          "image_chroma": 0.5343246827630893,
+          "image_rgb_error": 0.09947152149951671
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "viewer_verification": 0,
+      "pruned_bytes": 2220498700
+    },
+    {
+      "number": 167,
+      "source": 166,
+      "description": "Identity-initialized extra image convolution (short remaining-budget image continuation)",
+      "config": {
+        "dim": 32768,
+        "source": 166,
+        "variant": "grouped16_seed16_imageconv",
+        "rate": 0.00055,
+        "image_target_interval": 2,
+        "image_target_batch": 2,
+        "image_tversky_fp": null,
+        "field_tversky_fp": 0.65,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.25,
+        "image_target_sampling": "uniform",
+        "field_boundary_weight": 0.5,
+        "field_encoder_frozen": false,
+        "field_steps": 0,
+        "image_steps": 15000
+      },
+      "status": "Completed; acceptance gate failed",
+      "metrics": {
+        "field_voxel_iou": 0.7695977613329887,
+        "field_silhouette_iou": 0.9207558929920197,
+        "image_voxel_iou": 0.26385504721353453,
+        "image_silhouette_iou": 0.676616818540626,
+        "field_chroma": 0.8062508116354761,
+        "field_rgb_error": 0.08521849916007716,
+        "image_chroma": 0.5296979903283975,
+        "image_rgb_error": 0.10143173425906962,
+        "field_voxel_precision": 0.8222576156258583,
+        "field_voxel_recall": 0.9234756579001745,
+        "image_voxel_precision": 0.31878501549363136,
+        "image_voxel_recall": 0.6002768712739149
+      },
+      "minutes": 9.074665350315627,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": false,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": false,
+        "previous": 166,
+        "current_metrics": {
+          "field_voxel_iou": 0.7695977613329887,
+          "field_silhouette_iou": 0.9207558929920197,
+          "image_voxel_iou": 0.26385504721353453,
+          "image_silhouette_iou": 0.676616818540626,
+          "field_chroma": 0.8062508116354761,
+          "field_rgb_error": 0.08521849916007716,
+          "image_chroma": 0.5296979903283975,
+          "image_rgb_error": 0.10143173425906962
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7695977613329887,
+          "field_silhouette_iou": 0.9207558929920197,
+          "image_voxel_iou": 0.2646067390839259,
+          "image_silhouette_iou": 0.6724496769408385,
+          "field_chroma": 0.806250705383718,
+          "field_rgb_error": 0.08521848712735773,
+          "image_chroma": 0.5236788115099721,
+          "image_rgb_error": 0.10122086963182012
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "pruned_bytes": 1078348367
+    },
+    {
+      "number": 168,
+      "source": 166,
+      "description": "Repeat the precision-weighted balanced image recipe on the latest voxel decoder (short remaining-budget image continuation)",
+      "config": {
+        "dim": 32768,
+        "source": 166,
+        "variant": "grouped16_seed16",
+        "rate": 0.00055,
+        "image_target_interval": 1,
+        "image_target_batch": 2,
+        "image_tversky_fp": 0.58,
+        "field_tversky_fp": 0.65,
+        "image_translation_radius": 0,
+        "image_latent_weight": 1.0,
+        "field_image_code_mix": 0.25,
+        "image_target_sampling": "balanced",
+        "field_boundary_weight": 0.5,
+        "field_encoder_frozen": false,
+        "field_steps": 0,
+        "image_steps": 15000
+      },
+      "status": "Completed; acceptance gate failed",
+      "metrics": {
+        "field_voxel_iou": 0.7695977613329887,
+        "field_silhouette_iou": 0.9207558929920197,
+        "image_voxel_iou": 0.2651444065074126,
+        "image_silhouette_iou": 0.6791045496033298,
+        "field_chroma": 0.806250705383718,
+        "field_rgb_error": 0.08521848647694047,
+        "image_chroma": 0.5546696824224099,
+        "image_rgb_error": 0.09949203118847053,
+        "field_voxel_precision": 0.8222576156258583,
+        "field_voxel_recall": 0.9234756579001745,
+        "image_voxel_precision": 0.3260122686624527,
+        "image_voxel_recall": 0.5829422647754351
+      },
+      "minutes": 10.544955424417276,
+      "prompt_result": 0,
+      "assessment": {
+        "passed": false,
+        "checks": {
+          "field_iou": true,
+          "image_iou": true,
+          "field_rgb": true,
+          "image_rgb": true
+        },
+        "material_gain": false,
+        "previous": 166,
+        "current_metrics": {
+          "field_voxel_iou": 0.7695977613329887,
+          "field_silhouette_iou": 0.9207558929920197,
+          "image_voxel_iou": 0.2651444065074126,
+          "image_silhouette_iou": 0.6791045496033298,
+          "field_chroma": 0.806250705383718,
+          "field_rgb_error": 0.08521848647694047,
+          "image_chroma": 0.5546696824224099,
+          "image_rgb_error": 0.09949203118847053
+        },
+        "reference_metrics": {
+          "field_voxel_iou": 0.7695977613329887,
+          "field_silhouette_iou": 0.9207558929920197,
+          "image_voxel_iou": 0.2646067390839259,
+          "image_silhouette_iou": 0.6724496769408385,
+          "field_chroma": 0.806250705383718,
+          "field_rgb_error": 0.08521848712735773,
+          "image_chroma": 0.5236788115099721,
+          "image_rgb_error": 0.10122086963182012
+        },
+        "criterion": "Held-out voxel geometry and image geometry with RGB error tolerance; require a material gain in geometry or color contrast."
+      },
+      "pruned_bytes": 3578166
+    }
+  ],
+  "completed_at": 1797887384.6136906
+}

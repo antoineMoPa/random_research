@@ -1,0 +1,332 @@
+{
+  "experiment": 159,
+  "checkpoint_sha256": "ff88abcb09e117300a63c34b4608179c3f2916c3c32f20078f11c10d4109ef06",
+  "audit": {
+    "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+    "real_mesh": "pages/3d_games_and_rendering_research/neural-lod/jobines/winter-player.glb",
+    "mesh_sha256": "b60e321eb733555d851b5a7211c661ded3a11b1122b0fe6e43368a507d51e53b",
+    "base_source_count": 172,
+    "checked_hashes": 8193,
+    "procedural_count": 7
+  },
+  "thresholds": {
+    "Field": 0.7,
+    "Image": 0.45
+  },
+  "summary": {
+    "Field": {
+      "baseline": {
+        "iou": 0.6209218957713561,
+        "precision": 0.6765410806408233,
+        "recall": 0.8823656492783245,
+        "silhouette_iou": 0.7559463056239777,
+        "rgb_mae": 0.0996435871347785
+      },
+      "calibrated": {
+        "iou": 0.6247985880355031,
+        "precision": 0.7131158602727824,
+        "recall": 0.8326654762574544,
+        "silhouette_iou": 0.7559463056239777,
+        "rgb_mae": 0.0996435871347785
+      }
+    },
+    "Image": {
+      "baseline": {
+        "iou": 0.2083114500567561,
+        "precision": 0.3040225607895229,
+        "recall": 0.3511769963694352,
+        "silhouette_iou": 0.5368131367324385,
+        "rgb_mae": 0.156883436255157
+      },
+      "calibrated": {
+        "iou": 0.21360816695658952,
+        "precision": 0.301820578326809,
+        "recall": 0.37197049805443855,
+        "silhouette_iou": 0.5368131367324385,
+        "rgb_mae": 0.156883436255157
+      }
+    }
+  },
+  "scenes": [
+    {
+      "name": "Winter player (unused local mesh)",
+      "Field": {
+        "baseline": {
+          "iou": 0.7021597187343044,
+          "precision": 0.7260451830693326,
+          "recall": 0.9552442774171507,
+          "silhouette_iou": 0.7578671870576936,
+          "rgb_mae": 0.04476230591535568
+        },
+        "calibrated": {
+          "iou": 0.7221476510067114,
+          "precision": 0.7712155963302753,
+          "recall": 0.9190297232661429,
+          "silhouette_iou": 0.7578671870576936,
+          "rgb_mae": 0.04476230591535568
+        }
+      },
+      "Image": {
+        "baseline": {
+          "iou": 0.3772350632359355,
+          "precision": 0.5104750663912658,
+          "recall": 0.5910488554834301,
+          "silhouette_iou": 0.7410837650165897,
+          "rgb_mae": 0.06792145222425461
+        },
+        "calibrated": {
+          "iou": 0.3835587035844602,
+          "precision": 0.507814720090935,
+          "recall": 0.6105227195080287,
+          "silhouette_iou": 0.7410837650165897,
+          "rgb_mae": 0.06792145222425461
+        }
+      }
+    },
+    {
+      "name": "Seven-step colored staircase",
+      "Field": {
+        "baseline": {
+          "iou": 0.7332183186951067,
+          "precision": 0.8285579252082472,
+          "recall": 0.8643535067176137,
+          "silhouette_iou": 0.9198668455444811,
+          "rgb_mae": 0.12708032131195068
+        },
+        "calibrated": {
+          "iou": 0.7260013060513714,
+          "precision": 0.8612097346846556,
+          "recall": 0.8221989399728831,
+          "silhouette_iou": 0.9198668455444811,
+          "rgb_mae": 0.12708032131195068
+        }
+      },
+      "Image": {
+        "baseline": {
+          "iou": 0.13711243160557746,
+          "precision": 0.20781131570734318,
+          "recall": 0.28725502280290893,
+          "silhouette_iou": 0.7092805043145365,
+          "rgb_mae": 0.18122510612010956
+        },
+        "calibrated": {
+          "iou": 0.14501326846528084,
+          "precision": 0.20820765200825528,
+          "recall": 0.3233082706766917,
+          "silhouette_iou": 0.7092805043145365,
+          "rgb_mae": 0.18122510612010956
+        }
+      }
+    },
+    {
+      "name": "Triangular arch",
+      "Field": {
+        "baseline": {
+          "iou": 0.6192712550607288,
+          "precision": 0.6448566610455312,
+          "recall": 0.9397886458589334,
+          "silhouette_iou": 0.7234444529457655,
+          "rgb_mae": 0.08167507499456406
+        },
+        "calibrated": {
+          "iou": 0.6412871461227361,
+          "precision": 0.692687559354226,
+          "recall": 0.8962890144998771,
+          "silhouette_iou": 0.7234444529457655,
+          "rgb_mae": 0.08167507499456406
+        }
+      },
+      "Image": {
+        "baseline": {
+          "iou": 0.2118491921005386,
+          "precision": 0.3259668508287293,
+          "recall": 0.3769968051118211,
+          "silhouette_iou": 0.5216824113937925,
+          "rgb_mae": 0.14224836230278015
+        },
+        "calibrated": {
+          "iou": 0.22036150983519404,
+          "precision": 0.32427146489340897,
+          "recall": 0.4074711231260752,
+          "silhouette_iou": 0.5216824113937925,
+          "rgb_mae": 0.14224836230278015
+        }
+      }
+    },
+    {
+      "name": "Helical beads",
+      "Field": {
+        "baseline": {
+          "iou": 0.51826369777333,
+          "precision": 0.5932980094515251,
+          "recall": 0.8038416763678696,
+          "silhouette_iou": 0.6922037659345454,
+          "rgb_mae": 0.10034296661615372
+        },
+        "calibrated": {
+          "iou": 0.512042454755749,
+          "precision": 0.6315877811346089,
+          "recall": 0.7301125339542103,
+          "silhouette_iou": 0.6922037659345454,
+          "rgb_mae": 0.10034296661615372
+        }
+      },
+      "Image": {
+        "baseline": {
+          "iou": 0.06270320483046911,
+          "precision": 0.1073814826598791,
+          "recall": 0.1309662398137369,
+          "silhouette_iou": 0.4050078321702174,
+          "rgb_mae": 0.18049415946006775
+        },
+        "calibrated": {
+          "iou": 0.06585819244047092,
+          "precision": 0.10802962102511979,
+          "recall": 0.14435389988358557,
+          "silhouette_iou": 0.4050078321702174,
+          "rgb_mae": 0.18049415946006775
+        }
+      }
+    },
+    {
+      "name": "Bent multicolor pipe",
+      "Field": {
+        "baseline": {
+          "iou": 0.621245275512234,
+          "precision": 0.6525282072712076,
+          "recall": 0.928359096313912,
+          "silhouette_iou": 0.7224062503947924,
+          "rgb_mae": 0.08423248678445816
+        },
+        "calibrated": {
+          "iou": 0.6360927856990849,
+          "precision": 0.6912580943570767,
+          "recall": 0.888525564803805,
+          "silhouette_iou": 0.7224062503947924,
+          "rgb_mae": 0.08423248678445816
+        }
+      },
+      "Image": {
+        "baseline": {
+          "iou": 0.07305566787976817,
+          "precision": 0.11790298020448119,
+          "recall": 0.1611177170035672,
+          "silhouette_iou": 0.32736708453712476,
+          "rgb_mae": 0.15575464069843292
+        },
+        "calibrated": {
+          "iou": 0.07516422435573522,
+          "precision": 0.11560132115795609,
+          "recall": 0.17687277051129607,
+          "silhouette_iou": 0.32736708453712476,
+          "rgb_mae": 0.15575464069843292
+        }
+      }
+    },
+    {
+      "name": "Open colored lattice",
+      "Field": {
+        "baseline": {
+          "iou": 0.5103117796918598,
+          "precision": 0.5727415072503234,
+          "recall": 0.823996082272282,
+          "silhouette_iou": 0.641375455475343,
+          "rgb_mae": 0.142598494887352
+        },
+        "calibrated": {
+          "iou": 0.4982396661885513,
+          "precision": 0.5984338292873923,
+          "recall": 0.7484818805093046,
+          "silhouette_iou": 0.641375455475343,
+          "rgb_mae": 0.142598494887352
+        }
+      },
+      "Image": {
+        "baseline": {
+          "iou": 0.32719347581552305,
+          "precision": 0.5369173973234886,
+          "recall": 0.4558276199804114,
+          "silhouette_iou": 0.6269493965344041,
+          "rgb_mae": 0.18656745553016663
+        },
+        "calibrated": {
+          "iou": 0.33483348334833485,
+          "precision": 0.5332451207409857,
+          "recall": 0.47365328109696375,
+          "silhouette_iou": 0.6269493965344041,
+          "rgb_mae": 0.18656745553016663
+        }
+      }
+    },
+    {
+      "name": "Asymmetric desk lamp",
+      "Field": {
+        "baseline": {
+          "iou": 0.600067957866123,
+          "precision": 0.6989906985948942,
+          "recall": 0.809163802978236,
+          "silhouette_iou": 0.8626720782769085,
+          "rgb_mae": 0.1060054749250412
+        },
+        "calibrated": {
+          "iou": 0.6015256084271704,
+          "precision": 0.7437682461262071,
+          "recall": 0.7587628865979381,
+          "silhouette_iou": 0.8626720782769085,
+          "rgb_mae": 0.1060054749250412
+        }
+      },
+      "Image": {
+        "baseline": {
+          "iou": 0.05940857827901607,
+          "precision": 0.08843357567746199,
+          "recall": 0.15326460481099657,
+          "silhouette_iou": 0.3364462527028102,
+          "rgb_mae": 0.20016910135746002
+        },
+        "calibrated": {
+          "iou": 0.05918608578183046,
+          "precision": 0.08569682151589242,
+          "recall": 0.16059564719358535,
+          "silhouette_iou": 0.3364462527028102,
+          "rgb_mae": 0.20016910135746002
+        }
+      }
+    },
+    {
+      "name": "Colored spoke wheel",
+      "Field": {
+        "baseline": {
+          "iou": 0.6628371628371629,
+          "precision": 0.6953104532355253,
+          "recall": 0.9341781063005984,
+          "silhouette_iou": 0.7277344093622921,
+          "rgb_mae": 0.11045157164335251
+        },
+        "calibrated": {
+          "iou": 0.661052086032651,
+          "precision": 0.7147660409078174,
+          "recall": 0.8979232664554734,
+          "silhouette_iou": 0.7277344093622921,
+          "rgb_mae": 0.11045157164335251
+        }
+      },
+      "Image": {
+        "baseline": {
+          "iou": 0.41793398670722093,
+          "precision": 0.5372918175235337,
+          "recall": 0.6529391059486096,
+          "silhouette_iou": 0.6266878471900325,
+          "rgb_mae": 0.14068721234798431
+        },
+        "calibrated": {
+          "iou": 0.4248898678414097,
+          "precision": 0.5316979051819184,
+          "recall": 0.6789862724392819,
+          "silhouette_iou": 0.6266878471900325,
+          "rgb_mae": 0.14068721234798431
+        }
+      }
+    }
+  ]
+}

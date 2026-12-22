@@ -1,0 +1,1459 @@
+{
+  "accepted": 166,
+  "deadline": 1797887377.0,
+  "audit": {
+    "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+    "real_mesh": "pages/3d_games_and_rendering_research/neural-lod/jobines/winter-player.glb",
+    "mesh_sha256": "b60e321eb733555d851b5a7211c661ded3a11b1122b0fe6e43368a507d51e53b",
+    "base_source_count": 172,
+    "checked_hashes": 8193,
+    "procedural_count": 7
+  },
+  "experiments": [
+    {
+      "number": 154,
+      "status": "Reference",
+      "canonical": {
+        "field_voxel_iou": 0.7196793307860693,
+        "field_silhouette_iou": 0.9094242105881373,
+        "image_voxel_iou": 0.2641947626446684,
+        "image_silhouette_iou": 0.6738791958325439,
+        "field_chroma": 0.8079370390623808,
+        "field_rgb_error": 0.08177552219140459,
+        "image_chroma": 0.5369814960286021,
+        "image_rgb_error": 0.09290009585589501,
+        "field_voxel_precision": 0.7602314725518227,
+        "field_voxel_recall": 0.9311159228285154,
+        "image_voxel_precision": 0.3195045857379834,
+        "image_voxel_recall": 0.5965768943230311
+      },
+      "prompts": {
+        "canonical": 0.23572510065190097,
+        "held_out_1": 0.23943639515053308,
+        "held_out_2": 0.24274398446108406,
+        "held_out_3": 0.23808906558301152
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.7,
+          "seen_baseline": {
+            "iou": 0.7165832091122866,
+            "precision": 0.7430932410061359,
+            "recall": 0.9522549640387297
+          },
+          "seen_calibrated": {
+            "iou": 0.7250049207359552,
+            "precision": 0.7778749875724316,
+            "recall": 0.9141272623091936
+          },
+          "held_out_baseline": {
+            "iou": 0.7197338740030924,
+            "precision": 0.7602314725518227,
+            "recall": 0.9311159228285154
+          },
+          "held_out_calibrated": {
+            "iou": 0.7271634265780449,
+            "precision": 0.7951816990971565,
+            "recall": 0.8944326043128967
+          }
+        },
+        "Image": {
+          "threshold": 0.4,
+          "seen_baseline": {
+            "iou": 0.298439072445035,
+            "precision": 0.3623092109337449,
+            "recall": 0.6326554184779525
+          },
+          "seen_calibrated": {
+            "iou": 0.3012481890618801,
+            "precision": 0.3464346881955862,
+            "recall": 0.7008976368233562
+          },
+          "held_out_baseline": {
+            "iou": 0.2641842321803172,
+            "precision": 0.3195045857379834,
+            "recall": 0.5965768943230311
+          },
+          "held_out_calibrated": {
+            "iou": 0.2676915420840184,
+            "precision": 0.3066034658501546,
+            "recall": 0.6681338436901569
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6078839586488974,
+          "precision": 0.66193259962733,
+          "recall": 0.8806826402185317,
+          "silhouette_iou": 0.7529342238144889,
+          "rgb_mae": 0.10055659152567387
+        },
+        "Image": {
+          "iou": 0.16802182336348834,
+          "precision": 0.2908548181512771,
+          "recall": 0.267886580950299,
+          "silhouette_iou": 0.522715450945238,
+          "rgb_mae": 0.16359258070588112
+        }
+      },
+      "real_mesh_image_iou": 0.24318766066838046,
+      "translation_ensemble": {
+        "radius": 1,
+        "threshold": 0.4,
+        "seen_baseline": {
+          "iou": 0.298439072445035,
+          "precision": 0.3623092109337449,
+          "recall": 0.6326554184779525
+        },
+        "seen_calibrated": {
+          "iou": 0.3027393277734518,
+          "precision": 0.35081283608451486,
+          "recall": 0.6939208079129457
+        },
+        "held_out_baseline": {
+          "iou": 0.2641842321803172,
+          "precision": 0.3195045857379834,
+          "recall": 0.5965768943230311
+        },
+        "held_out_calibrated": {
+          "iou": 0.2729405875628193,
+          "precision": 0.3133232103039821,
+          "recall": 0.6672762247423331
+        }
+      },
+      "translation_ensemble_fresh": {
+        "baseline": {
+          "iou": 0.16802182336348834,
+          "precision": 0.2908548181512771,
+          "recall": 0.267886580950299,
+          "silhouette_iou": 0.522715450945238,
+          "rgb_mae": 0.16359258070588112
+        },
+        "threshold_only": {
+          "iou": 0.18378401388413457,
+          "precision": 0.2894453679811899,
+          "recall": 0.3159404886748362,
+          "silhouette_iou": 0.522715450945238,
+          "rgb_mae": 0.16359258070588112
+        },
+        "ensemble": {
+          "iou": 0.14671832520751202,
+          "precision": 0.29675972160111613,
+          "recall": 0.21703024091973208,
+          "silhouette_iou": 0.5199592246706087,
+          "rgb_mae": 0.15320984832942486
+        },
+        "calibrated": {
+          "iou": 0.17744504837071765,
+          "precision": 0.2961412723247741,
+          "recall": 0.29222359688898053,
+          "silhouette_iou": 0.5199592246706087,
+          "rgb_mae": 0.15320984832942486
+        },
+        "field_baseline": {
+          "iou": 0.6078839586488974,
+          "precision": 0.66193259962733,
+          "recall": 0.8806826402185317,
+          "silhouette_iou": 0.7529342238144889,
+          "rgb_mae": 0.10055659152567387
+        },
+        "field_calibrated": {
+          "iou": 0.6120475832755261,
+          "precision": 0.6987572823838306,
+          "recall": 0.8297733754208456,
+          "silhouette_iou": 0.7529342238144889,
+          "rgb_mae": 0.10055659152567387
+        }
+      }
+    },
+    {
+      "number": 155,
+      "status": "Accepted and promoted locally",
+      "canonical": {
+        "field_voxel_iou": 0.7287706111868223,
+        "field_silhouette_iou": 0.9123414680361748,
+        "image_voxel_iou": 0.27126362919807434,
+        "image_silhouette_iou": 0.6596077266666625,
+        "field_chroma": 0.8063011350839034,
+        "field_rgb_error": 0.08114411141866308,
+        "image_chroma": 0.5579908091736876,
+        "image_rgb_error": 0.0957010091926334,
+        "field_voxel_precision": 0.7697675774494807,
+        "field_voxel_recall": 0.9319898560643196,
+        "image_voxel_precision": 0.317849679539601,
+        "image_voxel_recall": 0.6357705630362034
+      },
+      "prompts": {
+        "canonical": 0.24060273582180466,
+        "held_out_1": 0.2430224942451966,
+        "held_out_2": 0.2466818315164974,
+        "held_out_3": 0.2425352561732997
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.7,
+          "seen_baseline": {
+            "iou": 0.7286697272211313,
+            "precision": 0.7542767990380526,
+            "recall": 0.9552152585238218
+          },
+          "seen_calibrated": {
+            "iou": 0.7377618309110403,
+            "precision": 0.788414690643549,
+            "recall": 0.9197734016925097
+          },
+          "held_out_baseline": {
+            "iou": 0.7287708322207133,
+            "precision": 0.7697675774494807,
+            "recall": 0.9319898560643196
+          },
+          "held_out_calibrated": {
+            "iou": 0.7364537715911865,
+            "precision": 0.803774413963159,
+            "recall": 0.8977437987923622
+          }
+        },
+        "Image": {
+          "threshold": 0.5,
+          "seen_baseline": {
+            "iou": 0.31254936289042234,
+            "precision": 0.3596714362502098,
+            "recall": 0.6991041852161288
+          },
+          "seen_calibrated": {
+            "iou": 0.31254936289042234,
+            "precision": 0.3596714362502098,
+            "recall": 0.6991041852161288
+          },
+          "held_out_baseline": {
+            "iou": 0.2712614831204216,
+            "precision": 0.317849679539601,
+            "recall": 0.6357705630362034
+          },
+          "held_out_calibrated": {
+            "iou": 0.2712614831204216,
+            "precision": 0.317849679539601,
+            "recall": 0.6357705630362034
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6209218957713561,
+          "precision": 0.6765410806408233,
+          "recall": 0.8823656492783245,
+          "silhouette_iou": 0.7559463056239777,
+          "rgb_mae": 0.0996435871347785
+        },
+        "Image": {
+          "iou": 0.1937630512206485,
+          "precision": 0.29081853146515674,
+          "recall": 0.3289627769415835,
+          "silhouette_iou": 0.5269131964547865,
+          "rgb_mae": 0.15825211070477962
+        }
+      },
+      "real_mesh_image_iou": 0.30901001112347054
+    },
+    {
+      "number": 156,
+      "status": "Completed; acceptance gate failed",
+      "canonical": {
+        "field_voxel_iou": 0.7287706111868223,
+        "field_silhouette_iou": 0.9123414680361748,
+        "image_voxel_iou": 0.2736161605765422,
+        "image_silhouette_iou": 0.6523041915562418,
+        "field_chroma": 0.8063011350839034,
+        "field_rgb_error": 0.08114411141866308,
+        "image_chroma": 0.5853373066157751,
+        "image_rgb_error": 0.09680787303563579,
+        "field_voxel_precision": 0.7697461495796839,
+        "field_voxel_recall": 0.9320201451579729,
+        "image_voxel_precision": 0.31990700711806613,
+        "image_voxel_recall": 0.6418134259680907
+      },
+      "prompts": {
+        "canonical": 0.24816871605739305,
+        "held_out_1": 0.2506530963862575,
+        "held_out_2": 0.2567520025956499,
+        "held_out_3": 0.25175487012746034
+      },
+      "calibration": null,
+      "independent": {
+        "Field": {
+          "iou": 0.6209218957713561,
+          "precision": 0.6765410806408233,
+          "recall": 0.8823656492783245,
+          "silhouette_iou": 0.7559463056239777,
+          "rgb_mae": 0.0996435871347785
+        },
+        "Image": {
+          "iou": 0.20141738917695168,
+          "precision": 0.29107089372092276,
+          "recall": 0.3562105236347554,
+          "silhouette_iou": 0.5226054027539699,
+          "rgb_mae": 0.154627644456923
+        }
+      },
+      "real_mesh_image_iou": 0.35926680244399184
+    },
+    {
+      "number": 157,
+      "status": "Completed; acceptance gate failed",
+      "canonical": {
+        "field_voxel_iou": 0.7287706111868223,
+        "field_silhouette_iou": 0.9123414680361748,
+        "image_voxel_iou": 0.2746813694636027,
+        "image_silhouette_iou": 0.6632984851797422,
+        "field_chroma": 0.8063015212183413,
+        "field_rgb_error": 0.08114414524036093,
+        "image_chroma": 0.5852761639120139,
+        "image_rgb_error": 0.09870076833986768,
+        "field_voxel_precision": 0.7697461495796839,
+        "field_voxel_recall": 0.9320201451579729,
+        "image_voxel_precision": 0.3262667159239451,
+        "image_voxel_recall": 0.6267560161650181
+      },
+      "prompts": {
+        "canonical": 0.24927975928362478,
+        "held_out_1": 0.2521131861387583,
+        "held_out_2": 0.25844081289675347,
+        "held_out_3": 0.25280575515493797
+      },
+      "calibration": null,
+      "independent": {
+        "Field": {
+          "iou": 0.6209218957713561,
+          "precision": 0.6765410806408233,
+          "recall": 0.8823656492783245,
+          "silhouette_iou": 0.7559463056239777,
+          "rgb_mae": 0.0996435871347785
+        },
+        "Image": {
+          "iou": 0.20569954741347413,
+          "precision": 0.2918950690124399,
+          "recall": 0.3619508704703525,
+          "silhouette_iou": 0.5229059201149083,
+          "rgb_mae": 0.15400234423577785
+        }
+      },
+      "real_mesh_image_iou": 0.3768408311478717
+    },
+    {
+      "number": 158,
+      "status": "Completed; acceptance gate failed",
+      "canonical": {
+        "field_voxel_iou": 0.7287706111868223,
+        "field_silhouette_iou": 0.9123414680361748,
+        "image_voxel_iou": 0.27387950755655766,
+        "image_silhouette_iou": 0.6752460507882966,
+        "field_chroma": 0.8063014642052029,
+        "field_rgb_error": 0.08114412491482136,
+        "image_chroma": 0.6042976047357788,
+        "image_rgb_error": 0.09999277492110178,
+        "field_voxel_precision": 0.7697461495796839,
+        "field_voxel_recall": 0.9320201451579729,
+        "image_voxel_precision": 0.34278979276617366,
+        "image_voxel_recall": 0.5722211798032125
+      },
+      "prompts": {
+        "canonical": 0.2515253791735318,
+        "held_out_1": 0.25415272706156367,
+        "held_out_2": 0.2598532313878657,
+        "held_out_3": 0.25388746147123403
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.7,
+          "seen_baseline": {
+            "iou": 0.7286697272211313,
+            "precision": 0.7542767990380526,
+            "recall": 0.9552152585238218
+          },
+          "seen_calibrated": {
+            "iou": 0.7377618309110403,
+            "precision": 0.788414690643549,
+            "recall": 0.9197734016925097
+          },
+          "held_out_baseline": {
+            "iou": 0.7287708322207133,
+            "precision": 0.7697675774494807,
+            "recall": 0.9319898560643196
+          },
+          "held_out_calibrated": {
+            "iou": 0.7364537715911865,
+            "precision": 0.803774413963159,
+            "recall": 0.8977437987923622
+          }
+        },
+        "Image": {
+          "threshold": 0.4,
+          "seen_baseline": {
+            "iou": 0.34203993203118443,
+            "precision": 0.40526094287633896,
+            "recall": 0.6785122733563185
+          },
+          "seen_calibrated": {
+            "iou": 0.34417085349559784,
+            "precision": 0.3875991003587842,
+            "recall": 0.748138103634119
+          },
+          "held_out_baseline": {
+            "iou": 0.27388960930208367,
+            "precision": 0.3428418505936861,
+            "recall": 0.5721461897095045
+          },
+          "held_out_calibrated": {
+            "iou": 0.2775053810328245,
+            "precision": 0.32808147619167966,
+            "recall": 0.639716607828935
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6209218957713561,
+          "precision": 0.6765410806408233,
+          "recall": 0.8823656492783245,
+          "silhouette_iou": 0.7559463056239777,
+          "rgb_mae": 0.0996435871347785
+        },
+        "Image": {
+          "iou": 0.20258684438419639,
+          "precision": 0.30633099643379935,
+          "recall": 0.33015668891869243,
+          "silhouette_iou": 0.539805667962128,
+          "rgb_mae": 0.15736736450344324
+        }
+      },
+      "real_mesh_image_iou": 0.36722272317403065
+    },
+    {
+      "number": 159,
+      "status": "Completed; acceptance gate failed",
+      "canonical": {
+        "field_voxel_iou": 0.7287706111868223,
+        "field_silhouette_iou": 0.9123414680361748,
+        "image_voxel_iou": 0.27580220128099125,
+        "image_silhouette_iou": 0.6706786958707703,
+        "field_chroma": 0.806301026240639,
+        "field_rgb_error": 0.0811441174350228,
+        "image_chroma": 0.5942403279528345,
+        "image_rgb_error": 0.09906398776445446,
+        "field_voxel_precision": 0.7697461495796839,
+        "field_voxel_recall": 0.9320201451579729,
+        "image_voxel_precision": 0.33474324829876423,
+        "image_voxel_recall": 0.6038459291060766
+      },
+      "prompts": {
+        "canonical": 0.24899058856245584,
+        "held_out_1": 0.2519905856483179,
+        "held_out_2": 0.2574241739146471,
+        "held_out_3": 0.2513957318042504
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.7,
+          "seen_baseline": {
+            "iou": 0.7286697272211313,
+            "precision": 0.7542767990380526,
+            "recall": 0.9552152585238218
+          },
+          "seen_calibrated": {
+            "iou": 0.7377618309110403,
+            "precision": 0.788414690643549,
+            "recall": 0.9197734016925097
+          },
+          "held_out_baseline": {
+            "iou": 0.7287708322207133,
+            "precision": 0.7697675774494807,
+            "recall": 0.9319898560643196
+          },
+          "held_out_calibrated": {
+            "iou": 0.7364537715911865,
+            "precision": 0.803774413963159,
+            "recall": 0.8977437987923622
+          }
+        },
+        "Image": {
+          "threshold": 0.45,
+          "seen_baseline": {
+            "iou": 0.3420787830837071,
+            "precision": 0.3956636250950396,
+            "recall": 0.7069849949330091
+          },
+          "seen_calibrated": {
+            "iou": 0.34279571985825896,
+            "precision": 0.38682721089571714,
+            "recall": 0.7422037236392498
+          },
+          "held_out_baseline": {
+            "iou": 0.27581022555629414,
+            "precision": 0.33478420848647755,
+            "recall": 0.6037992723286152
+          },
+          "held_out_calibrated": {
+            "iou": 0.2768511368582646,
+            "precision": 0.32703318260610104,
+            "recall": 0.6371733931203684
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6209218957713561,
+          "precision": 0.6765410806408233,
+          "recall": 0.8823656492783245,
+          "silhouette_iou": 0.7559463056239777,
+          "rgb_mae": 0.0996435871347785
+        },
+        "Image": {
+          "iou": 0.2083114500567561,
+          "precision": 0.3040225607895229,
+          "recall": 0.3511769963694352,
+          "silhouette_iou": 0.5368131367324385,
+          "rgb_mae": 0.156883436255157
+        }
+      },
+      "real_mesh_image_iou": 0.3772350632359355
+    },
+    {
+      "number": 160,
+      "status": "Accepted and promoted locally",
+      "canonical": {
+        "field_voxel_iou": 0.7541990329821905,
+        "field_silhouette_iou": 0.9206398899356524,
+        "image_voxel_iou": 0.2617655871436,
+        "image_silhouette_iou": 0.6601554921103848,
+        "field_chroma": 0.8088006776474093,
+        "field_rgb_error": 0.08279932409093,
+        "image_chroma": 0.5455442915630081,
+        "image_rgb_error": 0.09909965103747798,
+        "field_voxel_precision": 0.8217858771483103,
+        "field_voxel_recall": 0.9016108314196268,
+        "image_voxel_precision": 0.3213285468518734,
+        "image_voxel_recall": 0.5755694371958574
+      },
+      "prompts": {
+        "canonical": 0.2340186064574711,
+        "held_out_1": 0.23678724230229783,
+        "held_out_2": 0.24077689417117368,
+        "held_out_3": 0.23583819625416455
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.5,
+          "seen_baseline": {
+            "iou": 0.7598288673907518,
+            "precision": 0.8087278846651316,
+            "recall": 0.9259851481765509
+          },
+          "seen_calibrated": {
+            "iou": 0.7598288673907518,
+            "precision": 0.8087278846651316,
+            "recall": 0.9259851481765509
+          },
+          "held_out_baseline": {
+            "iou": 0.7541433473428091,
+            "precision": 0.8216945553819338,
+            "recall": 0.9016452605525652
+          },
+          "held_out_calibrated": {
+            "iou": 0.7541433473428091,
+            "precision": 0.8216945553819338,
+            "recall": 0.9016452605525652
+          }
+        },
+        "Image": {
+          "threshold": 0.45,
+          "seen_baseline": {
+            "iou": 0.30815258901566267,
+            "precision": 0.36703889025375247,
+            "recall": 0.6512288101948798
+          },
+          "seen_calibrated": {
+            "iou": 0.30889060674235225,
+            "precision": 0.3580056787468493,
+            "recall": 0.6864955937489867
+          },
+          "held_out_baseline": {
+            "iou": 0.26177315413951874,
+            "precision": 0.32132965326309204,
+            "recall": 0.57560108974576
+          },
+          "held_out_calibrated": {
+            "iou": 0.26349094913651544,
+            "precision": 0.31358203664422035,
+            "recall": 0.6117742508649826
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6503501952941055,
+          "precision": 0.7400464181609563,
+          "recall": 0.8409531004353825,
+          "silhouette_iou": 0.7739189829385567,
+          "rgb_mae": 0.10052523575723171
+        },
+        "Image": {
+          "iou": 0.18366248600581417,
+          "precision": 0.28865394430298597,
+          "recall": 0.3071977737061344,
+          "silhouette_iou": 0.5270634855622395,
+          "rgb_mae": 0.1555541167035699
+        }
+      },
+      "real_mesh_image_iou": 0.31441340782122906
+    },
+    {
+      "number": 161,
+      "status": "Completed; acceptance gate failed",
+      "canonical": {
+        "field_voxel_iou": 0.7541990329821905,
+        "field_silhouette_iou": 0.9206398899356524,
+        "image_voxel_iou": 0.26446347621579963,
+        "image_silhouette_iou": 0.6674091228180461,
+        "field_chroma": 0.8088006776474093,
+        "field_rgb_error": 0.0827993427904264,
+        "image_chroma": 0.5916564148071263,
+        "image_rgb_error": 0.10012546345807503,
+        "field_voxel_precision": 0.8217858771483103,
+        "field_voxel_recall": 0.9016108314196268,
+        "image_voxel_precision": 0.3322505485266447,
+        "image_voxel_recall": 0.5583184162775675
+      },
+      "prompts": {
+        "canonical": 0.24474238491969358,
+        "held_out_1": 0.24794070890278733,
+        "held_out_2": 0.2528721176428082,
+        "held_out_3": 0.24660728150381028
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.5,
+          "seen_baseline": {
+            "iou": 0.7598288673907518,
+            "precision": 0.8087278846651316,
+            "recall": 0.9259851481765509
+          },
+          "seen_calibrated": {
+            "iou": 0.7598288673907518,
+            "precision": 0.8087278846651316,
+            "recall": 0.9259851481765509
+          },
+          "held_out_baseline": {
+            "iou": 0.7541433473428091,
+            "precision": 0.8216945553819338,
+            "recall": 0.9016452605525652
+          },
+          "held_out_calibrated": {
+            "iou": 0.7541433473428091,
+            "precision": 0.8216945553819338,
+            "recall": 0.9016452605525652
+          }
+        },
+        "Image": {
+          "threshold": 0.45,
+          "seen_baseline": {
+            "iou": 0.3354092384688556,
+            "precision": 0.3970919419080019,
+            "recall": 0.675775621086359
+          },
+          "seen_calibrated": {
+            "iou": 0.33595742331817746,
+            "precision": 0.38733416283503175,
+            "recall": 0.7097186092287302
+          },
+          "held_out_baseline": {
+            "iou": 0.2644682625929515,
+            "precision": 0.33225753779212636,
+            "recall": 0.5583299410839876
+          },
+          "held_out_calibrated": {
+            "iou": 0.26681931751469773,
+            "precision": 0.32471541066964466,
+            "recall": 0.5926282008488973
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6503501952941055,
+          "precision": 0.7400464181609563,
+          "recall": 0.8409531004353825,
+          "silhouette_iou": 0.7739189829385567,
+          "rgb_mae": 0.10052523575723171
+        },
+        "Image": {
+          "iou": 0.20213787825306237,
+          "precision": 0.2980506469610247,
+          "recall": 0.3404209599921391,
+          "silhouette_iou": 0.5333547867800844,
+          "rgb_mae": 0.15236623492091894
+        }
+      },
+      "real_mesh_image_iou": 0.3884938590820944
+    },
+    {
+      "number": 162,
+      "status": "Accepted and promoted locally",
+      "canonical": {
+        "field_voxel_iou": 0.7620934347311655,
+        "field_silhouette_iou": 0.9209978928168615,
+        "image_voxel_iou": 0.26300713202605647,
+        "image_silhouette_iou": 0.6672109096414514,
+        "field_chroma": 0.8279735003800496,
+        "field_rgb_error": 0.08611556603577232,
+        "image_chroma": 0.5343246827630893,
+        "image_rgb_error": 0.09947152149951671,
+        "field_voxel_precision": 0.8266862109303474,
+        "field_voxel_recall": 0.907106248040994,
+        "image_voxel_precision": 0.3193144941081603,
+        "image_voxel_recall": 0.5894132678707441
+      },
+      "prompts": {
+        "canonical": 0.23970002591255252,
+        "held_out_1": 0.2415755054903734,
+        "held_out_2": 0.24571452759349263,
+        "held_out_3": 0.2411724159216704
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.55,
+          "seen_baseline": {
+            "iou": 0.7706347424536943,
+            "precision": 0.816814610734582,
+            "recall": 0.9314406421035528
+          },
+          "seen_calibrated": {
+            "iou": 0.7710728663951159,
+            "precision": 0.8216904625296593,
+            "recall": 0.9258364532142878
+          },
+          "held_out_baseline": {
+            "iou": 0.7621187369028727,
+            "precision": 0.8266899685064951,
+            "recall": 0.9071414371331533
+          },
+          "held_out_calibrated": {
+            "iou": 0.7617699801921844,
+            "precision": 0.8312942559520403,
+            "recall": 0.9011374240120252
+          }
+        },
+        "Image": {
+          "threshold": 0.45,
+          "seen_baseline": {
+            "iou": 0.3141115424223244,
+            "precision": 0.36807924043387175,
+            "recall": 0.6742383195087314
+          },
+          "seen_calibrated": {
+            "iou": 0.31472975201904774,
+            "precision": 0.360521012917161,
+            "recall": 0.7055268315598369
+          },
+          "held_out_baseline": {
+            "iou": 0.2630037634323041,
+            "precision": 0.3193204998970032,
+            "recall": 0.5894059451917807
+          },
+          "held_out_calibrated": {
+            "iou": 0.2647499665617943,
+            "precision": 0.31296820876499015,
+            "recall": 0.6221796671549479
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6625101228718369,
+          "precision": 0.746189239402075,
+          "recall": 0.8535094366492146,
+          "silhouette_iou": 0.7730310662849074,
+          "rgb_mae": 0.10089571541175246
+        },
+        "Image": {
+          "iou": 0.1805711612018833,
+          "precision": 0.2935248873951083,
+          "recall": 0.29857180193220273,
+          "silhouette_iou": 0.5295252314112104,
+          "rgb_mae": 0.15862078685313463
+        }
+      },
+      "real_mesh_image_iou": 0.33054945054945056
+    },
+    {
+      "number": 163,
+      "status": "Completed; acceptance gate failed",
+      "canonical": {
+        "field_voxel_iou": 0.7657480041186014,
+        "field_silhouette_iou": 0.9212081780036291,
+        "image_voxel_iou": 0.26117278914898634,
+        "image_silhouette_iou": 0.667227626674705,
+        "field_chroma": 0.8316941022387018,
+        "field_rgb_error": 0.08479330049857865,
+        "image_chroma": 0.5250256120672693,
+        "image_rgb_error": 0.10031183280196844,
+        "field_voxel_precision": 0.8290667062004408,
+        "field_voxel_recall": 0.9092974985639254,
+        "image_voxel_precision": 0.3196969795972109,
+        "image_voxel_recall": 0.5808995800713698
+      },
+      "prompts": {
+        "canonical": 0.24184517404130138,
+        "held_out_1": 0.24369417485650488,
+        "held_out_2": 0.24809717592182223,
+        "held_out_3": 0.24375220478840584
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.55,
+          "seen_baseline": {
+            "iou": 0.775645038112998,
+            "precision": 0.8205471597611904,
+            "recall": 0.9338806122541428
+          },
+          "seen_calibrated": {
+            "iou": 0.7760580740869045,
+            "precision": 0.8253475241363049,
+            "recall": 0.9283510334789753
+          },
+          "held_out_baseline": {
+            "iou": 0.7657221208016077,
+            "precision": 0.8289980863531431,
+            "recall": 0.9093474025527636
+          },
+          "held_out_calibrated": {
+            "iou": 0.7652262722452482,
+            "precision": 0.8331859484314919,
+            "recall": 0.9036381368835767
+          }
+        },
+        "Image": {
+          "threshold": 0.45,
+          "seen_baseline": {
+            "iou": 0.31585648097097874,
+            "precision": 0.37086188746616244,
+            "recall": 0.6719315480440855
+          },
+          "seen_calibrated": {
+            "iou": 0.3163163657300174,
+            "precision": 0.3633799306116998,
+            "recall": 0.7015191186219454
+          },
+          "held_out_baseline": {
+            "iou": 0.2611863057439526,
+            "precision": 0.3196416702121496,
+            "recall": 0.5811503790318966
+          },
+          "held_out_calibrated": {
+            "iou": 0.26328036685784656,
+            "precision": 0.31366788658003014,
+            "recall": 0.6134667297204336
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6695835753881829,
+          "precision": 0.7509253088608667,
+          "recall": 0.8595759973288396,
+          "silhouette_iou": 0.7741898596778561,
+          "rgb_mae": 0.10057272436097264
+        },
+        "Image": {
+          "iou": 0.17699036591752496,
+          "precision": 0.2962478618344891,
+          "recall": 0.2889250791770009,
+          "silhouette_iou": 0.529331101611614,
+          "rgb_mae": 0.15993138309568167
+        }
+      },
+      "real_mesh_image_iou": 0.3305604203152364
+    },
+    {
+      "number": 164,
+      "status": "Completed; acceptance gate failed",
+      "canonical": {
+        "field_voxel_iou": 0.7620934347311655,
+        "field_silhouette_iou": 0.9209978928168615,
+        "image_voxel_iou": 0.2643765223522981,
+        "image_silhouette_iou": 0.6612056895262666,
+        "field_chroma": 0.8279735003800496,
+        "field_rgb_error": 0.0861155362791824,
+        "image_chroma": 0.5386997284772603,
+        "image_rgb_error": 0.09806711883089629,
+        "field_voxel_precision": 0.8266862109303474,
+        "field_voxel_recall": 0.907106248040994,
+        "image_voxel_precision": 0.3180056903511286,
+        "image_voxel_recall": 0.6020561108986536
+      },
+      "prompts": {
+        "canonical": 0.24298957979339605,
+        "held_out_1": 0.24487951913572992,
+        "held_out_2": 0.24956310470673335,
+        "held_out_3": 0.24560141550023665
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.55,
+          "seen_baseline": {
+            "iou": 0.7706347424536943,
+            "precision": 0.816814610734582,
+            "recall": 0.9314406421035528
+          },
+          "seen_calibrated": {
+            "iou": 0.7710728663951159,
+            "precision": 0.8216904625296593,
+            "recall": 0.9258364532142878
+          },
+          "held_out_baseline": {
+            "iou": 0.7621187369028727,
+            "precision": 0.8266899685064951,
+            "recall": 0.9071414371331533
+          },
+          "held_out_calibrated": {
+            "iou": 0.7617699801921844,
+            "precision": 0.8312942559520403,
+            "recall": 0.9011374240120252
+          }
+        },
+        "Image": {
+          "threshold": 0.45,
+          "seen_baseline": {
+            "iou": 0.3249215758405626,
+            "precision": 0.37538749258965254,
+            "recall": 0.7006323151290417
+          },
+          "seen_calibrated": {
+            "iou": 0.3249880694784224,
+            "precision": 0.36748856166377664,
+            "recall": 0.7311035711318254
+          },
+          "held_out_baseline": {
+            "iou": 0.26435308282574016,
+            "precision": 0.31797603766123456,
+            "recall": 0.602049404134353
+          },
+          "held_out_calibrated": {
+            "iou": 0.2653029927362998,
+            "precision": 0.311107129479448,
+            "recall": 0.6337998745342096
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6625101228718369,
+          "precision": 0.746189239402075,
+          "recall": 0.8535094366492146,
+          "silhouette_iou": 0.7730310662849074,
+          "rgb_mae": 0.10089571541175246
+        },
+        "Image": {
+          "iou": 0.18188243586162653,
+          "precision": 0.2880969743396,
+          "recall": 0.30900807766332145,
+          "silhouette_iou": 0.5298157880694491,
+          "rgb_mae": 0.15515577234327793
+        }
+      },
+      "real_mesh_image_iou": 0.3393617021276596
+    },
+    {
+      "number": 165,
+      "status": "Completed; acceptance gate failed",
+      "canonical": {
+        "field_voxel_iou": 0.7620934347311655,
+        "field_silhouette_iou": 0.9209978928168615,
+        "image_voxel_iou": 0.26363666479786235,
+        "image_silhouette_iou": 0.651507553540998,
+        "field_chroma": 0.8279735003800496,
+        "field_rgb_error": 0.0861155362791824,
+        "image_chroma": 0.5586029811073905,
+        "image_rgb_error": 0.09984196762904486,
+        "field_voxel_precision": 0.8266862109303474,
+        "field_voxel_recall": 0.907106248040994,
+        "image_voxel_precision": 0.3151228471348683,
+        "image_voxel_recall": 0.6090420397619406
+      },
+      "prompts": {
+        "canonical": 0.23623115445297407,
+        "held_out_1": 0.23899425145981523,
+        "held_out_2": 0.24334087668908347,
+        "held_out_3": 0.23944334783798316
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.55,
+          "seen_baseline": {
+            "iou": 0.7706347424536943,
+            "precision": 0.816814610734582,
+            "recall": 0.9314406421035528
+          },
+          "seen_calibrated": {
+            "iou": 0.7710728663951159,
+            "precision": 0.8216904625296593,
+            "recall": 0.9258364532142878
+          },
+          "held_out_baseline": {
+            "iou": 0.7621187369028727,
+            "precision": 0.8266899685064951,
+            "recall": 0.9071414371331533
+          },
+          "held_out_calibrated": {
+            "iou": 0.7617699801921844,
+            "precision": 0.8312942559520403,
+            "recall": 0.9011374240120252
+          }
+        },
+        "Image": {
+          "threshold": 0.5,
+          "seen_baseline": {
+            "iou": 0.32318193884566426,
+            "precision": 0.37192102847620845,
+            "recall": 0.703389304690063
+          },
+          "seen_calibrated": {
+            "iou": 0.32318193884566426,
+            "precision": 0.37192102847620845,
+            "recall": 0.703389304690063
+          },
+          "held_out_baseline": {
+            "iou": 0.26366063952445984,
+            "precision": 0.3151290925840537,
+            "recall": 0.6091630881031355
+          },
+          "held_out_calibrated": {
+            "iou": 0.26366063952445984,
+            "precision": 0.3151290925840537,
+            "recall": 0.6091630881031355
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6625101228718369,
+          "precision": 0.746189239402075,
+          "recall": 0.8535094366492146,
+          "silhouette_iou": 0.7730310662849074,
+          "rgb_mae": 0.10089571541175246
+        },
+        "Image": {
+          "iou": 0.18430451615122848,
+          "precision": 0.2827007631919857,
+          "recall": 0.3207307029208911,
+          "silhouette_iou": 0.5220994324503494,
+          "rgb_mae": 0.15028272848576307
+        }
+      },
+      "real_mesh_image_iou": 0.3282752724941227
+    },
+    {
+      "number": 166,
+      "status": "Accepted and promoted locally",
+      "canonical": {
+        "field_voxel_iou": 0.7695977613329887,
+        "field_silhouette_iou": 0.9207558929920197,
+        "image_voxel_iou": 0.2646067390839259,
+        "image_silhouette_iou": 0.6724496769408385,
+        "field_chroma": 0.806250705383718,
+        "field_rgb_error": 0.08521848712735773,
+        "image_chroma": 0.5236788115099721,
+        "image_rgb_error": 0.10122086963182012,
+        "field_voxel_precision": 0.8222576156258583,
+        "field_voxel_recall": 0.9234756579001745,
+        "image_voxel_precision": 0.31733819656074047,
+        "image_voxel_recall": 0.6072335367401441
+      },
+      "prompts": {
+        "canonical": 0.2447409890754972,
+        "held_out_1": 0.24631937898972356,
+        "held_out_2": 0.250611578675115,
+        "held_out_3": 0.24647506488858567
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.7,
+          "seen_baseline": {
+            "iou": 0.7790234442800283,
+            "precision": 0.8142283372581005,
+            "recall": 0.9471750054508448
+          },
+          "seen_calibrated": {
+            "iou": 0.7814877703785896,
+            "precision": 0.8308073710650206,
+            "recall": 0.9292140658944845
+          },
+          "held_out_baseline": {
+            "iou": 0.7695509220163027,
+            "precision": 0.8222452079256376,
+            "recall": 0.9234234790007273
+          },
+          "held_out_calibrated": {
+            "iou": 0.7700526689489683,
+            "precision": 0.838305744032065,
+            "recall": 0.9045311311880747
+          }
+        },
+        "Image": {
+          "threshold": 0.5,
+          "seen_baseline": {
+            "iou": 0.3185882130637765,
+            "precision": 0.36707218596711755,
+            "recall": 0.699081358499825
+          },
+          "seen_calibrated": {
+            "iou": 0.3185882130637765,
+            "precision": 0.36707218596711755,
+            "recall": 0.699081358499825
+          },
+          "held_out_baseline": {
+            "iou": 0.26457877022524673,
+            "precision": 0.3173195229222377,
+            "recall": 0.6071505695581436
+          },
+          "held_out_calibrated": {
+            "iou": 0.26457877022524673,
+            "precision": 0.3173195229222377,
+            "recall": 0.6071505695581436
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6738546071988297,
+          "precision": 0.7473520542356263,
+          "recall": 0.8716892744665097,
+          "silhouette_iou": 0.7714856628480584,
+          "rgb_mae": 0.10195415653288364
+        },
+        "Image": {
+          "iou": 0.18174041712718075,
+          "precision": 0.2968803223535895,
+          "recall": 0.30212489100865436,
+          "silhouette_iou": 0.5330921863220351,
+          "rgb_mae": 0.161253877915442
+        }
+      },
+      "real_mesh_image_iou": 0.342042755344418,
+      "translation_ensemble": {
+        "radius": 1,
+        "threshold": 0.45,
+        "seen_baseline": {
+          "iou": 0.3185882130637765,
+          "precision": 0.36707218596711755,
+          "recall": 0.699081358499825
+        },
+        "seen_calibrated": {
+          "iou": 0.32178805209696293,
+          "precision": 0.3692584168165922,
+          "recall": 0.7127254847437143
+        },
+        "held_out_baseline": {
+          "iou": 0.26457877022524673,
+          "precision": 0.3173195229222377,
+          "recall": 0.6071505695581436
+        },
+        "held_out_calibrated": {
+          "iou": 0.27822445798665285,
+          "precision": 0.3277408840755622,
+          "recall": 0.6387254868944486
+        }
+      },
+      "translation_ensemble_fresh": {
+        "baseline": {
+          "iou": 0.18174041712718075,
+          "precision": 0.2968803223535895,
+          "recall": 0.30212489100865436,
+          "silhouette_iou": 0.5330921863220351,
+          "rgb_mae": 0.161253877915442
+        },
+        "threshold_only": {
+          "iou": 0.18536335298414955,
+          "precision": 0.2957217422949865,
+          "recall": 0.31498996469907103,
+          "silhouette_iou": 0.5330921863220351,
+          "rgb_mae": 0.161253877915442
+        },
+        "ensemble": {
+          "iou": 0.16829949647062317,
+          "precision": 0.3064690211135619,
+          "recall": 0.26271282197564777,
+          "silhouette_iou": 0.5261683077452245,
+          "rgb_mae": 0.14872985519468784
+        },
+        "calibrated": {
+          "iou": 0.18145548174751497,
+          "precision": 0.30531172557191366,
+          "recall": 0.29776979377833923,
+          "silhouette_iou": 0.5261683077452245,
+          "rgb_mae": 0.14872985519468784
+        },
+        "field_baseline": {
+          "iou": 0.6738546071988297,
+          "precision": 0.7473520542356263,
+          "recall": 0.8716892744665097,
+          "silhouette_iou": 0.7714856628480584,
+          "rgb_mae": 0.10195415653288364
+        },
+        "field_calibrated": {
+          "iou": 0.6739806704462481,
+          "precision": 0.7647416694801596,
+          "recall": 0.849071369092248,
+          "silhouette_iou": 0.7714856628480584,
+          "rgb_mae": 0.10195415653288364
+        }
+      }
+    },
+    {
+      "number": 167,
+      "status": "Completed; acceptance gate failed",
+      "canonical": {
+        "field_voxel_iou": 0.7695977613329887,
+        "field_silhouette_iou": 0.9207558929920197,
+        "image_voxel_iou": 0.26385504721353453,
+        "image_silhouette_iou": 0.676616818540626,
+        "field_chroma": 0.8062508116354761,
+        "field_rgb_error": 0.08521849916007716,
+        "image_chroma": 0.5296979903283975,
+        "image_rgb_error": 0.10143173425906962,
+        "field_voxel_precision": 0.8222576156258583,
+        "field_voxel_recall": 0.9234756579001745,
+        "image_voxel_precision": 0.31878501549363136,
+        "image_voxel_recall": 0.6002768712739149
+      },
+      "prompts": {
+        "canonical": 0.24786521165473588,
+        "held_out_1": 0.24919818010916836,
+        "held_out_2": 0.2543780024934588,
+        "held_out_3": 0.25057413387760424
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.7,
+          "seen_baseline": {
+            "iou": 0.7790234442800283,
+            "precision": 0.8142283372581005,
+            "recall": 0.9471750054508448
+          },
+          "seen_calibrated": {
+            "iou": 0.7814877703785896,
+            "precision": 0.8308073710650206,
+            "recall": 0.9292140658944845
+          },
+          "held_out_baseline": {
+            "iou": 0.7695509220163027,
+            "precision": 0.8222452079256376,
+            "recall": 0.9234234790007273
+          },
+          "held_out_calibrated": {
+            "iou": 0.7700526689489683,
+            "precision": 0.838305744032065,
+            "recall": 0.9045311311880747
+          }
+        },
+        "Image": {
+          "threshold": 0.5,
+          "seen_baseline": {
+            "iou": 0.32364620454609394,
+            "precision": 0.37154474621638656,
+            "recall": 0.7063570627942681
+          },
+          "seen_calibrated": {
+            "iou": 0.32364620454609394,
+            "precision": 0.37154474621638656,
+            "recall": 0.7063570627942681
+          },
+          "held_out_baseline": {
+            "iou": 0.2638444158559044,
+            "precision": 0.31879499430457753,
+            "recall": 0.600201852619648
+          },
+          "held_out_calibrated": {
+            "iou": 0.2638444158559044,
+            "precision": 0.31879499430457753,
+            "recall": 0.600201852619648
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6738546071988297,
+          "precision": 0.7473520542356263,
+          "recall": 0.8716892744665097,
+          "silhouette_iou": 0.7714856628480584,
+          "rgb_mae": 0.10195415653288364
+        },
+        "Image": {
+          "iou": 0.18769925810027066,
+          "precision": 0.2965585532229496,
+          "recall": 0.31933301213763643,
+          "silhouette_iou": 0.5302633693060455,
+          "rgb_mae": 0.16075887344777584
+        }
+      },
+      "real_mesh_image_iou": 0.36179116970077424
+    },
+    {
+      "number": 168,
+      "status": "Completed; acceptance gate failed",
+      "canonical": {
+        "field_voxel_iou": 0.7695977613329887,
+        "field_silhouette_iou": 0.9207558929920197,
+        "image_voxel_iou": 0.2651444065074126,
+        "image_silhouette_iou": 0.6791045496033298,
+        "field_chroma": 0.806250705383718,
+        "field_rgb_error": 0.08521848647694047,
+        "image_chroma": 0.5546696824224099,
+        "image_rgb_error": 0.09949203118847053,
+        "field_voxel_precision": 0.8222576156258583,
+        "field_voxel_recall": 0.9234756579001745,
+        "image_voxel_precision": 0.3260122686624527,
+        "image_voxel_recall": 0.5829422647754351
+      },
+      "prompts": {
+        "canonical": 0.2517619500783192,
+        "held_out_1": 0.2530512705342136,
+        "held_out_2": 0.2582124460806162,
+        "held_out_3": 0.2538269481121524
+      },
+      "calibration": {
+        "Field": {
+          "threshold": 0.7,
+          "seen_baseline": {
+            "iou": 0.7790234442800283,
+            "precision": 0.8142283372581005,
+            "recall": 0.9471750054508448
+          },
+          "seen_calibrated": {
+            "iou": 0.7814877703785896,
+            "precision": 0.8308073710650206,
+            "recall": 0.9292140658944845
+          },
+          "held_out_baseline": {
+            "iou": 0.7695509220163027,
+            "precision": 0.8222452079256376,
+            "recall": 0.9234234790007273
+          },
+          "held_out_calibrated": {
+            "iou": 0.7700526689489683,
+            "precision": 0.838305744032065,
+            "recall": 0.9045311311880747
+          }
+        },
+        "Image": {
+          "threshold": 0.45,
+          "seen_baseline": {
+            "iou": 0.3361463453620672,
+            "precision": 0.3875701865181327,
+            "recall": 0.7095922604203224
+          },
+          "seen_calibrated": {
+            "iou": 0.33619984798133373,
+            "precision": 0.3806386715732515,
+            "recall": 0.7354863900691271
+          },
+          "held_out_baseline": {
+            "iou": 0.2651202759395043,
+            "precision": 0.32601423809925717,
+            "recall": 0.5828199709455172
+          },
+          "held_out_calibrated": {
+            "iou": 0.2675524329145749,
+            "precision": 0.3213409334421158,
+            "recall": 0.6112361612419287
+          }
+        }
+      },
+      "independent": {
+        "Field": {
+          "iou": 0.6738546071988297,
+          "precision": 0.7473520542356263,
+          "recall": 0.8716892744665097,
+          "silhouette_iou": 0.7714856628480584,
+          "rgb_mae": 0.10195415653288364
+        },
+        "Image": {
+          "iou": 0.18657266120967267,
+          "precision": 0.30371275484349547,
+          "recall": 0.31190698622450874,
+          "silhouette_iou": 0.5422328347102114,
+          "rgb_mae": 0.15715299360454082
+        }
+      },
+      "real_mesh_image_iou": 0.37805391743892164,
+      "translation_ensemble": {
+        "radius": 1,
+        "threshold": 0.45,
+        "seen_baseline": {
+          "iou": 0.3361463453620672,
+          "precision": 0.3875701865181327,
+          "recall": 0.7095922604203224
+        },
+        "seen_calibrated": {
+          "iou": 0.33772277599200606,
+          "precision": 0.38877407973632216,
+          "recall": 0.7164078196510673
+        },
+        "held_out_baseline": {
+          "iou": 0.2651202759395043,
+          "precision": 0.32601423809925717,
+          "recall": 0.5828199709455172
+        },
+        "held_out_calibrated": {
+          "iou": 0.281844662502408,
+          "precision": 0.3397041019052267,
+          "recall": 0.6157511162261168
+        }
+      },
+      "translation_ensemble_fresh": {
+        "baseline": {
+          "iou": 0.18657266120967267,
+          "precision": 0.30371275484349547,
+          "recall": 0.31190698622450874,
+          "silhouette_iou": 0.5422328347102114,
+          "rgb_mae": 0.15715299360454082
+        },
+        "threshold_only": {
+          "iou": 0.1904040738962622,
+          "precision": 0.3031408374592698,
+          "recall": 0.3251718533116971,
+          "silhouette_iou": 0.5422328347102114,
+          "rgb_mae": 0.15715299360454082
+        },
+        "ensemble": {
+          "iou": 0.17360197751091333,
+          "precision": 0.31229488449468934,
+          "recall": 0.27231346174390303,
+          "silhouette_iou": 0.5323642893744103,
+          "rgb_mae": 0.14546522870659828
+        },
+        "calibrated": {
+          "iou": 0.186117497634747,
+          "precision": 0.3116990103480821,
+          "recall": 0.30562899464244514,
+          "silhouette_iou": 0.5323642893744103,
+          "rgb_mae": 0.14546522870659828
+        },
+        "field_baseline": {
+          "iou": 0.6738546071988297,
+          "precision": 0.7473520542356263,
+          "recall": 0.8716892744665097,
+          "silhouette_iou": 0.7714856628480584,
+          "rgb_mae": 0.10195415653288364
+        },
+        "field_calibrated": {
+          "iou": 0.6739806704462481,
+          "precision": 0.7647416694801596,
+          "recall": 0.849071369092248,
+          "silhouette_iou": 0.7714856628480584,
+          "rgb_mae": 0.10195415653288364
+        }
+      }
+    }
+  ]
+}
