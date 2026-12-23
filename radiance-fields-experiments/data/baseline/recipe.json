@@ -1,14 +1,14 @@
 {
-  "trial": "20261222T024014Z-071742398",
-  "description": "Stronger voxel false-positive penalty",
+  "trial": "20261223T002942Z-592003959",
+  "description": "Randomized full-orbit silhouette overlap and symmetry supervision",
   "config": {
     "dim": 32768,
     "source": "baseline",
-    "variant": "grouped16_seed16",
+    "variant": "grouped16_seed16_spatialdenoise_sourcefeedback_globalviewfeedback",
     "rate": 0.00055,
     "image_target_interval": 1,
     "image_target_batch": 2,
-    "image_tversky_fp": 0.58,
+    "image_tversky_fp": 0.5,
     "field_tversky_fp": 0.75,
     "image_translation_radius": 1,
     "image_latent_weight": 1.0,
@@ -19,8 +19,18 @@
     "image_boundary_weight": 0.0,
     "image_voxel_weight": 1.0,
     "image_render_weight": 1.0,
-    "field_steps": 11639,
+    "image_multiview_weight": 0.0,
+    "image_latent_noise": 0.0,
+    "image_pre_view_weight": 0.5,
+    "image_post_view_weight": 0.0,
+    "image_multiview_foreground": 0.0,
+    "image_symmetry_weight": 0.35,
+    "image_background_noise_probability": 0.5,
+    "image_background_noise_strength": 0.1,
+    "image_orbit_weight": 0.15,
+    "field_steps": 0,
     "image_steps": 15000
   },
-  "parent_checkpoint_sha256": "ddab775cf1c5a17db8227c5dfbb7e307f3a5ebd3ad30285761b9ef81dbaede03"
+  "parent_checkpoint_sha256": "cb9a1d761f6b49a117e6a291d346f6a1aa99a627d45d3ac27d59bf410e19e301",
+  "shape_gate": true
 }

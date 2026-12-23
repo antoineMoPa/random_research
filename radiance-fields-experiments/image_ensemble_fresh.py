@@ -58,7 +58,7 @@ def main(number):
         bg = source.new_tensor(pipeline.BACKGROUND)
         pixels = pipeline.quantize(source)
         source = torch.where((pixels == pipeline.quantize(bg)).all(-1, keepdim=True), bg, pixels.float()/255)
-        initial = model.decode(model.image_code(source))
+        initial = model.image_field(source)
         ensemble = ensemble_field(model, source, selected['radius'], initial)
         field = model.decode(model.encode(target))
         row = dict(name=obj['spec']['name'], baseline=metrics(initial, target, masks, .5),

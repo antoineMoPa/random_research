@@ -67,16 +67,23 @@ class ActivationTrace:
         else:
             names = ('Coordinates', 'Conv 64²', 'ReLU 64²', 'Conv 32²', 'ReLU 32²',
                      'Conv 16²', 'ReLU 16²', 'Flatten spatial grid')
-            if len(model.image_encoder[0]) == 10:
+            if len(model.image_encoder[0]) in (10, 11):
                 names = names[:-1] + ('Extra Conv 16²', 'Extra ReLU 16²', names[-1])
+            if hasattr(model.image_encoder[0][-2], 'view_head'):
+                names = names[:-1] + ('Multiview feedback', names[-1])
             for name, module in zip(names, model.image_encoder[0], strict=True):
                 tap(name, module)
             tap('Latent linear', model.image_encoder[1])
             tap('Latent normalization', model.image_encoder[2])
-            if len(model.image_encoder) == 4:
-                tap('Global correction features', model.image_encoder[3].down)
-                tap('Global latent correction', model.image_encoder[3].up)
-                tap('Corrected image code', model.image_encoder[3])
+            for module in model.image_encoder[3:]:
+                if hasattr(module, 'denoise_down'):
+                    tap('Denoising features', module.denoise_down)
+                    tap('Denoising correction', module.denoise_up)
+                    tap('Denoised image code', module)
+                else:
+                    tap('Global correction features', module.down)
+                    tap('Global latent correction', module.up)
+                    tap('Corrected image code', module)
         names = ('Decoder linear', 'Decoder ReLU', 'Reshape 16²', 'Interpolate 32²',
                  'Conv 32² planes', 'ReLU 32² planes', 'Interpolate 64²', 'Conv 64² planes',
                  'Split feature planes')
@@ -105,7 +112,7 @@ class ActivationTrace:
             head('RGBA', model.rgba, 'Native voxel features' if volume else 'Sum planes at each voxel')
         try:
             code = model.encode(value) if route == 'Field' else model.image_code(value)
-            output = model.decode(code)
+            output = model.decode(code) if route == 'Field' else model.decode_image(code, value)
             self.record('RGBA sigmoid output', output)
         finally:
             for handle in handles:

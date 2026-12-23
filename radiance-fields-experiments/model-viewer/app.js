@@ -167,10 +167,12 @@ const modelManifest = loadModelManifest().then(model => {
   }
   setupExamples(model.experiment).catch(() => { $('#example-picker').hidden = true; });
   $('#views').closest('.panel').hidden = true;
-  $('#model-label').textContent = `Experiment ${model.experiment}`;
+  const modelLabel = $('#model-label');
+  modelLabel.textContent = model.report_url ? 'Live viewer model' : (model.experiment === 'baseline' ? 'Best accepted model' : `Experiment ${model.experiment}`);
+  if (model.accepted_description) modelLabel.title = model.accepted_description;
   const experimentLink = $('#experiment-link');
-  experimentLink.href = `../data/${model.experiment}/index.html`;
-  experimentLink.textContent = '← Report';
+  experimentLink.href = model.report_url ?? `../data/${model.experiment}/index.html`;
+  experimentLink.textContent = model.report_url ? '← Research log' : '← Report';
   if (model.prompts?.length) {
     promptPicker.replaceChildren(new Option('Choose an object', ''), ...model.prompts.map(
       prompt => new Option(prompt.name, prompt.description)));

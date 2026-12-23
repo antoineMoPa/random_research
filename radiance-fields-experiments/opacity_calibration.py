@@ -58,7 +58,7 @@ def evaluate(model, examples):
         bg = rgb.new_tensor(pipeline.BACKGROUND)
         pixels = pipeline.quantize(rgb)
         source = torch.where((pixels == pipeline.quantize(bg)).all(-1, keepdim=True), bg, pixels.float()/255)
-        outputs = {'Field': model.decode(model.encode(target)), 'Image': model.decode(model.image_code(source))}
+        outputs = {'Field': model.decode(model.encode(target)), 'Image': model.image_field(source)}
         row = dict(group=group, name=name)
         for route, value in outputs.items():
             row[route] = scores(value[..., 3], target[..., 3])

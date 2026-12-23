@@ -38,7 +38,7 @@ def main(number):
         field_code=model.encode(target)
         image_code=model.image_code(source)
         row=dict(group=group,name=name,field=geometry(model.decode(field_code),target),
-                 image=geometry(model.decode(image_code),target),
+                 image=geometry(model.decode_image(image_code,source),target),
                  latent_error_rms=float((field_code-image_code).square().mean().sqrt()))
         rows.append(row)
         print(group,name,row['field']['iou'],row['image']['iou'],flush=True)

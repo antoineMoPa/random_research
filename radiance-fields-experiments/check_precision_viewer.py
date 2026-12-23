@@ -22,6 +22,11 @@ def main(number):
     manifest = json.loads(manifest_path.read_text())
     folder = HERE/'data'/str(number)
     record = json.loads((folder/'provenance.json').read_text())
+    local = VIEWER/'published'/'local-weights.json'
+    if number == 'baseline' and local.is_file():
+        local_manifest = json.loads(local.read_text())
+        if local_manifest.get('checkpoint_sha256') == record['checkpoint_sha256']:
+            manifest_path, manifest = local, local_manifest
     assert manifest['checkpoint_sha256']==record['checkpoint_sha256']
     binary = VIEWER/'published'/(manifest['checkpoint_sha256']+'.bin')
     assert binary.stat().st_size == manifest['weight_bytes']
@@ -41,7 +46,7 @@ def main(number):
     # Include both a textured foreground and the exact standard matte.
     image[:, :12] = image.new_tensor([.068,.073,.101])
     code = model.image_code(image)
-    field = model.decode(code)
+    field = model.decode_image(code, image)
     reencoded = model.encode(field)
     roundtrip = model.decode(reencoded)
     with TemporaryDirectory() as directory:

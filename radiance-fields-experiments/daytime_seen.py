@@ -36,7 +36,7 @@ def evaluate(number, examples):
         source=torch.where((pixels==pipeline.quantize(bg)).all(-1,keepdim=True),bg,pixels.float()/255)
         field_code=model.encode(target)
         image_code=model.image_code(source)
-        outputs={'Field':model.decode(field_code),'Image':model.decode(image_code)}
+        outputs={'Field':model.decode(field_code),'Image':model.decode_image(image_code,source)}
         alpha=target[...,3]
         result=dict(group=group,name=name,latent_mse=float((field_code-image_code).square().mean()))
         for route,value in outputs.items():

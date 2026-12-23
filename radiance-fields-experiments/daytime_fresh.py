@@ -125,7 +125,7 @@ def main(numbers):
         for index,(name,target,rgb,masks) in enumerate(examples):
             bg=rgb.new_tensor(pipeline.BACKGROUND);pixels=pipeline.quantize(rgb)
             source=torch.where((pixels==pipeline.quantize(bg)).all(-1,keepdim=True),bg,pixels.float()/255)
-            outputs={'Field':model.decode(model.encode(target)),'Image':model.decode(model.image_code(source))}
+            outputs={'Field':model.decode(model.encode(target)),'Image':model.image_field(source)}
             alpha=target[...,3]
             row=dict(name=name)
             for route,value in outputs.items():

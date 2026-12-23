@@ -71,6 +71,22 @@ class LatentFields(nn.Module):
     def image_code(self, image):
         return self.image_encoder(image - image.new_tensor(BACKGROUND))
 
+    def decode_image(self, code, image):
+        field = self.decode(code)
+        if hasattr(self, 'pre_view_voxel'):
+            generated = next(layer.views for layer in self.image_encoder[0] if hasattr(layer, 'view_head'))
+            field = self.pre_view_voxel(field, generated)
+        if hasattr(self, 'latent_view_feedback'):
+            field = self.latent_view_feedback(field, code)
+        if hasattr(self, 'image_feedback'):
+            field = self.image_feedback(field, image)
+        if hasattr(self, 'image_denoise'):
+            field = self.image_denoise(field)
+        return field
+
+    def image_field(self, image):
+        return self.decode_image(self.image_code(image), image)
+
 
 def corpus99():
     from radiance_cycle.streamed_data import CycleRows, unique_objects

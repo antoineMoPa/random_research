@@ -60,7 +60,8 @@ def report():
         if event['event'] not in ('baseline', 'started', 'finished', 'interrupted', 'diagnostic', 'window_complete'):
             continue
         metrics = event.get('metrics', {})
-        keys = ('field_voxel_iou', 'field_voxel_precision', 'image_voxel_iou', 'image_voxel_precision')
+        keys = ('field_voxel_iou', 'field_voxel_precision', 'image_voxel_iou', 'image_voxel_precision',
+                'orbit_iou', 'worst_views_iou', 'noisy_orbit_iou')
         values = ''.join(f'<td>{metrics[key]:.2%}</td>' if key in metrics else '<td>—</td>' for key in keys)
         fresh = event.get('evidence', {}).get('fresh-precision', {}).get('summary', {})
         for route in ('Field', 'Image'):
@@ -94,10 +95,19 @@ def report():
                                for path in event.get('evidence_paths', []))
             historical.append(f'<li id="experiment-{number}">Experiment {number} · {links}</li>')
     historical_table = '<h2>Numbered experiment evidence</h2><ul>' + ''.join(historical) + '</ul>'
+    current_orbit = ''
+    if (BASELINE/'orbit-scores.json').exists():
+        orbit = helpers.read(BASELINE/'orbit-scores.json')['summary']['held_out']
+        clean = orbit['clean']
+        current_orbit = (f'<p>Accepted geometry: voxel IoU {clean["iou"]:.1%}, orbit IoU {clean["orbit_iou"]:.1%}, '
+                         f'weakest views {clean["worst_views_iou"]:.1%}, patterned-background orbit IoU '
+                         f'{orbit["patterned background"]["orbit_iou"]:.1%}.</p>')
+    rows.reverse()
+
     page = f'''<!doctype html><meta charset="utf-8"><title>Rolling voxel experiments</title>
 <style>body{{background:#f1f1f1}}main{{max-width:1150px;margin:auto}}table{{border-collapse:collapse;width:100%}}th,td{{padding:.55rem;text-align:left;border-bottom:1px solid #ccc}}.scroll{{overflow:auto}}</style>
 <main><h1>Rolling voxel experiments</h1><p><a href="latest.html">Latest completed standard report</a> · <a href="baseline/index.html">Accepted baseline</a> · <a href="experiment/index.html">Current experiment</a> · <a href="experiment-log.jsonl">Append-only evidence log</a></p>
-<p>Baseline checkpoint {escape(current.get('checkpoint_sha256','pending'))[:12]}. {len(completed)} completed trials, {len(accepted)} accepted promotions. Every trial continues from the accepted baseline, and its original recipe, per-scene scores, prompt results and decision remain in the log.</p><div class="scroll"><table><tr><th>Time</th><th>Change</th><th>Voxel IoU</th><th>Voxel precision</th><th>Image IoU</th><th>Image precision</th><th>Fresh voxel IoU / precision</th><th>Fresh image IoU / precision</th><th>Result</th></tr>{''.join(rows)}</table></div>{operating_table}{historical_table}</main>'''
+<p>Baseline checkpoint {escape(current.get('checkpoint_sha256','pending'))[:12]}. {len(completed)} completed trials, {len(accepted)} accepted promotions. Every trial continues from the accepted baseline, and its original recipe, per-scene scores, prompt results and decision remain in the log.</p>{current_orbit}<div class="scroll"><table><tr><th>Time</th><th>Change</th><th>Voxel IoU</th><th>Voxel precision</th><th>Image IoU</th><th>Image precision</th><th>Orbit IoU</th><th>Weakest views</th><th>Noisy orbit IoU</th><th>Fresh voxel IoU / precision</th><th>Fresh image IoU / precision</th><th>Result</th></tr>{''.join(rows)}</table></div>{operating_table}{historical_table}</main>'''
     with NamedTemporaryFile(mode='w', dir=DATA, prefix='.rolling-report-', delete=False) as stream:
         stream.write(page)
         path = Path(stream.name)
@@ -139,6 +149,9 @@ def baseline_report(folder, record):
     state = torch.load(folder/record['checkpoint'], weights_only=True, mmap=True, map_location='cpu')['state']
     pipeline.report(folder, 'baseline', record, helpers.read(folder/'voxel-scores.json'),
                     helpers.read(folder/'examples.json'), state)
+    if (folder/'orbit-scores.json').exists():
+        import rolling_orbit
+        rolling_orbit.attach_report(folder)
     path = folder/'index.html'
     html = path.read_text()
     html = html.replace('<main>', '<main><p><a href="../experiment-log.html">Experiment log</a> · <a href="../../model-viewer/index.html">Accepted viewer</a></p>', 1)
@@ -168,13 +181,21 @@ def complete_promotion():
     manifest = helpers.read(PENDING_MANIFEST)
     old_path = PUBLISHED/'latent-baseline.json'
     old_key = helpers.read(old_path)['checkpoint_sha256'] if old_path.exists() else None
+    local_path = PUBLISHED/'local-weights.json'
+    local_key = helpers.read(local_path).get('checkpoint_sha256') if local_path.exists() else old_key
     if NEXT.exists():
         if BASELINE.exists():
             assert not PREVIOUS.exists()
             BASELINE.rename(PREVIOUS)
         NEXT.rename(BASELINE)
     assert helpers.read(BASELINE/'provenance.json')['checkpoint_sha256'] == manifest['checkpoint_sha256']
-    helpers.write(old_path, manifest)
+    helpers.write(local_path, manifest)
+    # A deliberately pinned live export stays published until explicitly replaced.
+    if old_key == local_key:
+        helpers.write(old_path, manifest)
+        path = PUBLISHED/'weights.json'
+        if path.exists() and helpers.read(path).get('experiment') == 'baseline':
+            helpers.write(path, manifest)
     helpers.write(PUBLISHED/'recommended.json', {'experiment': 'baseline'})
     if PREVIOUS.exists():
         shutil.rmtree(PREVIOUS)
@@ -182,6 +203,8 @@ def complete_promotion():
     clean_export()
     if old_key != manifest['checkpoint_sha256']:
         remove_unreferenced_binary(old_key)
+    if local_key != manifest['checkpoint_sha256']:
+        remove_unreferenced_binary(local_key)
 
 
 def promote(source, manifest, description):
@@ -192,7 +215,8 @@ def promote(source, manifest, description):
     record.pop('baseline', None)
     helpers.write(NEXT/'provenance.json', record)
     baseline_report(NEXT, record)
-    manifest = dict(manifest, experiment='baseline', experimental=False, quality_accepted=True)
+    manifest = dict(manifest, experiment='baseline', experimental=False, quality_accepted=True,
+                    accepted_description=description)
     assert manifest['checkpoint_sha256'] == record['checkpoint_sha256']
     assert (PUBLISHED/(manifest['checkpoint_sha256']+'.bin')).stat().st_size == manifest['weight_bytes']
     helpers.write(PENDING_MANIFEST, manifest)
@@ -242,12 +266,80 @@ def train():
     from daytime_image_teacher import train as fit
     recipe = helpers.read(CANDIDATE/'recipe.json')
     sys.argv = [sys.argv[0]]
-    fit('experiment', **recipe['config'])
+    config = dict(recipe['config'])
+    if config.pop('postprocess_only', False):
+        evaluate_postprocess(config)
+        return
+    if config.pop('view_feedback_probe', False):
+        import rolling_view_feedback
+        rolling_view_feedback.main('cuda')
+    fit('experiment', **config)
+
+
+def evaluate_postprocess(config):
+    """Evaluate a post-training variant with the same canonical and prompt gates."""
+    import torch
+    from daytime_image_teacher import initialize
+    pipeline = import_module('000122')
+    source = config['source']
+    parent = helpers.read(DATA/source/'provenance.json')
+    model = initialize(config['dim'], source, config['variant']).cuda().eval()
+    calibration = None
+    if config.get('recalibrate_denoise'):
+        from daytime_variants import SpatialDenoise
+        from latent_noise_probe import geometry
+        from statistics import mean
+        import seen_comparison
+        current = float(model.image_denoise.strength)
+        strengths = sorted(set((0.0, .15, .3, .5, .65, .8, current)))
+        results = {strength:[] for strength in strengths}
+        with torch.inference_mode():
+            model.image_denoise.strength.zero_()
+            for group, name, target, rgb in seen_comparison.examples():
+                target = target[None].cuda()
+                if rgb is None:
+                    rgb = pipeline.render_field(target, *pipeline.ISO, side=64)[0]
+                rgb = rgb[None].cuda()
+                bg = rgb.new_tensor(pipeline.BACKGROUND)
+                pixels = pipeline.quantize(rgb)
+                rgb = torch.where((pixels == pipeline.quantize(bg)).all(-1, keepdim=True), bg, pixels.float()/255)
+                field = model.image_field(rgb)
+                for strength in strengths:
+                    filtered = SpatialDenoise(strength).cuda()(field)
+                    results[strength].append(geometry(filtered,target))
+            scores = {strength:{metric:mean(row[metric] for row in rows) for metric in rows[0]}
+                      for strength,rows in results.items()}
+            selected = max(strengths, key=lambda strength:(scores[strength]['iou'], -abs(current-strength)))
+            model.image_denoise.strength.fill_(selected)
+        calibration = dict(previous=current, selected=selected, seen=scores)
+        print('Denoising strength selected on seen scenes:', calibration, flush=True)
+    corpus, _, dataset, _ = pipeline.scenes.data.expanded_corpus()
+    assert pipeline.training.digest(dataset) == parent['dataset_sha256']
+    record = dict(parent, experiment='experiment', baseline=source, parent_experiment=source,
+                  field_steps=0, image_steps=0, field_training_seconds=0.0, image_training_seconds=0.0,
+                  architecture=dict(parent['architecture'], variant=config['variant'],
+                                    field_steps=0, image_steps=0),
+                  color_supervision=f'Post-training opacity-weighted 3×3×3 voxel denoising, strength {float(model.image_denoise.strength):g}, selected on seen scenes.')
+    if calibration:
+        record['denoising_calibration'] = calibration
+    record.pop('quality_accepted', None)
+    record.pop('accepted_description', None)
+    checkpoint = CANDIDATE/'runs/latent/training.pt'
+    checkpoint.parent.mkdir(parents=True, exist_ok=True)
+    pipeline.save_checkpoint(checkpoint, state=model.state_dict(), record=record, field_history=[], image_history=[])
+    scores, samples = pipeline.evaluate(model, corpus, CANDIDATE)
+    helpers.write(CANDIDATE/'voxel-scores.json', scores)
+    helpers.write(CANDIDATE/'examples.json', samples)
+    record.update(checkpoint=str(checkpoint.relative_to(CANDIDATE)),
+                  checkpoint_sha256=pipeline.training.digest(checkpoint),
+                  parameters=sum(p.numel() for p in model.parameters()))
+    helpers.write(CANDIDATE/'provenance.json', record)
+    pipeline.report(CANDIDATE, 'experiment', record, scores, samples, model.state_dict())
 
 
 def artifacts():
     result = {}
-    for name in ('provenance', 'voxel-scores', 'prompt-rmse', 'held-out-acceptance', 'viewer-verification', 'fresh-precision', 'opacity-calibration'):
+    for name in ('provenance', 'voxel-scores', 'prompt-rmse', 'held-out-acceptance', 'viewer-verification', 'fresh-precision', 'opacity-calibration', 'orbit-scores'):
         path = CANDIDATE/(name+'.json')
         if path.exists():
             data = helpers.read(path)
@@ -272,7 +364,7 @@ def link_evidence(folder):
     page = path.read_text()
     links = [('recipe.json','Recipe'), ('provenance.json','Provenance'), ('prompt-rmse.json','Prompt scores'),
              ('held-out-acceptance.json','Quality gate'), ('fresh-precision.html','Independent precision'),
-             ('opacity-calibration.json','Opacity calibration'), ('viewer-verification.json','Viewer verification')]
+             ('opacity-calibration.json','Opacity calibration'), ('orbit-scores.json','Full-orbit geometry'), ('viewer-verification.json','Viewer verification')]
     items = ['<a href="../experiment-log.html">Experiment log</a>']
     items.extend(f'<a href="{name}">{label}</a>' for name, label in links if (folder/name).exists())
     if 'class="rolling-evidence"' not in page:
@@ -312,6 +404,34 @@ def publish_latest(folder, description, status, trial=None):
     pending.replace(LATEST)
 
 
+def shape_assessment(decision, reference, candidate):
+    from statistics import mean
+    old, new = reference['summary'], candidate['summary']
+    a,b = old['held_out']['clean'],new['held_out']['clean']
+    noisy = lambda result: mean(result['held_out'][name]['orbit_iou'] for name in ('dark noise','patterned background'))
+    fresh = lambda result: mean(result['fresh'][name]['orbit_iou'] for name in ('clean','dark noise','patterned background'))
+    checks = dict(decision['checks'],
+                  clean_voxel_iou=b['iou']>=a['iou']-.01,
+                  clean_orbit=b['orbit_iou']>=a['orbit_iou']-.01,
+                  weakest_views=b['worst_views_iou']>=a['worst_views_iou']-.015,
+                  noisy_orbit=noisy(new)>=noisy(old)-.01,
+                  fresh_orbit=fresh(new)>=fresh(old)-.03)
+    if 'symmetry_error' in a and 'symmetry_error' in b:
+        checks['symmetry']=b['symmetry_error']<=a['symmetry_error']+.025
+    gains=dict(voxel=b['iou']>=a['iou']+.005,
+               orbit=b['orbit_iou']>=a['orbit_iou']+.005,
+               weakest_views=b['worst_views_iou']>=a['worst_views_iou']+.008,
+               noisy=noisy(new)>=noisy(old)+.015,
+               symmetry=('symmetry_error' in a and 'symmetry_error' in b and
+                         b['symmetry_error']<=a['symmetry_error']-.012))
+    criterion=('Preserve canonical voxel and RGB quality, retain clear and noisy orbit geometry, '
+               'and improve voxel IoU, orbit IoU, weakest views, noisy-input geometry or target symmetry.')
+    decision.update(passed=all(checks.values()) and any(gains.values()), checks=checks,
+                    material_gain=any(gains.values()), shape_gains=gains, criterion=criterion,
+                    reference_orbit=old,current_orbit=new)
+    return decision
+
+
 def finish(recipe, deadline):
     from daytime_accept import assessment, CRITERION
     record = helpers.read(CANDIDATE/'provenance.json')
@@ -333,9 +453,27 @@ def finish(recipe, deadline):
         return 'Accepted and promoted locally', metrics
     assert helpers.read(BASELINE/'provenance.json')['checkpoint_sha256'] == recipe['parent_checkpoint_sha256']
     decision = assessment('experiment','baseline')
+    if recipe.get('shape_gate'):
+        if not (BASELINE/'orbit-scores.json').exists():
+            result = run_child("import rolling_orbit as p;p.main('baseline')", deadline, 8*60)
+            if result != 0:
+                return 'Baseline orbit evaluation incomplete', metrics
+        if not (CANDIDATE/'orbit-scores.json').exists():
+            result = run_child("import rolling_orbit as p;p.main('experiment')", deadline, 8*60)
+            if result != 0:
+                return 'Candidate orbit evaluation incomplete', metrics
+        old_orbit = helpers.read(BASELINE/'orbit-scores.json')
+        new_orbit = helpers.read(CANDIDATE/'orbit-scores.json')
+        assert old_orbit['checkpoint_sha256']==recipe['parent_checkpoint_sha256']
+        assert new_orbit['checkpoint_sha256']==record['checkpoint_sha256']
+        decision = shape_assessment(decision, old_orbit, new_orbit)
+        summary = new_orbit['summary']['held_out']
+        metrics.update(orbit_iou=summary['clean']['orbit_iou'],
+                       worst_views_iou=summary['clean']['worst_views_iou'],
+                       noisy_orbit_iou=(summary['dark noise']['orbit_iou']+summary['patterned background']['orbit_iou'])/2)
     helpers.write(CANDIDATE/'held-out-acceptance.json', decision)
     record = helpers.read(CANDIDATE/'provenance.json')
-    record.update(quality_accepted=decision['passed'], quality_criterion=CRITERION)
+    record.update(quality_accepted=decision['passed'], quality_criterion=decision.get('criterion',CRITERION))
     helpers.write(CANDIDATE/'provenance.json', record)
     # Optional independent diagnostics use the fixed cohort and do not select models.
     if deadline-time.time()>12*60:
@@ -385,7 +523,7 @@ def wait_for_child(pid, start, deadline):
             os.killpg(pid, signal.SIGKILL)
 
 
-def main(deadline, plan_start=None):
+def main(deadline, plan_start=None, shape_gate=False):
     initialize()
     events = read_log()
     completed = {event['trial'] for event in events if event['event']=='finished'}
@@ -422,7 +560,7 @@ def main(deadline, plan_start=None):
             break
         CANDIDATE.mkdir()
         recipe = dict(trial=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime())+f'-{time.time_ns()%10**9:09}', description=description, config=config,
-                      parent_checkpoint_sha256=helpers.read(BASELINE/'provenance.json')['checkpoint_sha256'])
+                      parent_checkpoint_sha256=helpers.read(BASELINE/'provenance.json')['checkpoint_sha256'], shape_gate=shape_gate)
         helpers.write(CANDIDATE/'recipe.json', recipe)
         (CANDIDATE/'index.html').write_text(f'<!doctype html><meta charset="utf-8"><h1>{escape(description)}</h1><p>Training.</p><a href="../experiment-log.html">Experiment log</a>')
         append(dict(event='started', **recipe, status='Training'))
@@ -443,6 +581,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('deadline', type=float)
     parser.add_argument('--plan-start', type=int)
+    parser.add_argument('--shape-gate', action='store_true')
     parser.add_argument('--wait-pid', type=int)
     parser.add_argument('--wait-start', type=int)
     args = parser.parse_args()
@@ -452,4 +591,4 @@ if __name__ == '__main__':
         wait_for_child(args.wait_pid, args.wait_start, args.deadline)
     with (DATA/'.rolling-experiment.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        main(args.deadline, args.plan_start)
+        main(args.deadline, args.plan_start, args.shape_gate)

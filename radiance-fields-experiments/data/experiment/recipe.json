@@ -1,17 +1,17 @@
 {
-  "trial": "20261222T121456Z-117027327",
-  "description": "Three orthogonal novel-view losses after latent decoding",
+  "trial": "20261223T021443Z-466003176",
+  "description": "Prioritize full-orbit shape overlap over latent regression",
   "config": {
     "dim": 32768,
     "source": "baseline",
-    "variant": "grouped16_seed16",
+    "variant": "grouped16_seed16_spatialdenoise_sourcefeedback_globalviewfeedback",
     "rate": 0.00055,
     "image_target_interval": 1,
     "image_target_batch": 2,
-    "image_tversky_fp": 0.58,
+    "image_tversky_fp": 0.5,
     "field_tversky_fp": 0.75,
     "image_translation_radius": 1,
-    "image_latent_weight": 1.0,
+    "image_latent_weight": 0.5,
     "field_image_code_mix": 0.25,
     "image_target_sampling": "balanced",
     "field_boundary_weight": 0.5,
@@ -19,10 +19,18 @@
     "image_boundary_weight": 0.0,
     "image_voxel_weight": 1.0,
     "image_render_weight": 1.0,
-    "image_multiview_weight": 0.25,
+    "image_multiview_weight": 0.0,
     "image_latent_noise": 0.0,
+    "image_pre_view_weight": 0.5,
+    "image_post_view_weight": 0.0,
+    "image_multiview_foreground": 0.0,
+    "image_symmetry_weight": 0.35,
+    "image_background_noise_probability": 0.5,
+    "image_background_noise_strength": 0.1,
+    "image_orbit_weight": 0.3,
     "field_steps": 0,
-    "image_steps": 15000
+    "image_steps": 10000
   },
-  "parent_checkpoint_sha256": "bdc8eb42af6eeaebee064176f24ebcdc78918124c280da8b1c8eecd49ba818f0"
+  "parent_checkpoint_sha256": "8d00469e2d138d4597066a40ebc40a74c3310d4c2664a3b5310161578d43fc56",
+  "shape_gate": true
 }

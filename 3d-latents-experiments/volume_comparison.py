@@ -24,6 +24,8 @@ def save(image, path):
 @torch.inference_mode()
 def comparison(output, device, *, run='000018'):
     previous = '000019' if run == '000020' else '000017'
+    if output.resolve() == (ROOT/'data/3d-latents/experiment').resolve():
+        previous = 'baseline'
     baseline = ROOT / 'data/3d-latents' / previous
     runs = [(run, output)]
     if (baseline / 'image2voxel/checkpoint.pt').exists():
@@ -163,7 +165,7 @@ def comparison(output, device, *, run='000018'):
                      'changes of slope around patch boundaries in RGB and opacity logits. '
                      'It uses only the prediction and can soften real edges. '
                      '<a href="control/standard_report_format.html">Control novel views</a></p>')
-    labels = {'control': 'Control · Filtered', '000017' : '000017 · Patch output', '000018': '000018 · Volume',
+    labels = {'baseline':'Accepted baseline', 'control': 'Control · Filtered', '000017' : '000017 · Patch output', '000018': '000018 · Volume',
               '000019': '000019 · Convolutions', '000020': '000020 · Attention'}
     parts.append('<h2>Eight-voxel spacing before rendering</h2><p>Mean absolute change in 8-bit units '
                  'across every eighth voxel versus the immediately neighboring steps. RGB uses pairs '

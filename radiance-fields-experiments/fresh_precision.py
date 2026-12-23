@@ -87,7 +87,7 @@ def main(number):
         bg=source.new_tensor(pipeline.BACKGROUND)
         pixels=pipeline.quantize(source)
         source=torch.where((pixels==pipeline.quantize(bg)).all(-1,keepdim=True),bg,pixels.float()/255)
-        predictions={'Field':model.decode(model.encode(target)),'Image':model.decode(model.image_code(source))}
+        predictions={'Field':model.decode(model.encode(target)),'Image':model.image_field(source)}
         row=dict(name=obj['spec']['name'])
         for route,value in predictions.items():
             row[route]=dict(baseline=metrics(value,target,masks,.5),calibrated=metrics(value,target,masks,thresholds[route]))

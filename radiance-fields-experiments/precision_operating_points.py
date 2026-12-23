@@ -53,7 +53,7 @@ def fresh_scores(number, result):
             bg = source.new_tensor(pipeline.BACKGROUND)
             pixels = pipeline.quantize(source)
             source = torch.where((pixels == pipeline.quantize(bg)).all(-1, keepdim=True), bg, pixels.float() / 255)
-            predictions = {'Field': model.decode(model.encode(target)), 'Image': model.decode(model.image_code(source))}
+            predictions = {'Field': model.decode(model.encode(target)), 'Image': model.image_field(source)}
             rows.append(dict(name=obj['spec']['name'], **{route: scores(value[..., 3], target[..., 3])
                                                           for route, value in predictions.items()}))
     assert [row['name'] for row in rows] == [row['name'] for row in baseline['scenes']]

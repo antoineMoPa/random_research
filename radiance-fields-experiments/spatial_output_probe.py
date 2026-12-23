@@ -42,7 +42,7 @@ def evaluate(number, fields):
                     if pair is None:
                         continue
                     image=pipeline.render_field(pair,*pipeline.ISO,side=64)
-                    outputs={'Field':model.decode(model.encode(pair)), 'Image':model.decode(model.image_code(image))}
+                    outputs={'Field':model.decode(model.encode(pair)), 'Image':model.image_field(image)}
                     for route,output in outputs.items():
                         gains[route].append(dict(name=name,axis=axis,gain=trace.output_gain(output,pair,signal)))
             for route,values in gains.items():

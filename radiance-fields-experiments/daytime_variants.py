@@ -1,15 +1,18 @@
 """Larger global latents using channel groups that each span the whole spatial grid."""
 from functools import partial
+import math
 import json
 
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 import latent_growth
 import overnight_models as models
 
 pipeline=models.pipeline
 DATA=pipeline.training.DATA
+VIEW_CAMERAS = ((0, 0), (90, 0), (0, 90), (180, 0), (270, 0), (0, -90))
 
 
 class GroupedProjection(nn.Linear):
@@ -40,10 +43,181 @@ class LatentResidual(nn.Module):
         return code + self.up(self.down(code).relu())
 
 
+class LatentDenoiser(nn.Module):
+    """Two shared residual denoising updates with identity initialization."""
+    def __init__(self, dim):
+        super().__init__()
+        rank = min(256, dim//4)
+        self.denoise_down = nn.Linear(dim, rank)
+        self.denoise_up = nn.Linear(rank, dim)
+        nn.init.zeros_(self.denoise_up.weight)
+        nn.init.zeros_(self.denoise_up.bias)
+
+    def forward(self, code):
+        if self.training:
+            code = code + .05 * torch.randn_like(code)
+        for _ in range(2):
+            code = code + self.denoise_up(self.denoise_down(code).relu())
+        return code
+
+
+class SpatialDenoise(nn.Module):
+    """A local opacity-weighted denoising pass selected on seen scenes."""
+    def __init__(self, strength=.5):
+        super().__init__()
+        self.register_buffer('strength', torch.tensor(strength))
+
+    def forward(self, field):
+        alpha = field[..., 3:4]
+        values = torch.cat((field[..., :3] * alpha, alpha), dim=-1).movedim(-1, 1)
+        blurred = F.avg_pool3d(values, 3, stride=1, padding=1, count_include_pad=False).movedim(1, -1)
+        opacity = alpha.lerp(blurred[..., 3:4], self.strength)
+        color = (values.movedim(1, -1)[..., :3].lerp(blurred[..., :3], self.strength) /
+                 opacity.clamp_min(1e-5)).clamp(0, 1)
+        return torch.cat((color, opacity), dim=-1)
+
+
+class LatentViewFeedback(nn.Module):
+    """Decode three orthogonal RGBA views from the latent and lift them into voxels."""
+    CAMERAS = ((0, 0), (90, 0), (0, 90))
+
+    def __init__(self, dim):
+        super().__init__()
+        rank = min(128, dim)
+        self.view_down = nn.Linear(dim, rank)
+        self.view_up = nn.Linear(rank, 3*4*16*16)
+        self.field_down = nn.Linear(16, 16)
+        self.field_up = nn.Linear(16, 4)
+        nn.init.zeros_(self.field_up.weight)
+        nn.init.zeros_(self.field_up.bias)
+        xyz = torch.stack(torch.meshgrid(*[torch.linspace(-1, 1, 64)]*3, indexing='ij'), dim=-1)
+        grids = []
+        for yaw, pitch in self.CAMERAS:
+            yaw, pitch = math.radians(yaw), math.radians(pitch)
+            right = xyz.new_tensor([math.cos(yaw), 0, -math.sin(yaw)])
+            up = xyz.new_tensor([-math.sin(yaw)*math.sin(pitch), math.cos(pitch), -math.cos(yaw)*math.sin(pitch)])
+            grids.append(torch.stack((xyz @ right, xyz @ up), dim=-1).reshape(-1, 1, 2) / 1.08)
+        self.register_buffer('grids', torch.stack(grids), persistent=False)
+        self.views = None
+
+    def forward(self, field, code):
+        batch = len(code)
+        self.views = self.view_up(self.view_down(code).relu()).float().sigmoid().reshape(batch, 3, 4, 16, 16)
+        projections = F.grid_sample(self.views.reshape(batch*3, 4, 16, 16),
+                                    self.grids.repeat(batch, 1, 1, 1), align_corners=False)
+        projections = projections.reshape(batch, 12, 64, 64, 64).movedim(1, -1)
+        features = torch.cat((field, projections), dim=-1)
+        correction = self.field_up(self.field_down(features).relu()).float().tanh()
+        return (torch.logit(field.clamp(1e-6, 1-1e-6)) + 2*correction).sigmoid()
+
+
+class PreViewVoxelFeedback(nn.Module):
+    """Lift the generated pre-latent silhouettes and RGB into the decoded 3D grid."""
+    def __init__(self, view_count):
+        super().__init__()
+        self.view_count = view_count
+        self.field_down = nn.Linear(4+4*view_count, 16)
+        self.field_up = nn.Linear(16,4)
+        nn.init.zeros_(self.field_up.weight)
+        nn.init.zeros_(self.field_up.bias)
+        xyz = torch.stack(torch.meshgrid(*[torch.linspace(-1,1,64)]*3,indexing='ij'),dim=-1)
+        grids = []
+        for yaw,pitch in VIEW_CAMERAS[:view_count]:
+            yaw,pitch=math.radians(yaw),math.radians(pitch)
+            right=xyz.new_tensor([math.cos(yaw),0,-math.sin(yaw)])
+            up=xyz.new_tensor([-math.sin(yaw)*math.sin(pitch),math.cos(pitch),-math.cos(yaw)*math.sin(pitch)])
+            grids.append(torch.stack((xyz@right,xyz@up),dim=-1).reshape(-1,1,2)/1.08)
+        self.register_buffer('grids',torch.stack(grids),persistent=False)
+
+    def forward(self,field,views):
+        batch=len(field)
+        projections=F.grid_sample(views[:batch].reshape(batch*self.view_count,4,16,16).float(),
+                                  self.grids.repeat(batch,1,1,1),align_corners=False)
+        projections=projections.reshape(batch,4*self.view_count,64,64,64).movedim(1,-1)
+        correction=self.field_up(self.field_down(torch.cat((field,projections),dim=-1)).relu()).float().tanh()
+        return (torch.logit(field.clamp(1e-6,1-1e-6))+2*correction).sigmoid()
+
+
+class SourceVoxelFeedback(nn.Module):
+    """Lift the observed image into the decoded grid and learn a bounded correction."""
+    def __init__(self, width=16, residual=False):
+        super().__init__()
+        self.residual = residual
+        yaw, pitch = map(math.radians, pipeline.ISO)
+        xyz = torch.stack(torch.meshgrid(*[torch.linspace(-1, 1, 64)]*3, indexing='ij'), dim=-1)
+        right = xyz.new_tensor([math.cos(yaw), 0, -math.sin(yaw)])
+        up = xyz.new_tensor([-math.sin(yaw)*math.sin(pitch), math.cos(pitch), -math.cos(yaw)*math.sin(pitch)])
+        forward = xyz.new_tensor([-math.sin(yaw)*math.cos(pitch), -math.sin(pitch), -math.cos(yaw)*math.cos(pitch)])
+        grid = torch.stack((xyz @ right, xyz @ up), dim=-1).reshape(1, -1, 1, 2) / 1.08
+        self.register_buffer('grid', grid, persistent=False)
+        self.register_buffer('depth', (xyz @ forward)[None, ..., None] / math.sqrt(3), persistent=False)
+        self.down = nn.Linear(13 if residual else 9, width)
+        self.up = nn.Linear(width, 4)
+        nn.init.zeros_(self.up.weight)
+        nn.init.zeros_(self.up.bias)
+
+    def forward(self, field, image):
+        image = image - image.new_tensor(pipeline.BACKGROUND)
+        lifted = F.grid_sample(image.permute(0, 3, 1, 2), self.grid.expand(len(image), -1, -1, -1),
+                               align_corners=False, mode='bilinear').reshape(len(image), 3, 64, 64, 64).movedim(1, -1)
+        foreground = lifted.abs().amax(-1, keepdim=True)
+        features = [field, lifted, foreground, self.depth.expand(len(image), -1, -1, -1, -1)]
+        if self.residual:
+            rendered, opacity = pipeline.render_field(field, *pipeline.ISO, side=32, steps=32, return_alpha=True)
+            rendered = torch.cat((rendered-rendered.new_tensor(pipeline.BACKGROUND), opacity[..., None]), dim=-1)
+            projected = F.grid_sample(rendered.permute(0, 3, 1, 2), self.grid.expand(len(image), -1, -1, -1),
+                                      align_corners=False).reshape(len(image), 4, 64, 64, 64).movedim(1, -1)
+            features.extend((lifted-projected[..., :3], projected[..., 3:]))
+        features = torch.cat(features, dim=-1)
+        correction = self.up(self.down(features).relu()).float().tanh()
+        return (torch.logit(field.clamp(1e-6, 1-1e-6)) + 2*correction).sigmoid()
+
+
+class MultiviewFeedback(nn.Module):
+    """Predict three 16px RGBA views and feed them back before latent projection."""
+    def __init__(self, channels, view_count=3):
+        super().__init__()
+        self.view_channels = 4*view_count
+        self.view_head = nn.Conv2d(channels, self.view_channels, 3, padding=1)
+        self.feedback = nn.Conv2d(self.view_channels, channels, 3, padding=1)
+        nn.init.zeros_(self.feedback.weight)
+        nn.init.zeros_(self.feedback.bias)
+        self.views = None
+
+    def forward(self, features):
+        self.views = self.view_head(features).sigmoid()
+        return features + self.feedback(self.views)
+
+
+class GlobalMultiviewFeedback(MultiviewFeedback):
+    """Give the view generator access to the complete source feature grid."""
+    def __init__(self, channels, view_count=3):
+        super().__init__(channels, view_count)
+        self.global_down = nn.Linear(channels*16*16, 128)
+        self.global_up = nn.Linear(128, self.view_channels*16*16)
+        nn.init.zeros_(self.global_up.weight)
+        nn.init.zeros_(self.global_up.bias)
+
+    def forward(self, features):
+        global_views = self.global_up(self.global_down(features.flatten(1)).relu()).reshape(-1, self.view_channels, 16, 16)
+        self.views = (self.view_head(features) + global_views).sigmoid()
+        return features + self.feedback(self.views)
+
+
 def build_model(dim, *, variant='grouped8'):
     extra_image_conv = '_imageconv' in variant
     extra_latent_mix = '_latentmix' in variant
-    variant = variant.replace('_imageconv', '').replace('_latentmix', '')
+    pre_view_voxel = '_previewvoxel' in variant
+    six_views = '_sixviews' in variant
+    global_feedback = '_globalviewfeedback' in variant
+    multiview_feedback = '_viewfeedback' in variant or global_feedback or six_views
+    denoise = '_denoise' in variant
+    source_residual = '_sourceresidual' in variant
+    source_wide = '_sourcewide' in variant
+    source_feedback = '_sourcefeedback' in variant or source_wide or source_residual
+    latent_views = '_latentviews' in variant
+    spatial_denoise = '_spatialdenoise' in variant
+    variant = variant.replace('_imageconv', '').replace('_latentmix', '').replace('_viewfeedback', '').replace('_globalviewfeedback', '').replace('_sixviews', '').replace('_previewvoxel', '').replace('_denoise', '').replace('_sourcefeedback', '').replace('_sourcewide', '').replace('_sourceresidual', '').replace('_latentviews', '').replace('_spatialdenoise', '')
     groups={'grouped8':8,'grouped16':16,'grouped16_seed16':16}[variant]
     # Construct only a small temporary latent before creating the new grouped
     # projections. This avoids ever allocating the enormous ungrouped matrices.
@@ -59,10 +233,15 @@ def build_model(dim, *, variant='grouped8'):
         nn.init.zeros_(convolution.bias)
         layers = list(model.image_encoder[0].children())
         model.image_encoder[0] = nn.Sequential(*layers[:-1], convolution, nn.ReLU(), layers[-1])
+    if multiview_feedback:
+        layers = list(model.image_encoder[0].children())
+        model.image_encoder[0] = nn.Sequential(*layers[:-1], (GlobalMultiviewFeedback if global_feedback else MultiviewFeedback)(image_channels, 6 if six_views else 3), layers[-1])
     model.image_encoder[1]=GroupedProjection(image_channels*16**2,dim,groups)
     model.image_encoder[2]=nn.LayerNorm(dim)
     if extra_latent_mix:
         model.image_encoder.append(LatentResidual(dim))
+    if denoise:
+        model.image_encoder.append(LatentDenoiser(dim))
     if variant=='grouped16_seed16':
         seed_channels=max(4,dim//16**3)
         model.planes=nn.Sequential(
@@ -76,6 +255,16 @@ def build_model(dim, *, variant='grouped8'):
         model.planes[2]=nn.Unflatten(1,(seed_channels,8,8,8))
         if seed_channels!=32:
             model.planes[3]=nn.ConvTranspose3d(seed_channels,32,4,stride=2,padding=1)
+    if pre_view_voxel:
+        if not multiview_feedback:
+            raise ValueError('Pre-view voxel feedback requires a view generator')
+        model.pre_view_voxel = PreViewVoxelFeedback(6 if six_views else 3)
+    if latent_views:
+        model.latent_view_feedback = LatentViewFeedback(dim)
+    if source_feedback:
+        model.image_feedback = SourceVoxelFeedback(width=32 if source_wide else 16, residual=source_residual)
+    if spatial_denoise:
+        model.image_denoise = SpatialDenoise()
     return model
 
 

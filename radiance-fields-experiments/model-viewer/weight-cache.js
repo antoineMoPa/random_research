@@ -1,10 +1,7 @@
 const cacheName = 'radiance-executor-weights';
-const defaultWeights = new URL('weights.bin', import.meta.url);
-
 function modelWeightsURL(model) {
-  return model.checkpoint_sha256
-    ? new URL(`published/${model.checkpoint_sha256}.bin`, import.meta.url)
-    : defaultWeights;
+  if (!/^[a-f0-9]{64}$/.test(model.checkpoint_sha256 ?? '')) throw Error('Invalid model checkpoint.');
+  return new URL(`published/${model.checkpoint_sha256}.bin`, import.meta.url);
 }
 
 export async function loadModelManifest() {

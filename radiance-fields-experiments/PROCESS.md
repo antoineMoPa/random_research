@@ -13,9 +13,9 @@ Keep only the experiment and baseline; append results to one log, replacing the 
 
 ## Retention (historical numbered experiments)
 
-After verifying experiment N, prune local training checkpoints older than N−1. Preserve datasets, recipes, scores, and published viewer weights.
+After verifying experiment N, prune local training checkpoints older than N−1. Preserve datasets, recipes, scores and teacher assets. Keep only the accepted viewer binary.
 
-After verifying experiment N, delete report images from N−4 and earlier. Preserve scores, provenance, datasets, and viewer weights.
+After verifying experiment N, delete report images from N−4 and earlier. Preserve scores, provenance and datasets.
 
 Train on host CUDA with [run_radiance_gpu.sh](../scripts/run_radiance_gpu.sh).
 

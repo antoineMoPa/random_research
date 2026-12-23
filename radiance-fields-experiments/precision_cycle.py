@@ -59,7 +59,16 @@ def config_from(source, updates):
                   image_voxel_weight=architecture.get('image_voxel_weight', 1.0),
                   image_render_weight=architecture.get('image_render_weight', 1.0),
                   image_multiview_weight=architecture.get('image_multiview_weight', 0.0),
-                  image_latent_noise=architecture.get('image_latent_noise', 0.0))
+                  image_latent_noise=architecture.get('image_latent_noise', 0.0),
+                  image_pre_view_weight=architecture.get('image_pre_view_weight', 0.0),
+                  image_post_view_weight=architecture.get('image_post_view_weight', 0.0),
+                  image_multiview_foreground=architecture.get('image_multiview_foreground', 0.0),
+                  image_symmetry_weight=architecture.get('image_symmetry_weight', 0.0),
+                  image_background_noise_probability=architecture.get('image_background_noise_probability', 0.0),
+                  image_background_noise_strength=architecture.get('image_background_noise_strength', .1),
+                  image_orbit_weight=architecture.get('image_orbit_weight', 0.0),
+                  image_background_noise_diverse=architecture.get('image_background_noise_diverse', False),
+                  image_depth_weight=architecture.get('image_depth_weight', 0.0))
     config.update(updates)
     return config
 

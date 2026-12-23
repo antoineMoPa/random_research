@@ -89,8 +89,15 @@ self.onmessage = async ({ data: { embedding, image, manifest, reencode } }) => {
     if (imageField === 'latent101' || imageField === 'latent125') {
       const codec = imageField === 'latent125' ? funnel : classic;
       self.postMessage({status: `Decoding ${(manifest.config.latent_dim ?? 1024).toLocaleString()} latent values…`});
-      const code = reencode ? codec.fieldCode(lastField, tensors) : codec.imageCode(image, tensors);
+      const generatedViews = {};
+      const code = reencode ? codec.fieldCode(lastField, tensors) : codec.imageCode(image, tensors, generatedViews);
       lastField = codec.decodeCode(code, tensors);
+      if (!reencode && imageField === 'latent125') {
+        lastField = funnel.preViewVoxelFeedback(lastField, generatedViews.values, tensors);
+        lastField = funnel.latentViewFeedback(lastField, code, tensors);
+        lastField = funnel.sourceVoxelFeedback(lastField, image, tensors);
+        lastField = funnel.spatialDenoise(lastField, tensors);
+      }
       const field = lastField.slice();
       self.postMessage({image, field, fieldSide, fromImage, code, reencode}, [image.buffer, field.buffer, code.buffer]);
       return;

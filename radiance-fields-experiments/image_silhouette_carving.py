@@ -38,7 +38,7 @@ def evaluate(model, examples):
         bg = rgb.new_tensor(pipeline.BACKGROUND)
         pixels = pipeline.quantize(rgb)
         source = torch.where((pixels == pipeline.quantize(bg)).all(-1, keepdim=True), bg, pixels.float()/255)
-        opacity = model.decode(model.image_code(source))[..., 3]
+        opacity = model.image_field(source)[..., 3]
         mask = ((source-bg).abs().amax(-1) > .03).float()[:, None]
         variants = {'none': scores(opacity, target[..., 3])}
         for radius in DILATIONS:

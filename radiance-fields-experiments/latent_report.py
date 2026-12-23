@@ -90,7 +90,7 @@ class TextPipeline(torch.nn.Module):
     def run(self, text, *, end):
         assert end == self.field_key
         image = self.model.stages['text_to_image'](text)
-        return self.model.decode(self.model.image_code(image))
+        return self.model.image_field(image)
 
 
 def pictures(model, corpus, number, out_dir, baseline):
@@ -106,7 +106,7 @@ def pictures(model, corpus, number, out_dir, baseline):
         image = prompt_rgb(source[None], source.new_tensor([17, 19, 26]) / 255).cuda()
         target = surface_field(obj, 64, samples=640000, seed=731565)[None].cuda()
         auto = model.decode(model.encode(target))
-        inferred = model.decode(model.image_code(image))
+        inferred = model.image_field(image)
         reference, alpha = target_images(obj, 64, NOVEL)
         results = {}
         for method, field in [('Image', inferred), ('Field', auto)]:

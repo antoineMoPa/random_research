@@ -176,6 +176,21 @@ def architecture_html(out, state, samples):
                 layers.append(layer(f'Conv + ReLU at {side}', shape(weight.shape[1], previous_side), target_shape,
                                     key, note=f'Overlapping kernel, stride {previous_side // side}, padding 1.'))
                 previous_side = side
+            if rank == 2:
+                for index in (7, 9):
+                    key = f'{prefix}.{index}'
+                    if key + '.view_head.weight' in state:
+                        view_channels = state[key + '.view_head.weight'].shape[0]
+                        view_shape = f'{view_channels} × 16 × 16'
+                        layers.append(layer(f'Generate {view_channels//4} RGBA views', target_shape, view_shape,
+                                            key + '.view_head', note='Predict orthogonal camera views with a sigmoid output.'))
+                        if key + '.global_down.weight' in state:
+                            layers.append(layer('Global source context', target_shape, '128 global features', key+'.global_down',
+                                                note='Mix the complete source feature grid to predict orthogonal views.'))
+                            layers.append(layer('Global view residual', '128 global features', view_shape, key+'.global_up',
+                                                note='Add the global view logits to the local predictions.'))
+                        layers.append(layer('Multiview feature feedback', view_shape, target_shape,
+                                            key + '.feedback', note='Add a learned residual to the original image features before latent projection.'))
             layers.append(layer('Flatten feature grid', target_shape, target))
             return ''.join(layers)
 
@@ -219,6 +234,13 @@ def architecture_html(out, state, samples):
                                    'image_encoder.3.down')
             image_encoder += layer('Linear + residual', f'{rank:,} correction features', code, 'image_encoder.3.up',
                                    note='Add the global correction to the normalized image code.')
+        for index in (3, 4):
+            key = f'image_encoder.{index}'
+            if key + '.denoise_down.weight' in state:
+                width = state[key + '.denoise_down.weight'].shape[0]
+                image_encoder += layer('Latent denoising · Linear + ReLU', code, f'{width:,} correction features', key+'.denoise_down')
+                image_encoder += layer('Shared residual update × 2', f'{width:,} correction features', code, key+'.denoise_up',
+                                       note='Apply two identical learned denoising steps to the image code.')
         voxel_encoder = voxel_input + layer(f'{field_groups} global channel groups, each {field_hidden//field_groups:,} → {latent//field_groups:,}' if grouped else 'Linear', voxel_vector, f'Raw field code ({latent:,})', field_code_key)
         voxel_encoder += layer('LayerNorm', f'Raw field code ({latent:,})', code, 'field_encoder.1', normalization=True)
         plane_decoder = '' if volume else ''.join((
@@ -311,8 +333,28 @@ def architecture_html(out, state, samples):
                    'the image encoder learns to predict the voxel encoder’s code.')),
         group('planes', 'Volumetric decoder' if volume else 'Plane decoder', plane_decoder),
         group('rgba', 'RGBA head', rgba_head),
-        group('output', 'Decoded field', layer('Decoded field', None, grid,
-              note='The preview shows the saved isometric reconstruction for the selected route.')),
+        group('output', 'Decoded field',
+              (layer('Lift pre-latent generated views into the voxel grid', 'Decoded RGBA and lifted views', grid,
+                     'pre_view_voxel.field_up', note='Predict a bounded occupancy and RGB correction from the generated orthogonal views.')
+               if 'pre_view_voxel.field_up.weight' in state else '')
+              + (layer('Generate orthogonal views from latent', code, '12 × 16 × 16', 'latent_view_feedback.view_up',
+                     note='Generate three RGBA views from the latent and project them into the decoded voxel grid.')
+               + layer('Multiview voxel feedback', 'Decoded RGBA and lifted views', grid, 'latent_view_feedback.field_up',
+                       note='Bounded residual correction in voxel RGBA logits.')
+               if 'latent_view_feedback.view_up.weight' in state else '')
+              + (layer('Projected source RGB feedback', 'Decoded RGBA, source RGB and depth', f'{state["image_feedback.down.weight"].shape[0]} correction features',
+                       'image_feedback.down', note=('The image route samples original RGB and the rendered RGB/opacity residual at each voxel projection.'
+                             if state['image_feedback.down.weight'].shape[1] == 13 else
+                             'The image route samples original RGB at each voxel projection.'))
+                 + layer('Bounded voxel correction', f'{state["image_feedback.down.weight"].shape[0]} correction features', grid, 'image_feedback.up',
+                         note='Apply a bounded residual to the decoded RGB and opacity logits.')
+                 if 'image_feedback.down.weight' in state else '')
+              + (layer('Opacity-weighted local denoising', grid, grid,
+                       note='Blend each voxel with its 3 × 3 × 3 neighborhood using opacity-weighted RGB.')
+                 if 'image_denoise.strength' in state else '')
+              + layer('Decoded field', None, grid,
+                      note='The preview shows the saved isometric reconstruction for the selected route.')),
+
     ))
 
     graph = ''.join((

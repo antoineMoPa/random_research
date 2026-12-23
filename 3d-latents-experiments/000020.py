@@ -71,6 +71,14 @@ def main(argv=None):
     rolling = args.output.resolve() == OUTPUT.resolve()
     if args.accept and not rolling:
         parser.error('--accept applies to the reusable experiment')
+    if args.accept:
+        required = [args.output/'report.html'] + [
+            args.output/stage/file for stage in ('voxel2voxel', 'image2voxel')
+            for file in ('checkpoint.pt', 'scores.json', 'standard_report_format.html')]
+        if not all(path.is_file() for path in required):
+            parser.error('Evaluate the reusable experiment before accepting it')
+        publish_experiment(args.output, 'report.html', accepted=True)
+        return
     if rolling and not args.resume and not args.report_only:
         reset_experiment(args.output)
     voxel_output = args.output / 'voxel2voxel'
@@ -99,7 +107,7 @@ def main(argv=None):
         )
     comparison(args.output, args.device, run='000020')
     if rolling:
-        publish_experiment(args.output, 'report.html', accepted=args.accept)
+        publish_experiment(args.output, 'report.html', accepted=False)
 
 
 if __name__ == '__main__':

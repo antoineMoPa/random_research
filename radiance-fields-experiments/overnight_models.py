@@ -35,13 +35,14 @@ def build_model(dim, *, volume=False, grid16=False):
     return model
 
 
-def image_render_loss(model, codes, source, step):
+def image_render_loss(model, codes, source, step, *, feedback_source=None):
     """Supervise visible geometry and color through the frozen decoder."""
     if step % 4:
         return None
     source = source[:4]
+    feedback_source = source if feedback_source is None else feedback_source[:4]
     with torch.autocast('cuda', dtype=torch.bfloat16):
-        field = model.decode(codes[:4])
+        field = model.decode_image(codes[:4], feedback_source)
     rgb, opacity = pipeline.render_field(field, *pipeline.ISO, side=64, return_alpha=True)
     mask = ((source - source.new_tensor(pipeline.BACKGROUND)).abs().amax(-1) > .03).float()
     return (.25 * color.weighted_error(rgb-source, mask) +

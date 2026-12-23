@@ -39,7 +39,7 @@ def shifted_image(source, dx, dy, background):
 def ensemble_field(model, source, radius, initial=None):
     """Align five decoded fields and average their opacity and premultiplied RGB."""
     if initial is None:
-        initial = model.decode(model.image_code(source))
+        initial = model.image_field(source)
     if radius == 0:
         return initial
     right, up, xyz = camera_geometry(source.device)
@@ -48,7 +48,7 @@ def ensemble_field(model, source, radius, initial=None):
     aggregate = torch.cat((initial[..., :3] * alpha, alpha), dim=-1)
     for dx, dy in ((radius, 0), (-radius, 0), (0, radius), (0, -radius)):
         shifted = shifted_image(source, dx, dy, bg)
-        decoded = model.decode(model.image_code(shifted))
+        decoded = model.image_field(shifted)
         alpha = decoded[..., 3:4]
         mass = torch.cat((decoded[..., :3] * alpha, alpha), dim=-1)
         world_shift = (dx * right + dy * up) * (2.16 / 64)
@@ -70,7 +70,7 @@ def evaluate(model, examples):
         bg = rgb.new_tensor(pipeline.BACKGROUND)
         pixels = pipeline.quantize(rgb)
         source = torch.where((pixels == pipeline.quantize(bg)).all(-1, keepdim=True), bg, pixels.float()/255)
-        initial = model.decode(model.image_code(source))
+        initial = model.image_field(source)
         variants = {'0': scores(initial[..., 3], target[..., 3])}
         for radius in RADII:
             field = ensemble_field(model, source, radius, initial)

@@ -104,6 +104,33 @@ def translate_images(rgb, shifts, background):
     return torch.where(valid[..., None], translated, background)
 
 
+def noisy_background(rgb, background, matte, probability, strength, generator, diverse=False):
+    """Vary background texture only; keep the object's original pixels and target."""
+    batch, side, _, _ = rgb.shape
+    device = rgb.device
+    mask = (quantize(rgb) == matte).all(-1, keepdim=True)
+    selected = torch.rand((batch,1,1,1), device=device, generator=generator) < probability
+    noise = torch.randn(rgb.shape, device=device, generator=generator)
+    dark = (background + strength*noise).clamp(0,1)
+    colors = torch.rand((batch,2,3), device=device, generator=generator)*.8+.1
+    stripe = (torch.arange(side,device=device)//8%2).long()
+    patterned = colors[:,stripe][:,None].expand_as(rgb)
+    patterned = (patterned + .03*noise).clamp(0,1)
+    uniform = torch.rand(rgb.shape,device=device,generator=generator)
+    mix = torch.randint(0,5 if diverse else 3,(batch,1,1,1),device=device,generator=generator)
+    texture = torch.where(mix==0,dark,torch.where(mix==1,patterned,uniform))
+    if diverse:
+        solid = torch.rand((batch,1,1,3),device=device,generator=generator).expand_as(rgb)
+        # Include bright studio backgrounds and spatially varying, image-like colors.
+        white = torch.rand((batch,1,1,1),device=device,generator=generator)<.25
+        solid = torch.where(white,torch.ones_like(solid),solid)
+        coarse = torch.rand((batch,3,4,4),device=device,generator=generator)
+        smooth = F.interpolate(coarse,size=(side,side),mode='bilinear',align_corners=False).movedim(1,-1)
+        smooth = (smooth+.025*noise).clamp(0,1)
+        texture = torch.where(mix==3,solid,torch.where(mix==4,smooth,texture))
+    return torch.where(mask & selected,texture,rgb)
+
+
 def balanced_target_ids(counts, offsets, update_index, batch, generator):
     """Cycle equally across scene groups, sampling a random entry within each group."""
     groups = (torch.arange(batch, device=counts.device) + update_index * batch) % len(counts)
@@ -113,17 +140,26 @@ def balanced_target_ids(counts, offsets, update_index, batch, generator):
 
 def train_images(model, corpus, pairs, quads, *, extra_loss=None, learning_rate=None, min_rate=None, steps=None,
                  extra_target_loss=None, target_interval=8, target_batch=2, code_cache=None,
-                 translation_radius=0, latent_weight=1.0, target_sampling='uniform'):
+                 translation_radius=0, latent_weight=1.0, target_sampling='uniform', denoiser_only=False, background_noise_probability=0.0, background_noise_strength=.1, background_noise_diverse=False):
     steps = IMAGE_STEPS if steps is None else steps
     learning_rate = IMAGE_LR if learning_rate is None else learning_rate
     min_rate = IMAGE_MIN_LR if min_rate is None else min_rate
     model.requires_grad_(False).eval()
-    model.image_encoder.requires_grad_(True)
+    if denoiser_only:
+        denoiser = next(module for module in model.image_encoder if hasattr(module, 'denoise_down'))
+        denoiser.requires_grad_(True).train()
+    else:
+        model.image_encoder.requires_grad_(True).train()
     if extra_target_loss:
         images, targets, host_fields = cache_image_targets(model, corpus, pairs, quads, retain_fields=True, code_cache=code_cache)
     else:
         images, targets = cache_image_targets(model, corpus, pairs, quads, code_cache=code_cache)
-    optimizer = torch.optim.AdamW(model.image_encoder.parameters(), lr=learning_rate, fused=True)
+    parameters = [p for p in model.image_encoder.parameters() if p.requires_grad]
+    for name in ('image_feedback', 'latent_view_feedback', 'pre_view_voxel'):
+        if hasattr(model, name) and not denoiser_only:
+            module = getattr(model, name).requires_grad_(True).train()
+            parameters.extend(module.parameters())
+    optimizer = torch.optim.AdamW(parameters, lr=learning_rate, fused=True)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=min_rate)
     generator = torch.Generator(device='cuda').manual_seed(SEED)
     augmentation_generator = torch.Generator(device='cuda').manual_seed(SEED + 1)
@@ -149,11 +185,19 @@ def train_images(model, corpus, pairs, quads, *, extra_loss=None, learning_rate=
             shifts = torch.randint(-translation_radius, translation_radius + 1, (len(rgb), 2),
                                    device=rgb.device, generator=augmentation_generator)
             source = translate_images(rgb, shifts, background)
+        if background_noise_probability:
+            source = noisy_background(source, background, matte, background_noise_probability,
+                                      background_noise_strength, augmentation_generator, diverse=background_noise_diverse)
         code = model.image_code(source)
         indices = ids if targets.is_cuda else ids.cpu()
         expected_codes = targets[indices].to(code.device)
         latent_loss = F.mse_loss(code, expected_codes)
-        detail = extra_loss(model, code, rgb, step) if extra_loss else None
+        detail = None
+        if extra_loss:
+            if background_noise_probability:
+                detail = extra_loss(model, code, rgb, step, feedback_source=source)
+            else:
+                detail = extra_loss(model, code, rgb, step)
         loss = latent_weight * latent_loss
         if detail is not None:
             loss = loss + detail
@@ -165,7 +209,7 @@ def train_images(model, corpus, pairs, quads, *, extra_loss=None, learning_rate=
                 cells, rgba = host_fields[index]
                 dest[cells.to(device='cuda', dtype=torch.long)] = rgba.to(device='cuda', dtype=torch.float32)
             scene = scene.view(-1, 64, 64, 64, 4)
-            target_detail = extra_target_loss(model, code[:target_batch], scene)
+            target_detail = extra_target_loss(model, code[:target_batch], scene, source=(source if background_noise_probability else rgb)[:target_batch])
             loss = loss + target_detail
         loss.backward()
         optimizer.step()
@@ -204,7 +248,39 @@ def evaluate(model, corpus, out):
         samples.append(dict(name=name, group=group, file=input_file))
         scene = target[None]
         occupied = scene[..., 3] >= .5
-        outputs = {'Image': model.decode(model.image_code(rgb)), 'Field': model.decode(model.encode(scene))}
+        outputs = {'Image': model.image_field(rgb), 'Field': model.decode(model.encode(scene))}
+        view_feedback = next((layer for layer in model.image_encoder[0]
+                              if hasattr(layer, 'view_head')), None) if isinstance(model.image_encoder[0], torch.nn.Sequential) else None
+        generated_maps = {}
+        if view_feedback is not None:
+            generated_maps['Before latent'] = view_feedback.views.reshape(-1, 4, 16, 16)
+        if hasattr(model, 'latent_view_feedback'):
+            generated_maps['After latent'] = model.latent_view_feedback.views[0]
+        if generated_maps:
+            targets_rgb, targets_alpha = [], []
+            from daytime_variants import VIEW_CAMERAS
+            count = max(len(maps) for maps in generated_maps.values())
+            for camera in VIEW_CAMERAS[:count]:
+                view_rgb, view_alpha = render_field(scene, *camera, side=16, steps=32, return_alpha=True)
+                targets_rgb.append(view_rgb[0])
+                targets_alpha.append(view_alpha[0])
+            reference_rgb = torch.stack(targets_rgb)
+            reference_alpha = torch.stack(targets_alpha)
+            sample = samples[-1]
+            sample['view_feedback'] = {}
+            for label, maps in generated_maps.items():
+                predicted = maps.permute(0,2,3,1)
+                target_rgb, target_alpha = reference_rgb[:len(predicted)], reference_alpha[:len(predicted)]
+                result = dict(rgb_mae=float((predicted[..., :3]-target_rgb).abs().mean()),
+                              silhouette_iou=float(iou(predicted[..., 3]>=.5, target_alpha>=.5).mean()))
+                if len([item for item in samples if item['group']==group]) == 1:
+                    rows = [target_rgb, predicted[..., :3],
+                            target_alpha[..., None].expand(-1, -1, -1, 3),
+                            predicted[..., 3:].expand(-1, -1, -1, 3)]
+                    mosaic = torch.cat([torch.cat(list(row), dim=1) for row in reversed(rows)], dim=0)
+                    result['file'] = f'Generated-{label.split()[0]}-views-{index}.webp'
+                    save(mosaic, result['file'])
+                sample['view_feedback'][label] = result
         metrics = {}
         for method, field in outputs.items():
             silhouettes = []
@@ -390,6 +466,22 @@ def report(out, number, record, scores, samples, state):
                             '<table><tr><th>Experiment</th><th>Image chroma</th><th>Image RGB error ↓</th>'
                             '<th>Voxel chroma</th><th>Voxel RGB error ↓</th></tr>'
                             + ''.join(color_rows) + '</table>')
+    generated_views = [sample for sample in samples if 'view_feedback' in sample]
+    view_report = ''
+    if generated_views:
+        sections = []
+        for label in generated_views[0]['view_feedback']:
+            summary = {metric:mean(sample['view_feedback'][label][metric] for sample in generated_views)
+                       for metric in ('rgb_mae', 'silhouette_iou')}
+            mosaics = ''.join(
+                f'<figure><img style="max-width:288px;image-rendering:pixelated" src="{sample["view_feedback"][label]["file"]}" '
+                f'alt="Orthogonal view comparison"><figcaption>{escape(sample["name"])}</figcaption></figure>'
+                for sample in generated_views if 'file' in sample['view_feedback'][label])
+            sections.append(f'<h3>{escape(label)}</h3><p>Held-out silhouette IoU {summary["silhouette_iou"]:.1%}, '
+                            f'RGB MAE {summary["rgb_mae"]:.1%}.</p>'
+                            '<div style="display:flex;flex-wrap:wrap;gap:1rem">'+mosaics+'</div>')
+        view_report = ('<h2>Generated orthogonal RGBA views</h2><p>Three 16px views. Rows show target RGB, generated RGB, '
+                       'target opacity and generated opacity.</p>'+''.join(sections))
     color_supervision = f'<p>{escape(record["color_supervision"])}</p>' if record.get('color_supervision') else ''
     trace_link = (' · <a href="../128/detail-trace.html">Layer detail trace</a>'
                   if number in (125, 127, 128) and (out.parent / '128/detail-trace.html').is_file() else '')
@@ -418,6 +510,7 @@ opacity ≥ 0.5. Silhouette IoU averages three novel output views.{comparison}</
 <table><tr><th>Group</th><th>Image voxel IoU ↑</th><th>Field voxel IoU ↑</th>
 <th>Image silhouette IoU ↑</th><th>Field silhouette IoU ↑</th></tr>{''.join(rows)}</table>
 {color_report}
+{view_report}
 {precision_report}
 {''.join(renders)}</main></html>'''
     pending = out / 'index.pending'
@@ -430,7 +523,8 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
          learning_rate_scale=1.0, record_extra=None, field_steps_override=None, image_steps_override=None,
          extra_image_target_loss=None, image_target_interval=8, image_target_batch=2,
          image_translation_radius=0, image_latent_weight=1.0, field_image_code_mix=0.0,
-         image_target_sampling='uniform', field_encoder_frozen=False):
+         image_target_sampling='uniform', field_encoder_frozen=False, image_denoiser_only=False,
+         image_background_noise_probability=0.0, image_background_noise_strength=.1, image_background_noise_diverse=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--initialize-from', type=int, help='Warm-start both stages from a full checkpoint')
     reports = parser.add_mutually_exclusive_group()
@@ -534,13 +628,19 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
                 extra_target_loss=extra_image_target_loss, target_interval=image_target_interval,
                 target_batch=image_target_batch, code_cache=code_cache,
                 translation_radius=image_translation_radius, latent_weight=image_latent_weight,
-                target_sampling=image_target_sampling)
+                target_sampling=image_target_sampling, denoiser_only=image_denoiser_only,
+                background_noise_probability=image_background_noise_probability,
+                background_noise_strength=image_background_noise_strength, background_noise_diverse=image_background_noise_diverse)
         finally:
             if code_cache is not None:
                 code_cache.unlink(missing_ok=True)
         frozen = load(intermediate)['state']
         for name, parameter in model.state_dict().items():
-            if not name.startswith('image_encoder.'):
+            if image_denoiser_only:
+                trainable = name.startswith('image_encoder.') and '.denoise_' in name
+            else:
+                trainable = name.startswith(('image_encoder.', 'image_feedback.', 'latent_view_feedback.', 'pre_view_voxel.'))
+            if not trainable:
                 assert torch.equal(parameter.cpu(), frozen[name]), name
         save_checkpoint(checkpoint, state=model.state_dict(), record=record, field_history=field_history,
                         image_history=image_history)
@@ -549,6 +649,11 @@ def main(*, number=NUMBER, dim=LATENT_DIM, model_factory=build_model, encoder_ki
     scores, samples = evaluate(model.eval(), corpus, out)
     fields.write_json(out / 'voxel-scores.json', scores)
     fields.write_json(out / 'examples.json', samples)
+    generated_views = [sample['view_feedback'] for sample in samples if 'view_feedback' in sample]
+    if generated_views:
+        record['generated_view_metrics'] = {
+            label:{metric:mean(row[label][metric] for row in generated_views)
+                   for metric in ('rgb_mae', 'silhouette_iou')} for label in generated_views[0]}
     record.update(checkpoint=str(checkpoint.relative_to(out)), checkpoint_sha256=training.digest(checkpoint),
                   parameters=sum(p.numel() for p in model.parameters()))
     if not encoder_kind:

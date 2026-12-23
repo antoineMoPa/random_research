@@ -78,7 +78,7 @@ def evaluate(number, device):
         bg = rgb.new_tensor(pipeline.BACKGROUND)
         pixels = pipeline.quantize(rgb)
         source = torch.where((pixels == pipeline.quantize(bg)).all(-1, keepdim=True), bg, pixels.float()/255)
-        outputs = {'Image': model.decode(model.image_code(source)), 'Field': model.decode(model.encode(target))}
+        outputs = {'Image': model.image_field(source), 'Field': model.decode(model.encode(target))}
         save(source[0], folder / f'input-{index}.webp')
         for route, value in {'Target': target, **outputs}.items():
             for view, camera in enumerate((pipeline.ISO, pipeline.NOVEL[0])):

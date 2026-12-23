@@ -51,7 +51,7 @@ def main():
         source,_=pipeline.target_images(obj,64,(pipeline.ISO,))
         bg=source.new_tensor(pipeline.BACKGROUND);pixels=pipeline.quantize(source)
         source=torch.where((pixels==pipeline.quantize(bg)).all(-1,keepdim=True),bg,pixels.float()/255)
-        initial=model.decode(model.image_code(source))
+        initial=model.image_field(source)
         field_prediction=model.decode(model.encode(target))
         variants={str(radius):scores(ensemble_field(model,source,radius,initial)[...,3],target[...,3])
                   for radius in {point['radius'] for point in image}}

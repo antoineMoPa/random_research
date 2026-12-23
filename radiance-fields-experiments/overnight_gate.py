@@ -37,14 +37,10 @@ def teacher():
     config = dict(read(training.PARENT/'provenance.json')['config'], width=record['config']['width'])
     module = training.DenseAttention((384,), (64,64,3), training.Config.from_dict(config))
     manifest = read(PUBLISHED/'latent-117.json')
-    binary = PUBLISHED / (manifest['checkpoint_sha256'] + '.bin')
-    prefix = 'stages.text_to_image.'
-    weights = {}
-    for key, item in manifest['tensors'].items():
-        if key.startswith(prefix):
-            array = np.memmap(binary, mode='r', dtype='<f2' if item['dtype']=='float16' else '<f4',
-                              offset=item['offset'], shape=tuple(item['shape']))
-            weights[key.removeprefix(prefix)] = torch.from_numpy(np.array(array, dtype=np.float32))
+    with np.load(DATA/'assets/prompt-teacher.npz', allow_pickle=False) as state:
+        assert state['source_checkpoint'].item() == manifest['checkpoint_sha256']
+        weights = {key:torch.from_numpy(np.array(state[key], dtype=np.float32))
+                   for key in state.files if key != 'source_checkpoint'}
     module.load_state_dict(weights)
     return module.cuda().eval().requires_grad_(False)
 
@@ -59,7 +55,7 @@ class PromptPipeline(nn.Module):
         self.text_model = text_model
 
     def run(self, text, *, end):
-        return self.model.decode(self.model.image_code(self.text_model(text)))
+        return self.model.image_field(self.text_model(text))
 
 
 @torch.inference_mode()

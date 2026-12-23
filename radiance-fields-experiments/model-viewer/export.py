@@ -45,7 +45,10 @@ def export_latest(*, if_available=False, publish=False):
     recommended = published / 'recommended.json'
     if recommended.is_file() and json.loads(recommended.read_text()).get('experiment') == 'baseline':
         record = json.loads((DATA / 'baseline/provenance.json').read_text())
-        manifest = json.loads((published / 'latent-baseline.json').read_text())
+        local = published / 'local-weights.json'
+        manifest = json.loads((local if local.is_file() else published / 'latent-baseline.json').read_text())
+        if manifest.get('checkpoint_sha256') != record['checkpoint_sha256']:
+            manifest = json.loads((published / 'latent-baseline.json').read_text())
         digest = manifest['checkpoint_sha256']
         weights = published / f'{digest}.bin'
         if not record.get('quality_accepted') or record['checkpoint_sha256'] != digest:
@@ -56,6 +59,11 @@ def export_latest(*, if_available=False, publish=False):
         pending = manifest_file.with_suffix('.pending')
         pending.write_text(json.dumps(manifest, separators=(',', ':')) + '\n')
         pending.replace(manifest_file)
+        if publish:
+            live = published / 'latent-baseline.json'
+            pending = live.with_suffix('.pending')
+            pending.write_text(json.dumps(manifest, separators=(',', ':')) + '\n')
+            pending.replace(live)
         action = 'Published' if publish else 'Exported local'
         print(f'{action} viewer weights for baseline: {weights.relative_to(HERE.parent.parent)}')
         return
