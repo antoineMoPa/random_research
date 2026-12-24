@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-23",
+  "parent": "baseline",
+  "parent_checkpoint_sha256": "8d00469e2d138d4597066a40ebc40a74c3310d4c2664a3b5310161578d43fc56",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "training_entries": 21901,
+  "prompt_set": "prompt-sets/2ec3b467e7472c2c91ff9facaf5ecae208ab209ac63ccfdfda3fcb4c80568099.json",
+  "generator": {
+    "parameters": 21045588,
+    "latent_shape": [
+      16,
+      8,
+      8
+    ],
+    "image_side": 64,
+    "coordinates": "yaw/pitch sine and cosine with second harmonics",
+    "source": "canonical RGB",
+    "checkpoint_bytes": 84202749,
+    "pose_film": true,
+    "geometric": true,
+    "composite": true,
+    "source_pose": true,
+    "pixel_lift": true
+  },
+  "fusion": [
+    "full RGBA candidate images",
+    "mean pooled latent",
+    "ordered concatenated latent",
+    "source-conditioned attention",
+    "camera-projected RGB residual",
+    "camera-projected latent residual"
+  ],
+  "quality_accepted": false,
+  "selected_experimental_mode": "spatial-latent-attention",
+  "experimental_fusion_cameras": 10,
+  "accepted_local_model": "baseline/novel-view",
+  "source_camera_conditioned": true
+}

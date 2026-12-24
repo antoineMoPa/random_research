@@ -33,3 +33,14 @@ run.log
 
 # Lock for the local unattended radiance sweep.
 /radiance-fields-experiments/data/sweep-111/sweep.lock
+
+# Local novel-view and compact-latent training artifacts and reports.
+# Keep recipes for reproducibility; models and rendered evidence stay local.
+/radiance-fields-experiments/data/experiment/compact-latent/*
+!/radiance-fields-experiments/data/experiment/compact-latent/*-recipe.json
+!/radiance-fields-experiments/data/experiment/compact-latent/recipe.json
+/radiance-fields-experiments/data/experiment/novel-view/*
+!/radiance-fields-experiments/data/experiment/novel-view/*-recipe.json
+!/radiance-fields-experiments/data/experiment/novel-view/recipe.json
+/radiance-fields-experiments/data/baseline/compact/
+/radiance-fields-experiments/data/baseline/novel-view/

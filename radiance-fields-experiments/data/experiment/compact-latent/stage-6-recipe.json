@@ -1,0 +1,29 @@
+{
+  "stage": 6,
+  "candidate_views": 12,
+  "latent_values": 67584,
+  "parameters": 59192635,
+  "fp16_weight_bytes": 118385270,
+  "generator_checkpoint_sha256": "aef89abef72ba2b67f7ff4da261caf37d10cfefff86c58d91301a25dfefd9aee",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "parent_checkpoint_sha256": "8d00469e2d138d4597066a40ebc40a74c3310d4c2664a3b5310161578d43fc56",
+  "step_budget": 16000,
+  "image_sources": "one, three or six posed RGB sources; randomized primary on half of image steps",
+  "rate": 0.00022,
+  "batch_size": 3,
+  "quality_accepted": false,
+  "continuation": "Pose-aware spatial source fusion, one to six observed images, low-rate source encoder tuning, consistent RGB permutations, image/field latent alignment and novel-view supervision",
+  "spatial_detail": true,
+  "source_detail": true,
+  "view_latent_detail": false,
+  "warm_start": {
+    "path": "/home/antoine-morin-paulhus/prog/random_research/radiance-fields-experiments/data/experiment/compact-latent/stage-5.pt",
+    "sha256": "715a1ac75039af99417b6b1784bb9cc20d1702a80fa7443a8dc564f9a4b9da35"
+  },
+  "source_encoder_rate": 3.3e-05,
+  "color_permutation_probability": 0.3,
+  "image_field_alignment": [
+    0.03,
+    0.07
+  ]
+}

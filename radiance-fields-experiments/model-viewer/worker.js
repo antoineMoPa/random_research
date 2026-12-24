@@ -1,11 +1,13 @@
 import * as classic from './latent-field.js';
 import * as funnel from './funnel-field.js';
+import * as compact from './compact-latent.js';
+import { candidateLatents, fuseCode, fuseSpatial } from './novel-view.js';
 let lastField;
 import { readExperimentWeights } from './weight-cache.js';
 import { denoise } from './denoiser.js';
 import { imageConditionedField } from './image-field.js';
 
-let tensors, width, fieldWidth, T, heads, blocks;
+let tensors, novelTensors, width, fieldWidth, T, heads, blocks;
 let checkpointId;
 function readTensor(buffer, {offset, shape, dtype}) {
   const length = shape.reduce((size, dimension) => size * dimension, 1);
@@ -24,7 +26,7 @@ function readTensor(buffer, {offset, shape, dtype}) {
   return values;
 }
 async function load(manifest) {
-  const id = manifest.checkpoint_sha256 ?? 'bundled';
+  const id = `${manifest.checkpoint_sha256 ?? 'bundled'}:${manifest.novel_view?.checkpoint_sha256 ?? ''}`;
   if (tensors && checkpointId === id) return;
   const buffer = await readExperimentWeights(manifest);
   if (manifest.weight_bytes && buffer.byteLength !== manifest.weight_bytes) {
@@ -34,6 +36,13 @@ async function load(manifest) {
   tensors = Object.fromEntries(Object.entries(manifest.tensors).map(([name, spec]) => [
     name, readTensor(buffer, spec),
   ]));
+  novelTensors = null;
+  if (manifest.novel_view) {
+    const auxiliary = manifest.novel_view;
+    const buffer = await readExperimentWeights(auxiliary);
+    if (buffer.byteLength !== auxiliary.weight_bytes) throw Error('Novel-view weights do not match the manifest.');
+    novelTensors = Object.fromEntries(Object.entries(auxiliary.tensors).map(([name, spec]) => [name, readTensor(buffer, spec)]));
+  }
   checkpointId = id;
 }
 function gelu(x) { // erf approximation, matching PyTorch's exact GELU to within 1e-7
@@ -76,9 +85,10 @@ function stage(input,name,outputSize) {
  for(let t=0;t<T;t++)for(let j=0;j<W;j++){let v=mb[t];for(let s=0;s<T;s++)v+=mw[t*T+s]*x[s*W+j];mixed[t*W+j]=x[t*W+j]+v;}
  const y=linear(mixed,get('output.weight'),get('output.bias'),W,outchunk);for(let i=0;i<y.length;i++)y[i]=1/(1+Math.exp(-y[i]));return y.slice(0, outputSize);
 }
-self.onmessage = async ({ data: { embedding, image, manifest, reencode } }) => {
+self.onmessage = async ({ data: { embedding, image, images, cameras, manifest, reencode } }) => {
   try {
     await load(manifest);
+    if (images?.length && image === undefined) image = images[0];
     const fromImage = image !== undefined;
     if (!fromImage && manifest.config.image_only) throw Error('Choose an image to reconstruct.');
     if (!fromImage) {
@@ -86,17 +96,38 @@ self.onmessage = async ({ data: { embedding, image, manifest, reencode } }) => {
       image = stage(embedding, 'text_to_image', manifest.config.image_side ** 2 * 3);
     }
     const {image_field: imageField, image_side: imageSide, field_side: fieldSide} = manifest.config;
+    if (imageField === 'compact-latent') {
+      const poses = cameras ?? [[139, 35.26438968]];
+      self.postMessage({status: `Encoding shared latent and generating ${manifest.config.view_count ?? 12} candidate views…`});
+      const code = reencode ? compact.fieldCode(lastField, tensors) : compact.imageCode(images ?? [image], poses, tensors);
+      let views;
+      lastField = compact.decodeCode(code, tensors, manifest.config, reencode ? undefined : poses[0], candidates => { views = compact.viewAtlas(candidates); });
+      const field = lastField.slice();
+      self.postMessage({image, field, fieldSide, fromImage, code, reencode, views}, [image.buffer, field.buffer, code.buffer, ...(views ? [views.buffer] : [])]);
+      return;
+    }
     if (imageField === 'latent101' || imageField === 'latent125') {
       const codec = imageField === 'latent125' ? funnel : classic;
       self.postMessage({status: `Decoding ${(manifest.config.latent_dim ?? 1024).toLocaleString()} latent values…`});
       const generatedViews = {};
-      const code = reencode ? codec.fieldCode(lastField, tensors) : codec.imageCode(image, tensors, generatedViews);
+      let code = reencode ? codec.fieldCode(lastField, tensors) : codec.imageCode(image, tensors, generatedViews);
+      const novel = !reencode && manifest.novel_view;
+      let candidates;
+      if (novel && novelTensors) {
+        self.postMessage({status: 'Generating coordinate-conditioned candidate views…'});
+        candidates = candidateLatents(image, novelTensors, novel.cameras);
+        if (!novel.mode.startsWith('spatial-')) code = fuseCode(code, candidates, novelTensors, novel);
+      }
       lastField = codec.decodeCode(code, tensors);
       if (!reencode && imageField === 'latent125') {
         lastField = funnel.preViewVoxelFeedback(lastField, generatedViews.values, tensors);
         lastField = funnel.latentViewFeedback(lastField, code, tensors);
         lastField = funnel.sourceVoxelFeedback(lastField, image, tensors);
         lastField = funnel.spatialDenoise(lastField, tensors);
+      }
+      if (novel && novelTensors && novel.mode.startsWith('spatial-')) {
+        self.postMessage({status: 'Projecting candidate views into voxels…'});
+        lastField = fuseSpatial(lastField, candidates, novelTensors, novel);
       }
       const field = lastField.slice();
       self.postMessage({image, field, fieldSide, fromImage, code, reencode}, [image.buffer, field.buffer, code.buffer]);

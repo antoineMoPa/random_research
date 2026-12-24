@@ -23,6 +23,7 @@ function paint(canvas, values, tileHeight = canvas.height) {
 const canvas=$('#volume'), gl=canvas.getContext('webgl2'); let yaw=139*Math.PI/180,pitch=35.264*Math.PI/180,zoom=1;
 let draw=()=>{};
 let lastImage, lastCode;
+let latentColumns=64, latentCellWidth=8, latentCellHeight=6;
 const roundtrip = $('#latent-roundtrip'), saveCode = $('#latent-save');
 roundtrip.onclick = async () => {
   if (button.disabled || !lastImage) return;
@@ -98,7 +99,7 @@ if(gl){
      const ctx = $('#latent-map').getContext('2d');
      lastCode.forEach((v, i) => {
        ctx.fillStyle = 'hsl(' + (v < 0 ? 210 : 30) + ' 90% ' + (10 + Math.min(65, Math.abs(v) * 24)) + '%)';
-       ctx.fillRect(i % 64 * 8, Math.floor(i / 64) * 6, 8, 6);
+       ctx.fillRect(i % latentColumns * latentCellWidth, Math.floor(i / latentColumns) * latentCellHeight, latentCellWidth, latentCellHeight);
      });
    }
    if (!data.reencode) $('#result-image-title').textContent = data.fromImage ? 'Image prompt' : 'First impression';
@@ -146,15 +147,18 @@ const imagePreview = $('#image-preview');
 const pasteImage = $('#paste-image');
 const clearImage = $('#clear-image');
 const imageTypes = new Set(imageInput.accept.split(','));
-let promptImage, previewUrl, imageSelection = 0, imageOnly = false;
+let promptImage, previewUrl, imageSelection = 0, imageOnly = false, compactModel = false;
+let sourceImages = [];
 let experimentDownloadApproved = false;
 let encoderDownloadApproved = false;
 const modelManifest = loadModelManifest().then(model => {
   imageOnly = Boolean(model.config.image_only);
+  compactModel = model.config.image_field === "compact-latent";
+  if (compactModel) { latentColumns=256; latentCellWidth=latentCellHeight=2; imageInput.multiple=true; }
   $('#latent-tools').hidden = false;
   const latentDim = model.config.latent_dim ?? 1024;
   $('#latent-title').textContent = `${latentDim.toLocaleString()}-value code`;
-  $('#latent-map').height = Math.ceil(latentDim / 64) * 6;
+  $('#latent-map').height = Math.ceil(latentDim / latentColumns) * latentCellHeight;
   if (imageOnly) {
     $('#text-inputs').hidden = true;
     $('.prompt-fields').dataset.imageOnly = 'true';
@@ -165,14 +169,31 @@ const modelManifest = loadModelManifest().then(model => {
     button.textContent = 'Reconstruct voxels →';
     if (gl) status.textContent = 'Choose an example or upload an image.';
   }
+  if (compactModel) {
+    const viewCount = model.config.view_count ?? 12;
+    const layout = model.config.view_layout ?? 'rings';
+    $('#viewer-intro').textContent = `Upload one or more posed images. The shared latent generates ${viewCount} novel views and a rotatable voxel field.`;
+    $('#image-hint').textContent = 'Choose one or more images of the same object and enter the camera angles for each image.';
+    $('#viewer-footer').textContent = model.config.view_latent_detail ? 'The voxel decoder combines the shared latent, generated images and their projected view codes.' : 'The compact model uses a shared latent and coordinate-conditioned views.';
+    const views = $('#views'); views.width=384; views.height=Math.ceil(viewCount/6)*64;
+    $('#views-count').textContent = `03 / ${viewCount} VIEWS`;
+    views.nextElementSibling.style.display='block';
+    views.nextElementSibling.textContent = {
+      rings: 'Equally spaced yaw offsets at each of two pitch offsets (−30° and +30°).',
+      staggered: 'Equally spaced yaw offsets alternate between −30° and +30° in pitch.',
+      orbit: 'Equally spaced yaw offsets at the first image’s pitch.',
+      near: 'Symmetric yaw offsets within 90° of the first image, at its pitch.',
+    }[layout];
+    if (promptImage) setPromptImage(promptImage, examples.value, sourceImages);
+  }
   setupExamples(model.experiment).catch(() => { $('#example-picker').hidden = true; });
   $('#views').closest('.panel').hidden = true;
   const modelLabel = $('#model-label');
-  modelLabel.textContent = model.report_url ? 'Live viewer model' : (model.experiment === 'baseline' ? 'Best accepted model' : `Experiment ${model.experiment}`);
+  modelLabel.textContent = compactModel ? `Accepted compact stage ${model.compact_stage} · ${(model.weight_bytes/1e6).toFixed(1)} MB` : model.novel_view ? 'Best accepted · novel-view fusion' : (model.report_url ? 'Live viewer model' : (model.experiment === 'baseline' ? 'Best accepted model' : `Experiment ${model.experiment}`));
   if (model.accepted_description) modelLabel.title = model.accepted_description;
   const experimentLink = $('#experiment-link');
-  experimentLink.href = model.report_url ?? `../data/${model.experiment}/index.html`;
-  experimentLink.textContent = model.report_url ? '← Research log' : '← Report';
+  experimentLink.href = model.novel_view ? '../data/baseline/novel-view/index.html' : (model.report_url ?? `../data/${model.experiment}/index.html`);
+  experimentLink.textContent = model.report_url && !compactModel ? '← Research log' : '← Report';
   if (model.prompts?.length) {
     promptPicker.replaceChildren(new Option('Choose an object', ''), ...model.prompts.map(
       prompt => new Option(prompt.name, prompt.description)));
@@ -220,10 +241,24 @@ async function setupExamples(experiment) {
   }
 }
 
-function setPromptImage(file, example = '') {
+function setPromptImage(file, example = '', files = file ? [file] : []) {
   examples.value = example;
   imageSelection++;
   promptImage = file;
+  sourceImages = files;
+  const poseControls = $('#source-poses');
+  poseControls.replaceChildren();
+  poseControls.hidden = !compactModel || !file;
+  if (compactModel && file) files.forEach((source, i) => {
+    const row = document.createElement('div'); row.className='source-pose';
+    const name = document.createElement('span'); name.textContent=source.name || `Source ${i+1}`; row.append(name);
+    for (const [axis, value, min, max] of [['Yaw', (139+60*i)%360, -360, 360], ['Pitch', 35.26438968, -90, 90]]) {
+      const label=document.createElement('label'); label.textContent=axis+' (°)';
+      const input=document.createElement('input'); input.type='number'; input.step='any'; input.min=min; input.max=max; input.value=value; input.required=true;
+      label.append(input); row.append(label);
+    }
+    poseControls.append(row);
+  });
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = file ? URL.createObjectURL(file) : '';
   if (file) imagePreview.src = previewUrl;
@@ -234,7 +269,7 @@ function setPromptImage(file, example = '') {
     fromImage ? 'Generate from image →' : 'Generate from text →';
   clearImage.hidden = !fromImage;
 }
-imageInput.addEventListener('change', () => setPromptImage(imageInput.files[0]));
+imageInput.addEventListener('change', () => setPromptImage(imageInput.files[0], '', Array.from(imageInput.files)));
 clearImage.addEventListener('click', () => {
   imageInput.value = '';
   setPromptImage();
@@ -300,10 +335,14 @@ promptForm.addEventListener('submit', async event => {
   button.disabled = true;
   const manifest = await modelManifest;
   if (!manifest) return;
-  let image;
+  let image, images, cameras;
   if (fromImage) {
     try {
-      image = await readPromptImage(file, manifest.config.image_side);
+      if (compactModel) {
+        images = await Promise.all(sourceImages.map(source => readPromptImage(source, manifest.config.image_side)));
+        cameras = Array.from($('#source-poses').children, row => Array.from(row.querySelectorAll('input'), input => Number(input.value)));
+        image=images[0];
+      } else image = await readPromptImage(file, manifest.config.image_side);
     } catch {
       status.textContent = 'Could not read that image. Choose a PNG, JPEG, or WebP.';
       button.disabled = false;
@@ -311,13 +350,15 @@ promptForm.addEventListener('submit', async event => {
       return;
     }
   }
-  const [encoderReady, experimentReady] = await Promise.all([
+  const [encoderReady, experimentReady, auxiliaryReady] = await Promise.all([
     fromImage || encoderDownloadApproved || hasCachedEncoderWeights(),
     experimentDownloadApproved || hasCachedExperimentWeights(manifest),
+    !manifest.novel_view || experimentDownloadApproved || hasCachedExperimentWeights(manifest.novel_view),
   ]);
-  if (!encoderReady || !experimentReady) {
+  if (!encoderReady || !experimentReady || !auxiliaryReady) {
     const downloadMB = (encoderReady ? 0 : 90)
-      + (experimentReady ? 0 : Math.round((manifest.weight_bytes ?? 30e6) / 1e6));
+      + (experimentReady ? 0 : Math.round((manifest.weight_bytes ?? 30e6) / 1e6))
+      + (auxiliaryReady ? 0 : Math.round(manifest.novel_view.weight_bytes / 1e6));
     $('#download-description').textContent = `This will download about ${downloadMB} MB of model weights.`;
     confirmation.returnValue = '';
     const approved = await new Promise(resolve => {
@@ -331,12 +372,13 @@ promptForm.addEventListener('submit', async event => {
       button.focus();
       return;
     }
-    experimentDownloadApproved ||= !experimentReady;
+    experimentDownloadApproved ||= !experimentReady || !auxiliaryReady;
     encoderDownloadApproved ||= !encoderReady;
   }
   status.textContent = 'Preparing the model…';
   if (fromImage) {
-    worker.postMessage({ image, manifest }, [image.buffer]);
+    if (compactModel) worker.postMessage({image,images,cameras,manifest}, images.map(value=>value.buffer));
+    else worker.postMessage({ image, manifest }, [image.buffer]);
   } else {
     generateFromText(prompt, manifest);
   }

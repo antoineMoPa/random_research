@@ -1,0 +1,23 @@
+{
+  "stage": 4,
+  "candidate_views": 12,
+  "latent_values": 67584,
+  "parameters": 59071722,
+  "fp16_weight_bytes": 118143444,
+  "generator_checkpoint_sha256": "aef89abef72ba2b67f7ff4da261caf37d10cfefff86c58d91301a25dfefd9aee",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "parent_checkpoint_sha256": "8d00469e2d138d4597066a40ebc40a74c3310d4c2664a3b5310161578d43fc56",
+  "step_budget": 12000,
+  "image_sources": "canonical or randomized primary RGB; two additional real posed views on every third image step",
+  "rate": 0.00035,
+  "batch_size": 3,
+  "quality_accepted": false,
+  "continuation": "Joint field/image training; strengthened occupied color loss, randomized primary camera, 50% field steps",
+  "warm_start": {
+    "path": "stage-3.pt",
+    "sha256": "dae29d61aabffdefb182693beaf170f0bb22b9c4b979ace1cf9cd2c876c127d3"
+  },
+  "spatial_detail": false,
+  "source_detail": false,
+  "view_latent_detail": false
+}

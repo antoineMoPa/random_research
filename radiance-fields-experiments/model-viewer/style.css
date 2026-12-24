@@ -39,3 +39,8 @@
 #latent-tools[hidden], .panel[hidden] { display: none; }
 
 .prompt-fields[data-image-only="true"] { grid-template-columns: 1fr; }
+
+.source-pose { display:grid; grid-template-columns:minmax(0, 1fr) minmax(80px, 120px) minmax(80px, 120px); gap:8px; align-items:center; margin:8px 0; }
+.source-pose span { overflow-wrap:anywhere; font-size:12px; }
+.source-pose label { margin:0; }
+.input .source-pose input { padding:7px; margin-top:4px; width:100%; }

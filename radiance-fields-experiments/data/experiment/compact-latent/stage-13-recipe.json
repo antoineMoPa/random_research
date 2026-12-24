@@ -1,0 +1,86 @@
+{
+  "stage": 13,
+  "candidate_views": 6,
+  "view_layout": "orbit",
+  "mixed_view_training": [
+    [
+      4,
+      "staggered"
+    ],
+    [
+      6,
+      "orbit"
+    ],
+    [
+      6,
+      "near"
+    ],
+    [
+      8,
+      "staggered"
+    ],
+    [
+      12,
+      "rings"
+    ],
+    [
+      18,
+      "rings"
+    ]
+  ],
+  "gated_views": false,
+  "query_views": false,
+  "v3c_distillation": null,
+  "contour_weight": 0.0,
+  "latent_values": 34816,
+  "latent_channels": 8,
+  "latent_shape": [
+    64,
+    8,
+    8,
+    8
+  ],
+  "latent_patch": 2,
+  "parameters": 59244948,
+  "fp16_weight_bytes": 118489896,
+  "generator_checkpoint_sha256": "aef89abef72ba2b67f7ff4da261caf37d10cfefff86c58d91301a25dfefd9aee",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "parent_checkpoint_sha256": "8d00469e2d138d4597066a40ebc40a74c3310d4c2664a3b5310161578d43fc56",
+  "step_budget": 11000,
+  "planned_steps": 11000,
+  "training_deadline": 1798113522.0,
+  "training_seed": 20261236,
+  "image_sources": "one, three or six posed RGB sources; randomized primary on half of image steps",
+  "rate": 0.00015,
+  "batch_size": 3,
+  "quality_accepted": false,
+  "continuation": "Joint low-rate view decoder refinement with two actual novel-view targets and observed-camera render consistency at fixed spatial latent shape (64, 8, 8, 8); 6 default generated views in the orbit layout; train with several camera layouts and view counts",
+  "spatial_detail": true,
+  "source_detail": true,
+  "view_latent_detail": true,
+  "warm_start": {
+    "path": "/home/antoine-morin-paulhus/prog/random_research/radiance-fields-experiments/data/experiment/compact-latent/stage-11-inference.pt",
+    "sha256": "ab077c258ae26afa8ce0711227243e2221342ec8957438d8a17127428fe1bc99"
+  },
+  "field_only": false,
+  "train_view_head": true,
+  "source_encoder_rate": 7.499999999999999e-06,
+  "color_permutation_probability": 0.3,
+  "image_field_alignment": [
+    0.03,
+    0.07
+  ],
+  "view_decoder_rate": 2.2499999999999998e-05,
+  "target_views_per_step": 2,
+  "view_cache_quantization_probability": 0.2,
+  "view_branch_probabilities": {
+    "both": 0.6,
+    "images": 0.15,
+    "latents": 0.25
+  },
+  "observed_camera_orbit_probability": 0.6,
+  "view_detail_weight": 0.4,
+  "view_overlap_weight": 0.5,
+  "stopped_at_deadline": false,
+  "final_learning_rate": 1.7999999999999997e-05
+}

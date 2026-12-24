@@ -28,6 +28,9 @@ def main(number):
         if local_manifest.get('checkpoint_sha256') == record['checkpoint_sha256']:
             manifest_path, manifest = local, local_manifest
     assert manifest['checkpoint_sha256']==record['checkpoint_sha256']
+    if manifest.get('novel_view'):
+        from check_novel_view_viewer import verify
+        return verify(manifest['novel_view']['mode'], folder/'novel-view')
     binary = VIEWER/'published'/(manifest['checkpoint_sha256']+'.bin')
     assert binary.stat().st_size == manifest['weight_bytes']
     if isinstance(number, str):

@@ -47,6 +47,20 @@ def export_latest(*, if_available=False, publish=False):
         record = json.loads((DATA / 'baseline/provenance.json').read_text())
         local = published / 'local-weights.json'
         manifest = json.loads((local if local.is_file() else published / 'latent-baseline.json').read_text())
+        compact = record.get('compact_model', {})
+        if compact.get('quality_accepted'):
+            if manifest.get('checkpoint_sha256') != compact.get('checkpoint_sha256'):
+                manifest=json.loads((DATA/'baseline/compact/viewer-manifest.json').read_text())
+            weights = published / f"{compact['checkpoint_sha256']}.bin"
+            if manifest.get('checkpoint_sha256') != compact['checkpoint_sha256'] or not weights.is_file() or weights.stat().st_size != manifest['weight_bytes'] or not manifest.get('quality_accepted'):
+                raise ValueError('The compact baseline viewer weights are incomplete')
+            targets=(published/'weights.json', published/'latent-baseline.json') if publish else (local,)
+            for target in targets:
+                pending=target.with_suffix('.pending')
+                pending.write_text(json.dumps(manifest,separators=(',', ':'))+'\n')
+                pending.replace(target)
+            print(f'{"Published" if publish else "Exported local"} compact viewer weights: {weights.name}')
+            return
         if manifest.get('checkpoint_sha256') != record['checkpoint_sha256']:
             manifest = json.loads((published / 'latent-baseline.json').read_text())
         digest = manifest['checkpoint_sha256']

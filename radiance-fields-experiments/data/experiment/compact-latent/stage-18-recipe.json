@@ -1,0 +1,97 @@
+{
+  "stage": 18,
+  "candidate_views": 6,
+  "view_layout": "orbit",
+  "mixed_view_training": [
+    [
+      4,
+      "staggered"
+    ],
+    [
+      6,
+      "orbit"
+    ],
+    [
+      6,
+      "near"
+    ],
+    [
+      8,
+      "staggered"
+    ],
+    [
+      12,
+      "rings"
+    ],
+    [
+      18,
+      "rings"
+    ]
+  ],
+  "gated_views": true,
+  "query_views": false,
+  "v3c_distillation": null,
+  "contour_weight": 0.0,
+  "latent_values": 26624,
+  "latent_channels": 6,
+  "latent_shape": [
+    48,
+    8,
+    8,
+    8
+  ],
+  "latent_patch": 2,
+  "parameters": 59242422,
+  "fp16_weight_bytes": 118484844,
+  "generator_checkpoint_sha256": "aef89abef72ba2b67f7ff4da261caf37d10cfefff86c58d91301a25dfefd9aee",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "parent_checkpoint_sha256": "8d00469e2d138d4597066a40ebc40a74c3310d4c2664a3b5310161578d43fc56",
+  "step_budget": 7000,
+  "planned_steps": 13000,
+  "training_deadline": 1798113522.0,
+  "training_seed": 52701,
+  "image_sources": "one, three or six posed RGB sources; randomized primary on half of image steps",
+  "rate": 0.00018,
+  "batch_size": 3,
+  "quality_accepted": false,
+  "continuation": "Re-evaluate the retained stage 16 snapshot at 7,000 steps. Joint low-rate view decoder refinement with two actual novel-view targets and observed-camera render consistency with spatial latent shape (48, 8, 8, 8); 6 default generated views in the orbit layout; train with several camera layouts and view counts; learn per-voxel RGB and projected-code weights",
+  "spatial_detail": true,
+  "source_detail": true,
+  "view_latent_detail": true,
+  "warm_start": {
+    "path": "/home/antoine-morin-paulhus/prog/random_research/radiance-fields-experiments/data/experiment/compact-latent/stage-14-inference.pt",
+    "sha256": "777b2ac7557fdae5e52cb0bff0e4a88394d736731d64b6e1cf0d9dcaa600aa0a"
+  },
+  "field_only": false,
+  "train_view_head": true,
+  "source_encoder_rate": 9e-06,
+  "color_permutation_probability": 0.3,
+  "image_field_alignment": [
+    0.03,
+    0.07
+  ],
+  "view_decoder_rate": 2.7000000000000002e-05,
+  "target_views_per_step": 2,
+  "view_cache_quantization_probability": 0.2,
+  "view_branch_probabilities": {
+    "both": 0.6,
+    "images": 0.15,
+    "latents": 0.25
+  },
+  "observed_camera_orbit_probability": 0.6,
+  "view_detail_weight": 0.4,
+  "view_overlap_weight": 0.5,
+  "bottleneck_initialization": {
+    "method": "regression onto PCA of the parent decoder input",
+    "scenes": 96,
+    "patch_side": 2,
+    "retained_channel_variance": 0.9888270173364663
+  },
+  "new_training_steps": 0,
+  "snapshot_source": {
+    "stage": 16,
+    "step": 7000,
+    "checkpoint": "stage-16-step-7000-inference.pt",
+    "sha256": "c848023abc6f4be64c03616b266f881205035b857f1866e1716ce86b4f76e610"
+  }
+}

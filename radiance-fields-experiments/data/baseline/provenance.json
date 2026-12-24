@@ -68,5 +68,20 @@
   "parent_checkpoint_sha256": "cb9a1d761f6b49a117e6a291d346f6a1aa99a627d45d3ac27d59bf410e19e301",
   "quality_accepted": true,
   "quality_criterion": "Preserve canonical voxel and RGB quality, retain clear and noisy orbit geometry, and improve voxel IoU, orbit IoU, weakest views, noisy-input geometry or target symmetry.",
-  "accepted_description": "Randomized full-orbit silhouette overlap and symmetry supervision"
+  "accepted_description": "Randomized full-orbit silhouette overlap and symmetry supervision",
+  "novel_view": {
+    "mode": "spatial-rgb",
+    "folder": "novel-view",
+    "generator": "52da18f4d9318d1cb46626a2d126a7eba8fd7ee1294e827d2f63fd35c7071354",
+    "adapter": "505a98f481cb6ae2a01b347682a0a6b2ce4ba5036797453df32f967534f60d92",
+    "quality_accepted": true
+  },
+  "compact_model": {
+    "stage": 19,
+    "checkpoint_sha256": "f84b10a4cdc8c95fae5668e2bd49af220e5bd65de7eb6cca3f2090f92355d47b",
+    "quality_accepted": true,
+    "checkpoint": "compact/compact-inference.pt",
+    "weight_bytes": 118484844,
+    "latent_values": 26624
+  }
 }

@@ -10,6 +10,15 @@ export async function loadModelManifest() {
   const choice = await fetch(new URL('recommended.json', base), { cache: 'no-store' });
   if (!choice.ok) throw Error('Cannot load the recommended model.');
   const { experiment } = await choice.json();
+  // A quality-gated local auxiliary model is opt-in through an ignored manifest.
+  // Published pages retain their tracked baseline manifest and binary.
+  if (experiment === 'baseline') {
+    const local = await fetch(new URL('local-weights.json', base), { cache: 'no-store' }).catch(() => null);
+    if (local?.ok) {
+      const manifest = await local.json().catch(() => null);
+      if (manifest?.experiment === experiment && manifest.quality_accepted && (manifest.novel_view || manifest.config?.image_field === "compact-latent")) return manifest;
+    }
+  }
   if (!Number.isSafeInteger(experiment) && experiment !== 'baseline') throw Error('Invalid model selection.');
   const response = await fetch(new URL(`latent-${experiment}.json`, base), { cache: 'no-store' });
   if (!response.ok) throw Error(`Experiment ${experiment} weights are unavailable.`);

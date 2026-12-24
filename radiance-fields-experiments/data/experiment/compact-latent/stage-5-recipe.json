@@ -1,0 +1,24 @@
+{
+  "stage": 5,
+  "candidate_views": 12,
+  "latent_values": 67584,
+  "parameters": 59164010,
+  "fp16_weight_bytes": 118328020,
+  "generator_checkpoint_sha256": "aef89abef72ba2b67f7ff4da261caf37d10cfefff86c58d91301a25dfefd9aee",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "parent_checkpoint_sha256": "8d00469e2d138d4597066a40ebc40a74c3310d4c2664a3b5310161578d43fc56",
+  "step_budget": 12000,
+  "image_sources": "canonical or randomized primary RGB; two additional real posed views on every third image step",
+  "rate": 0.00025,
+  "batch_size": 3,
+  "quality_accepted": false,
+  "continuation": "Zero-initialized local field patch encoder and learned subvoxel residual decoder; direct visible chromatic render supervision",
+  "spatial_detail": true,
+  "source_detail": false,
+  "view_latent_detail": false,
+  "warm_start": {
+    "path": "/home/antoine-morin-paulhus/prog/random_research/radiance-fields-experiments/data/experiment/compact-latent/stage-4.pt",
+    "sha256": "278c7ddda291ee053202cc593d9abcbce16b4ac33b1245b8d95f0249848f3758"
+  },
+  "source_encoder_rate": 0.0
+}
