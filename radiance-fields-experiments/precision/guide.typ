@@ -1,5 +1,5 @@
 // Build with python -m precision.build_guide OUTPUT_DIR for figures and source listings.
-#set document(title: "Projected cells | A practical guide to 3D reconstruction", author: "3D latents research project")
+#set document(title: "Atlas-64 | A practical guide to 3D reconstruction", author: "3D latents research project")
 #let ink = rgb("#122e40")
 #let teal = rgb("#006e66")
 #let fog = rgb("#edf5f4")
@@ -7,7 +7,7 @@
 #let pics = /* DATA */ ()
 #set page(paper:"a4", margin:(x:20mm,top:21mm,bottom:21mm),
   header: context if counter(page).get().first()>1 {
-    text(size:8pt,fill:teal,weight:"bold")[3D LATENTS   /   IMPLEMENTATION GUIDE #h(1fr) PROJECTED CELLS    63³]
+    text(size:8pt,fill:teal,weight:"bold")[3D LATENTS   /   IMPLEMENTATION GUIDE #h(1fr) ATLAS-64]
     v(2pt)
     line(length:100%,stroke:0.5pt + rgb("#aec6c5"))
   },
@@ -39,7 +39,7 @@
 #let compare(i,angle:0) = {
   let start = 3 + 3 * angle
   grid(columns:(1fr,1fr,1fr,1fr),gutter:5pt,
-    ..("Target","Stage 19","Projected · 1 input","Projected · 3 inputs").map(x=>small(strong(x))),
+    ..("Target","Stage 19","Atlas-64 · 1 input","Atlas-64 · 3 inputs").map(x=>small(strong(x))),
     pic(i,start),pic(i,start+10),pic(i,start+2),pic(i,start+11))
   small[The Stage 19 column uses three inputs. All images on this row share one test camera.]
 }
@@ -51,7 +51,7 @@
 #v(8mm)
 #tag[3D LATENTS   /   IMPLEMENTATION GUIDE]
 #v(7mm)
-#text(size:42pt,weight:"bold",tracking:-1pt)[Projected cells]
+#text(size:42pt,weight:"bold",tracking:-1pt)[Atlas-64]
 #v(2mm)
 #text(size:19pt,fill:teal)[Reconstructing thin surfaces and local color from posed images]
 #v(9mm)
@@ -388,7 +388,7 @@ After selection, generate eight gliders, eight desks and eight screens with know
 #tab((1.1fr,1.35fr,1.3fr,1.2fr),
 [Three views],[Panel recall],[Voxel precision],[Voxel IoU],
 [Stage 19],[53.3%],[31.4%],[23.7%],
-[Projected],[89.9%],[48.2%],[45.8%])
+[Atlas-64],[89.9%],[48.2%],[45.8%])
 Every object improved in panel recall and detail error. For a 95% interval, resample objects with replacement within each family and average the paired improvements. The interval for the recall gain was 30.3 to 43.2 percentage points. With one image, recall rose from 44.0% to 61.1% while texture error rose slightly from .0849 to .0853.
 == Try the alternatives under matched conditions
 *Directional features.* Append 16 channels made from two image signals and eight nonconstant degree-one and degree-two spherical harmonics. Compare with zero channels under identical initialization and an 11,000-step budget. Mean IoU moved by under 0.01 percentage points. The extra branch did not earn its cost.
@@ -406,7 +406,7 @@ cd radiance-fields-experiments
 # Open http://127.0.0.1:8765/model-viewer/
 # Use --device cpu for a slower machine without CUDA.
 ```
-+ Select the jet with three sources and press *Reconstruct voxels*. Switch between Projected and Stage 19 without touching the camera. Rotate to a shallow angle and inspect the wings.
++ Select the jet with three sources and press *Reconstruct voxels*. Switch between Atlas-64 and Stage 19 without touching the camera. Rotate to a shallow angle and inspect the wings.
 + Select the same object with one source. Reconstruct again and compare the missing surfaces. The example dropdown also includes fresh and patterned shapes.
 + Upload your own images together. Use a common center, scale and background. Supply yaw and pitch for each file. The three-image preset assumes original, front, side in that order. Perspective and unknown camera poses can reduce accuracy.
 == Two texture probes

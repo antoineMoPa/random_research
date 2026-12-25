@@ -1,0 +1,22 @@
+{
+  "name": "256px local feature planes with 64 or 128 vertex grids",
+  "working_directory": "radiance-fields-experiments",
+  "requirements": "Use the four frozen field checkpoints pinned in precision-recipe.json, local jobines GLBs, the project Python environment and CUDA for training.",
+  "commands": [
+    "CACHE=$(mktemp -d)",
+    "python -m precision.scale_data \"$CACHE\"",
+    "python -m precision.scaleup \"$CACHE\" --steps 200 --name pilot",
+    "python -m precision.scale_eval \"$CACHE\" --name pilot",
+    "python -m precision.scaleup \"$CACHE\" --steps 200 --occupancy --name retention",
+    "python -m precision.scale_eval \"$CACHE\" --name retention",
+    "python -m unittest precision.test_precision precision.test_scaleup"
+  ],
+  "one_long_run": "python -m precision.scaleup \"$CACHE\" --variant 256-128 --name long --occupancy --steps 18000",
+  "example": "python -m precision.scale_infer --image data/experiment/compact-latent/geometry/photo-inputs/teapot.jpg --camera 139 35.26438968 --output /tmp/scale-teapot --device cpu",
+  "example_notes": "Repeat paired --image and --camera flags for more posed sources. --ensemble applies the head to the full eight-pass model. The default applies it to one frozen pass. Use --name to select the training run and --side for the field resolution.",
+  "seed": 20261225,
+  "optimizer": "AdamW, learning rate 0.002, batch one, full-field gradients accumulated over 16-plane slabs with one-vertex overlap",
+  "data": "26 native meshes. The seven UNSEEN names from radiance_cycle.pose_evaluation are excluded from training. Sample 300k surface points at 64 and 1.2M at 128. Use 256px mesh renders at the canonical pose, front and side. Alternate one and three inputs.",
+  "evaluation": "Compare two unseen poses per object at 256px, including RGB, high-pass error, silhouette IoU and native-resolution shell overlap. Only compare voxel IoU at matched grid resolutions.",
+  "retention": "Keep the existing selected viewer unchanged. Store trial weights and measurements locally in geometry/detail/precision. The mesh caches are disposable."
+}

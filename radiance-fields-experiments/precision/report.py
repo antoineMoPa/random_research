@@ -195,7 +195,15 @@ select{font:inherit;padding:7px 10px;max-width:100%;border-radius:6px;color:inhe
 """
 
 
-def gallery(examples, expanded):
+def model_name(data):
+    """Reserve the baseline name for its recorded weights."""
+    recipe = json.loads((DETAIL.parent / "precision-recipe.json").read_text())
+    if data.get("decoder") == "projected" and data["weights"] == recipe["model_files"]:
+        return recipe["name"]
+    return "Candidate"
+
+
+def gallery(examples, expanded, label_3d):
     labels = {"held_out": "Held out", "fresh": "New shape", "striped": "Stripes", "checked": "Checks"}
 
     def img(data, alt):
@@ -216,10 +224,10 @@ def gallery(examples, expanded):
             panel = f"""<div class="scene" id="s{i}a{k}" {'hidden' if i or k else ''}>
             <div class="inputs">{inputs}<small>Input 1 alone or all three images</small></div>
             <div class="panel"><span class="blank"></span><b>Target</b><b>Stage 19</b>
-            <b class="best">Current 3D</b><b>Direct 2D</b>"""
+            <b class="best">{label_3d}</b><b>Direct 2D</b>"""
             for route, poses in zip(ROUTES, example["poses"], strict=True):
                 panel += f'<b class="route">{route}</b>'
-                for label, data in zip(("Target", "Stage 19", "Current", "Direct"), poses[k], strict=True):
+                for label, data in zip(("Target", "Stage 19", label_3d, "Direct"), poses[k], strict=True):
                     panel += img(data, f'{label} · {example["name"]} · {route} · {angle}')
             panels.append(panel + "</div></div>")
     return f"""<section><h2>What survives a change of view?</h2>
@@ -227,13 +235,13 @@ def gallery(examples, expanded):
     <div class="controls"><select aria-label="Object" id="object">{''.join(options)}</select>
     <select aria-label="View" id="angle">{angle_options}</select></div>
     {''.join(panels)}
-    <p class="note">Stage 19 and Current 3D are renders of reconstructed voxels. Direct 2D combines the current render with the view generator. The voxel row starts from the full target grid. Images are enlarged from 64 × 64.</p>
+    <p class="note">Stage 19 and {label_3d} are renders of reconstructed voxels. Direct 2D combines the current render with the view generator. The voxel row starts from the full target grid. Images are enlarged from 64 × 64.</p>
     <script>function showScene(){{const id='s'+document.getElementById('object').value+'a'+document.getElementById('angle').value;
     document.querySelectorAll('.scene').forEach(el=>el.hidden=el.id!==id)}}
     document.querySelectorAll('select').forEach(el=>el.onchange=showScene);showScene()</script></section>"""
 
 
-def confirmation(data):
+def confirmation(data, label_3d):
     name = data.get("decoder")
     if not name:
         return ""
@@ -263,17 +271,17 @@ def confirmation(data):
             format(mean(r[key]["panel_recall"] for r in cases), ".1%") for key in ("stage19", "selected")
         )
         examples += f'<div><b>{escape(family.title())} · {recalls}</b>'
-        for key, label in (("target", "Target"), ("stage19", "Stage 19"), ("selected", "Current")):
+        for key, label in (("target", "Target"), ("stage19", "Stage 19"), ("selected", label_3d)):
             offset = 100 * panel["rows"].index(key) / len(panel["rows"])
             examples += f"""<figure><small>{label}</small><div><img alt="{escape(family)} · {label}"
                 style="transform:translateY(-{offset}%)" src="{escape(panel["image"])}"></div></figure>"""
         examples += "</div>"
     return f"""<details><summary>Independent check · 24 thin objects</summary>
     <p>After model selection, we evaluated eight synthetic gliders, eight desks and eight screens at different source poses. Panel recall measures the share of known wing, tabletop or screen voxels recovered, averaged by object.</p>
-    <p>Voxel precision checks how much of the predicted volume belongs to the object. Each pair shows Stage 19 → current.</p>
+    <p>Voxel precision checks how much of the predicted volume belongs to the object. Each pair shows Stage 19 → {label_3d}.</p>
     <div class="scroll"><table><tr><th>Input</th><th>Panel recall ↑</th><th>Voxel precision ↑</th><th>Voxel IoU ↑</th><th>Novel detail ↓</th></tr>{rows}</table></div>
     <p>From three images, detail error fell on {results["detail"]["negative"]} of 24 objects. The 95% bootstrap interval for the panel recall gain was {100*low:.1f} to {100*high:.1f} percentage points across these three object families. Single-image texture error showed no clear improvement.</p>
-    <p class="note">Three input images · Mean panel recall per family, Stage 19 → current. Four test views of the first object in each family appear below.</p>
+    <p class="note">Three input images · Mean panel recall per family, Stage 19 → {label_3d}. Four test views of the first object in each family appear below.</p>
     <div class="stress">{examples}</div></details>"""
 
 
@@ -344,7 +352,8 @@ def publish(activity="", evidence=""):
         stats += f"<div>{route}<strong>{score(route,'current','iou'):.1%}</strong>voxel IoU</div>"
     expanded = len(data["angles"]) == 8
     configuration = escape(data.get("decoder") or "cells-image")
-    heading = "Projected 63³ cells" if data.get("decoder") else "Stage 19 + 63³ local cells"
+    label_3d = escape(model_name(data))
+    heading = label_3d if data.get("decoder") else "Stage 19 + 63³ local cells"
     architecture = ""
     if data.get("decoder"):
         direction = (
@@ -373,10 +382,10 @@ def publish(activity="", evidence=""):
         )
         jet_table = ""
         if jet:
-            jet_table = f"""<p><b>Jet</b> · The target has {jet[0]["parent"]["flat"]:,} thin surface voxels. Counts and whole-object overlap show Stage 19 → current.</p>
+            jet_table = f"""<p><b>Jet</b> · The target has {jet[0]["parent"]["flat"]:,} thin surface voxels. Counts and whole-object overlap show Stage 19 → {label_3d}.</p>
             <table><tr><th>Input</th><th>Thin voxels kept</th><th>Voxel IoU</th></tr>{jet_rows}</table>"""
         flat_rows = f"""<details><summary>Thin surfaces · how much survives?</summary>
-        <table><tr><th>Input</th><th>Stage 19</th><th>Current</th></tr>{flat_rows}</table>
+        <table><tr><th>Input</th><th>Stage 19</th><th>{label_3d}</th></tr>{flat_rows}</table>
         <p>Recall across thin occupied target voxels. A flat patch has at least 15 of 25 sites occupied in one plane and at most two of five along its perpendicular axis. This test favors axis-aligned surfaces.</p>{jet_table}</details>"""
 
     def wins(route, metric):
@@ -395,12 +404,12 @@ def publish(activity="", evidence=""):
         viewer = '<a style="color:inherit" href="http://127.0.0.1:8765/model-viewer/">Open local viewer →</a> · Public viewer unchanged'
     intro = f"""<small>3D LATENTS &nbsp; / &nbsp; {data['date']} &nbsp; / &nbsp; {size:.1f} MB</small>
     <h1>{heading}</h1>
-    <p>Selected research model · <b>Stage 19 + {configuration}.pt</b> &nbsp; / &nbsp; {viewer}</p>"""
+    <p>64³ output · 63³ cells · <b>Stage 19 + {configuration}.pt</b> &nbsp; / &nbsp; {viewer}</p>"""
     status = escape(activity or "Evaluation complete. No training in progress.")
     title = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">"""
     update = (
         title
-        + f"""<title>3D latents · Current result</title><style>
+        + f"""<title>{heading} · Update</title><style>
     body{{font:16px/1.5 system-ui;color:#173341;margin:24px auto;padding:0 18px;max-width:700px}}h1{{font-size:25px;margin:4px 0}}
     small,b{{color:#066f61}}.stats{{display:flex;gap:8px}}.stats div{{flex:1;background:#edf6f4;border-radius:8px;padding:10px;font-size:13px}}
     strong{{display:block;font-size:21px}}h2{{font-size:17px;margin-bottom:4px}}</style>{intro}
@@ -411,23 +420,27 @@ def publish(activity="", evidence=""):
         f"<tr><td>{name}</td><td>{item['size']/1e6:.3f}</td><td><code>{item['sha'][:12]}</code></td></tr>"
         for name, item in data["weights"].items()
     )
+    scale = DETAIL / "precision" / "scale-section.html"
+    if not evidence and data.get("decoder") == "projected" and scale.is_file():
+        evidence = scale.read_text()
+    scale_link = '<a href="#scale">View the 256px scale pilot ↓</a>' if 'id="scale"' in evidence else ""
     latest = (
         title
-        + f"""<title>3D latents · Selected model</title><style>{STYLE}</style><body><main>
+        + f"""<title>{heading} · Reconstruction report</title><style>{STYLE}</style><body><main>
     <header>{intro}</header>
     <section><h2>What the model can reconstruct</h2>
     <div class="stats">{stats}</div>
     <p>Three posed images reduce detail error on {wins("3 images","detail")} of 48 scenes compared with Stage 19. A single image still leaves blurred texture and duplicate edges. The voxel result measures reconstruction from a complete grid.</p>
-    <aside><b>Experiment status</b> · {status}</aside></section>
-    {gallery(data["gallery"],expanded)}
-    <section><h2>Reconstruction accuracy</h2><p>Stage 19 → <b>current model</b>. Higher overlap is better. Lower errors are better.</p>
+    <aside><b>Experiment status</b> · {status} {scale_link}</aside></section>
+    {gallery(data["gallery"],expanded,label_3d)}
+    <section><h2>Reconstruction accuracy</h2><p>Stage 19 → <b>{label_3d}</b>. Higher overlap is better. Lower errors are better.</p>
     <div class="scroll"><table><tr><th>Input</th><th>Voxel IoU ↑</th><th>Novel RGB ↓</th><th>Novel detail ↓</th></tr>{scores}</table></div>
     <p class="note">Each scene counts once. The 48 cases include 24 held-out scenes, eight fresh shapes and striped and checked versions of those eight shapes. Scores cover {len(data["angles"])} cameras excluded from the image inputs. The two extra source images are independent renders of the reference object.</p>
     <details><summary>How often does the model beat Stage 19?</summary>
     <div class="scroll"><table><tr><th>Input</th><th>Shape</th><th>RGB</th><th>Detail</th></tr>{consistency}</table></div>
     <p class="note">Strict wins by scene. Related compositions and pattern variants share underlying objects.</p></details>
     {flat_rows}
-    {confirmation(data)}
+    {confirmation(data, label_3d)}
     {camera_note(data)}
     <details><summary>Direct 2D output and measurement details</summary>
     <div class="scroll"><table><tr><th>Input</th><th>Novel RGB ↓</th><th>Novel detail ↓</th></tr>{direct}</table></div>

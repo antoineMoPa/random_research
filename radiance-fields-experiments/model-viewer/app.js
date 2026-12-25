@@ -122,7 +122,7 @@ if(gl){
    fieldReady = true;
    draw();
    status.textContent = data.projected
-     ? (version.selectedIndex ? 'Stage 19 · drag to rotate.' : 'Projected 63³ · drag to rotate.')
+     ? (version.selectedIndex ? 'Stage 19 · drag to rotate.' : 'Atlas-64 · drag to rotate.')
      : 'Generated. Drag the field to explore.';
    button.disabled = false;
  };
@@ -200,7 +200,7 @@ const modelManifest = loadModelManifest().then(async model => {
   modelLabel.textContent = compactModel ? `Accepted compact stage ${model.compact_stage} · ${(model.weight_bytes/1e6).toFixed(1)} MB` : model.novel_view ? 'Best accepted · novel-view fusion' : (model.report_url ? 'Live viewer model' : (model.experiment === 'baseline' ? 'Best accepted model' : `Experiment ${model.experiment}`));
   if (model.projected) {
     projectedViewer = await import('./projected.js');
-    modelLabel.textContent = 'Projected 63³ cells · local ' + model.device.toUpperCase();
+    modelLabel.textContent = 'Atlas-64 · 64³ · local ' + model.device.toUpperCase();
     $('#viewer-intro').textContent = 'Try the jet or choose up to 12 posed images of one object. Compare both reconstructions at the same angle.';
     $('#image-hint').textContent = 'Images stay on this machine. Check yaw and pitch for each source before reconstructing.';
     $('#viewer-footer').textContent = 'Eight aligned predictions share one decoder. The twelve views below the input are rendered from the selected 3D field. ';

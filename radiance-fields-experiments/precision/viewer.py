@@ -189,7 +189,7 @@ if __name__ == "__main__":
         server.files, server.manifest = assets(args.device)
         server.model = Model(args.device)
         print(
-            f"Projected viewer ({args.device}) at http://127.0.0.1:{server.server_port}/model-viewer/",
+            f"Atlas-64 viewer ({args.device}) at http://127.0.0.1:{server.server_port}/model-viewer/",
             flush=True,
         )
         server.serve_forever()
