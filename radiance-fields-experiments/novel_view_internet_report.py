@@ -23,11 +23,11 @@ def image_tag(image, description, css_class=""):
     return f'<img loading="lazy" decoding="async" class="{css_class}" alt="{escape(description)}" src="data:image/webp;base64,{encoded}">'
 
 
-def prepare_photo(photo):
+def prepare_photo(photo,side=64):
     """Match viewer aspect fitting, RGB composition, and bottom-up convention."""
-    resized = ImageOps.contain(photo, (64, 64), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGB", (64, 64), (17, 19, 26))
-    canvas.paste(resized, ((64-resized.width)//2, (64-resized.height)//2))
+    resized = ImageOps.contain(photo, (side, side), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", (side, side), (17, 19, 26))
+    canvas.paste(resized, ((side-resized.width)//2, (side-resized.height)//2))
     return canvas
 
 
@@ -80,7 +80,8 @@ def render_voxels(field, cameras):
 
 
 def training_input_hashes():
-    source = np.load(CACHE / "source.npy", mmap_mode="r")
+    from raster_cache import load_rasters
+    source = load_rasters(CACHE, "source")
     return {hashlib.sha256(row.tobytes()).digest() for row in source}, len(source)
 
 

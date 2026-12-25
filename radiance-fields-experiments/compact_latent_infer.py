@@ -14,12 +14,12 @@ from novel_view import BASELINE, pipeline, write_json
 from novel_view_quantize import encode_latent, decode_latent
 
 
-def source_tensor(path, device):
+def source_tensor(path, device, side=64):
     with Image.open(path) as original:
         photo = ImageOps.exif_transpose(original).convert('RGBA')
-    fitted = ImageOps.contain(photo, (64,64), Image.Resampling.LANCZOS)
-    canvas = Image.new('RGB',(64,64),(17,19,26))
-    canvas.paste(fitted,((64-fitted.width)//2,(64-fitted.height)//2),fitted)
+    fitted = ImageOps.contain(photo, (side,side), Image.Resampling.LANCZOS)
+    canvas = Image.new('RGB',(side,side),(17,19,26))
+    canvas.paste(fitted,((side-fitted.width)//2,(side-fitted.height)//2),fitted)
     return torch.from_numpy(np.asarray(canvas)[::-1].copy()).to(device).float()/255
 
 

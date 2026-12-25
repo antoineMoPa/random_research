@@ -1,0 +1,27 @@
+{
+  "kind": "depth",
+  "parameters": 39943060,
+  "fp16_weight_bytes": 79886120,
+  "parent_sha256": "f84b10a4cdc8c95fae5668e2bd49af220e5bd65de7eb6cca3f2090f92355d47b",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "seed": 20261224,
+  "rate": 7.5e-05,
+  "batch_size": 4,
+  "max_steps": 100000,
+  "field_mix": 0.2,
+  "previous_steps": 7500,
+  "deadline": 1798118761.7480702,
+  "latent_values": 26624,
+  "target": "expected first-hit depth and ray opacity",
+  "source_plan": "1 or 3 posed RGB inputs; observed target every third step",
+  "loss": "opacity BCE/Dice; depth foreground absolute and gradient error",
+  "steps_completed": 13228,
+  "checkpoint_sha256": "1b3dc8a0e8251a886713278f48bad674f3264221a8b2645520bb85ee157574be",
+  "initial_image_only": {
+    "steps": 7500,
+    "seed": 20261224,
+    "rate": 0.00015,
+    "batch_size": 6,
+    "checkpoint_sha256": "b20e1395e04469f6289ed9e1c5c67aa60243fb298d6b4309b371d54f7a169acc"
+  }
+}

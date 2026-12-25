@@ -44,3 +44,17 @@ run.log
 !/radiance-fields-experiments/data/experiment/novel-view/recipe.json
 /radiance-fields-experiments/data/baseline/compact/
 /radiance-fields-experiments/data/baseline/novel-view/
+
+# Historical notebook experiment outputs are local; recipes describe the runs.
+/radiance-fields-experiments/data/[0-9]*/*
+!/radiance-fields-experiments/data/[0-9]*/recipe.json
+/image-radiance-fields-experiments/data/[0-9]*/*
+!/image-radiance-fields-experiments/data/[0-9]*/recipe.json
+/image-radiance-fields-experiments/data/experiment/*
+!/image-radiance-fields-experiments/data/experiment/recipe.json
+/image-radiance-fields-experiments/data/baseline/*
+!/image-radiance-fields-experiments/data/baseline/recipe.json
+# Geometry recipes remain reproducible; auxiliary weights and evaluation stay local.
+!/radiance-fields-experiments/data/experiment/compact-latent/geometry/
+/radiance-fields-experiments/data/experiment/compact-latent/geometry/*
+!/radiance-fields-experiments/data/experiment/compact-latent/geometry/*-recipe.json

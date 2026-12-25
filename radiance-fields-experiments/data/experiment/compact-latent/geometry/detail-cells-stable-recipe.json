@@ -1,0 +1,42 @@
+{
+  "mode": "cells-stable",
+  "geometry": "stage19-mask-lift",
+  "parent": "cells",
+  "channels": 8,
+  "cell_side": 63,
+  "cell_count": 250047,
+  "seed": 20261224,
+  "batch_size": 1,
+  "deadline": 1798131901.7480702,
+  "warm_channels": 4,
+  "parent_sha256": "f84b10a4cdc8c95fae5668e2bd49af220e5bd65de7eb6cca3f2090f92355d47b",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "pixel_or_cell_checkpoint_sha256": "22d5fbad999f9e41c86589505a804efe3a474ba63b8b1d981bd7b7e175d89b71",
+  "encode": "8 corner RGBA samples + spatially projected image features + global and spatial stage 19 latent",
+  "decode": "FP16 local codes + stage 19 latent and field \u2192 eight corner residuals, mean at shared vertices",
+  "field_input_fraction": 0.2,
+  "source_prior_preserves_opacity": true,
+  "pattern_augmentation": true,
+  "generated_view_counts": [
+    0,
+    4,
+    8,
+    12
+  ],
+  "generated_view_layout": "rings",
+  "image_cell_teacher_weight": 0.12,
+  "teacher_frozen": true,
+  "bounded_codes": true,
+  "code_regularization": 0.003,
+  "image_correct_occupancy_retention": 1.0,
+  "training_patterns": "alternating stripes and checkers with cuts and protrusions",
+  "native_source_resolutions": [
+    64
+  ],
+  "parameters": 83939,
+  "steps_completed": 14407,
+  "checkpoint_sha256": "08d4df608e2b085897cb5cc4617f399eec7f5bade13191c9a3f97fd59cfb5ed6",
+  "stopped_for_evaluation": true,
+  "early_stop_reason": "stable voxel precision and training loss plateau; advance to native-resolution and observed-mask refinement",
+  "pattern_step_rule": "step mod 3 = 0"
+}

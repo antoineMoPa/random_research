@@ -22,6 +22,7 @@ from daytime_image_teacher import build_model, pipeline
 from rolling_experiment import BASELINE, DATA, append
 from rolling_orbit import CAMERAS, fresh_examples, source_image
 from opacity_calibration import held_out_examples
+from raster_cache import load_rasters, pack, release_raw
 
 OUT = DATA / "experiment" / "novel-view"
 CACHE = DATA / ".rolling-novel-cache"
@@ -370,7 +371,7 @@ def load_parent(device="cuda"):
 
 
 @torch.no_grad()
-def prepare():
+def prepare(include_codes=False):
     CACHE.mkdir(exist_ok=True)
     corpus, _, dataset, _ = pipeline.scenes.data.expanded_corpus()
     pairs = pipeline.fields.pairing(corpus.specs)
@@ -390,6 +391,12 @@ def prepare():
         assert json.loads(marker.read_text()) == json.loads(json.dumps(metadata))
     else:
         write_json(marker, metadata)
+    if (CACHE / "rasters-packed.json").is_file():
+        if include_codes:
+            rebuild_parent_codes(record)
+        return
+    if not all((CACHE / f"{key}.npy").exists() for key in ("source", "views")):
+        (CACHE / "ready.npy").unlink(missing_ok=True)
     source = np.lib.format.open_memmap(
         CACHE / "source.npy",
         mode="r+" if (CACHE / "source.npy").exists() else "w+",
@@ -402,24 +409,12 @@ def prepare():
         dtype="uint8",
         shape=(total, len(VIEWS), 64, 64, 4),
     )
-    existing_codes = (CACHE / "codes.npy").exists()
-    codes = np.lib.format.open_memmap(
-        CACHE / "codes.npy",
-        mode="r+" if (CACHE / "codes.npy").exists() else "w+",
-        dtype="float16",
-        shape=(total, 2, record["latent_dim"]),
-    )
     ready = np.lib.format.open_memmap(
         CACHE / "ready.npy",
         mode="r+" if (CACHE / "ready.npy").exists() else "w+",
         dtype="uint8",
         shape=(total,),
     )
-    code_ready_path = CACHE / "codes-ready.npy"
-    if not existing_codes or not code_ready_path.exists():
-        np.save(code_ready_path, np.asarray(ready) if existing_codes else np.zeros(total, dtype="uint8"))
-    code_ready = np.load(code_ready_path, mmap_mode="r+")
-    model, _ = load_parent()
 
     def sparse(index):
         return pipeline.fields.sparse(corpus.target("field", index).cuda())
@@ -433,7 +428,7 @@ def prepare():
     rng = np.random.default_rng(SEED)
     order = np.concatenate([rng.permutation(group) for group in groups])
     rng.shuffle(order)
-    order = order[(ready[order] == 0) | (code_ready[order] == 0)]
+    order = order[ready[order] == 0]
     limit = int(os.environ.get("NOVEL_CACHE_LIMIT", total))
     for start in range(0, min(len(order), limit), 8):
         ids = order[start : min(start + 8, limit)]
@@ -464,15 +459,6 @@ def prepare():
                 rgb[i] = original
         pixels = pipeline.quantize(rgb)
         source[ids] = pixels.cpu().numpy()
-        bg = rgb.new_tensor(pipeline.BACKGROUND)
-        rgb = torch.where(
-            (pixels == pipeline.quantize(bg)).all(-1, keepdim=True),
-            bg,
-            pixels.float() / 255,
-        )
-        with torch.autocast("cuda", dtype=torch.bfloat16):
-            codes[ids, 0] = model.image_code(rgb).half().cpu().numpy()
-            codes[ids, 1] = model.encode(field).half().cpu().numpy()
         for j, camera in enumerate(VIEWS):
             rgb, alpha = pipeline.render_field(
                 field, *camera, side=64, steps=48, return_alpha=True
@@ -481,20 +467,21 @@ def prepare():
                 pipeline.quantize(torch.cat((rgb, alpha[..., None]), -1)).cpu().numpy()
             )
         ready[ids] = 1
-        code_ready[ids] = 1
         if start % 128 == 0:
             source.flush()
             views.flush()
-            codes.flush()
-            code_ready.flush()
             ready.flush()
             print("Cache", int(ready.sum()), "/", total, flush=True)
     source.flush()
     views.flush()
-    codes.flush()
-    code_ready.flush()
     ready.flush()
     print("Cache ready", int(ready.sum()), flush=True)
+    if ready.all():
+        del source, views
+        pack(CACHE)
+        release_raw(CACHE)
+    if include_codes:
+        rebuild_parent_codes(record)
 
 
 def prepare_mesh_views():
@@ -559,17 +546,15 @@ def view_loss(prediction, target, detail=0.0, overlap=0.0):
 
 
 def arrays(include_codes=True):
-    source, views, ready = (
-        np.load(CACHE / f"{key}.npy", mmap_mode="r")
-        for key in ("source", "views", "ready")
-    )
+    source, views = (load_rasters(CACHE, key) for key in ("source", "views"))
+    ready = np.load(CACHE / "ready.npy", mmap_mode="r")
     codes = None
     if include_codes:
         path = CACHE / "codes.npy"
         marker = CACHE / "codes-ready.npy"
         if not path.exists() or (marker.exists() and np.any(ready > np.load(marker, mmap_mode="r"))):
             print("Rebuilding optional parent-code cache", flush=True)
-            prepare()
+            prepare(include_codes=True)
         codes = np.load(path, mmap_mode="r")
         if marker.exists() and np.any(ready > np.load(marker, mmap_mode="r")):
             raise RuntimeError("Parent-code cache is incomplete; finish novel_view.py prepare")
@@ -599,6 +584,45 @@ class TargetRows:
         return pipeline.scenes.four_object_scene(
             [self.sparse(i) for i in members], angle
         )
+
+
+@torch.no_grad()
+def rebuild_parent_codes(record):
+    """Re-create only the optional legacy latent cache from packed RGB rows."""
+    source = load_rasters(CACHE, "source")
+    ready = np.load(CACHE / "ready.npy", mmap_mode="r")
+    path = CACHE / "codes.npy"
+    marker = CACHE / "codes-ready.npy"
+    if not path.exists():
+        np.save(marker, np.zeros(len(ready), dtype="uint8"))
+    elif not marker.exists():
+        np.save(marker, np.asarray(ready))
+    codes = np.lib.format.open_memmap(path, mode="r+" if path.exists() else "w+",
+                                      dtype="float16", shape=(len(ready), 2, record["latent_dim"]))
+    complete = np.load(marker, mmap_mode="r+")
+    order = np.flatnonzero(ready > complete)
+    if not len(order):
+        return
+    np.random.default_rng(SEED).shuffle(order)
+    rows, (model, _) = TargetRows(), load_parent()
+    limit = min(len(order), int(os.environ.get("NOVEL_CACHE_LIMIT", len(order))))
+    for start in range(0, limit, 8):
+        ids = order[start:min(start+8, limit)]
+        fields = torch.stack([rows.row(int(index)) for index in ids])
+        pixels = torch.from_numpy(source[ids]).cuda()
+        bg = pixels.new_tensor(pipeline.BACKGROUND, dtype=torch.float32)
+        rgb = torch.where((pixels == pipeline.quantize(bg)).all(-1, keepdim=True),
+                          bg, pixels.float() / 255)
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            codes[ids, 0] = model.image_code(rgb).half().cpu().numpy()
+            codes[ids, 1] = model.encode(fields).half().cpu().numpy()
+        complete[ids] = 1
+        if start % 128 == 0:
+            codes.flush()
+            complete.flush()
+            print("Parent codes", int(complete.sum()), "/", len(ready), flush=True)
+    codes.flush()
+    complete.flush()
 
 
 def fit(
@@ -651,10 +675,13 @@ def fit(
     coordinates = pose(VIEWS, "cuda")
     noise_rng = torch.Generator(device="cuda").manual_seed(SEED + 17)
     rows = TargetRows() if online_every else None
+    if mesh_every and not (CACHE / "mesh-views.npy").exists():
+        prepare_mesh_views()
     mesh = np.load(CACHE / "mesh-views.npy", mmap_mode="r") if mesh_every else None
     # The uint8 raster cache fits on the host 4060 when enough VRAM is free.
     # Otherwise use bounded disk-backed batches, preserving the same samples.
     gpu_cache = (
+        isinstance(src, np.ndarray) and isinstance(targets, np.ndarray) and
         src.nbytes + targets.nbytes < torch.cuda.mem_get_info()[0] - 1200 * 1024**2
     )
     if gpu_cache:
@@ -804,6 +831,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("prepare", "prepare-mesh", "fit"))
     parser.add_argument("--steps", type=int, default=5000)
+    parser.add_argument("--parent-codes", action="store_true", help="Also prepare optional legacy parent latents")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--detail", type=float, default=0.0)
     parser.add_argument("--rate", type=float, default=0.0006)
@@ -826,7 +854,7 @@ def main():
     torch.manual_seed(SEED)
     torch.set_float32_matmul_precision("high")
     if args.action == "prepare":
-        prepare()
+        prepare(include_codes=args.parent_codes)
     elif args.action == "prepare-mesh":
         prepare_mesh_views()
     else:

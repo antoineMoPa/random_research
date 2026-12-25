@@ -22,7 +22,10 @@ function paint(canvas, values, tileHeight = canvas.height) {
 }
 const canvas=$('#volume'), gl=canvas.getContext('webgl2'); let yaw=139*Math.PI/180,pitch=35.264*Math.PI/180,zoom=1;
 let draw=()=>{};
-let lastImage, lastCode;
+let lastImage, lastCode, projectedViewer, comparison;
+const version = $('#version');
+let showResult;
+version.onchange = () => showResult(comparison[version.selectedIndex]);
 let latentColumns=64, latentCellWidth=8, latentCellHeight=6;
 const roundtrip = $('#latent-roundtrip'), saveCode = $('#latent-save');
 roundtrip.onclick = async () => {
@@ -43,7 +46,7 @@ if(gl){
  in vec2 p; void main(){gl_Position=vec4(p,0,1);}`;
  const fs=`#version 300 es
  precision highp float; precision highp sampler3D;
- uniform sampler3D volume; uniform float yaw,pitch,zoom,fieldSide; out vec4 color;
+ uniform bool premultiplied; uniform sampler3D volume; uniform float yaw,pitch,zoom,fieldSide; out vec4 color;
  void main(){vec2 uv=(gl_FragCoord.xy/vec2(512.)*2.-1.)*1.08*zoom; float a=yaw,b=pitch;
  vec3 right=vec3(cos(a),0.,-sin(a)), up=vec3(-sin(a)*sin(b),cos(b),-cos(a)*sin(b)), forward=vec3(-sin(a)*cos(b),-sin(b),-cos(a)*cos(b));
  vec3 origin = uv.x * right + uv.y * up - 3. * forward;
@@ -68,6 +71,7 @@ if(gl){
      // Map the cube boundary to the outer voxel centers, as in align_corners=True.
      vec4 v = texture(volume, ((xyz.zyx + 1.) * inverseSpacing + .5) / fieldSide);
      float alpha = 1. - pow(max(1. - v.a, .000001), stepSize * inverseSpacing);
+     if (premultiplied) v.rgb /= max(v.a, .000001);
      rgb += trans * alpha * v.rgb;
      trans *= 1. - alpha;
    }
@@ -80,7 +84,8 @@ if(gl){
  const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,texture);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
  const fieldSideUniform = gl.getUniformLocation(program, 'fieldSide');
  draw=()=>{if(!fieldReady)return;gl.uniform1f(gl.getUniformLocation(program,'yaw'),yaw);gl.uniform1f(gl.getUniformLocation(program,'pitch'),pitch);gl.uniform1f(gl.getUniformLocation(program,'zoom'),zoom);gl.viewport(0,0,512,512);gl.drawArrays(gl.TRIANGLES,0,3);};
- worker.onmessage = ({ data }) => {
+ worker.onmessage = ({data}) => showResult(data);
+ showResult = data => {
    if (data.status) {
      status.textContent = data.status;
      return;
@@ -111,11 +116,14 @@ if(gl){
    // Half floats preserve the low opacities that round to zero in an 8-bit texture.
    const {fieldSide} = data;
    gl.uniform1f(fieldSideUniform, fieldSide);
+   gl.uniform1i(gl.getUniformLocation(program, 'premultiplied'), data.projected ? 1 : 0);
    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, fieldSide, fieldSide, fieldSide, 0,
      gl.RGBA, gl.FLOAT, data.field);
    fieldReady = true;
    draw();
-   status.textContent = 'Generated. Drag the field to explore.';
+   status.textContent = data.projected
+     ? (version.selectedIndex ? 'Stage 19 · drag to rotate.' : 'Projected 63³ · drag to rotate.')
+     : 'Generated. Drag the field to explore.';
    button.disabled = false;
  };
  let last;
@@ -151,7 +159,7 @@ let promptImage, previewUrl, imageSelection = 0, imageOnly = false, compactModel
 let sourceImages = [];
 let experimentDownloadApproved = false;
 let encoderDownloadApproved = false;
-const modelManifest = loadModelManifest().then(model => {
+const modelManifest = loadModelManifest().then(async model => {
   imageOnly = Boolean(model.config.image_only);
   compactModel = model.config.image_field === "compact-latent";
   if (compactModel) { latentColumns=256; latentCellWidth=latentCellHeight=2; imageInput.multiple=true; }
@@ -186,10 +194,38 @@ const modelManifest = loadModelManifest().then(model => {
     }[layout];
     if (promptImage) setPromptImage(promptImage, examples.value, sourceImages);
   }
-  setupExamples(model.experiment).catch(() => { $('#example-picker').hidden = true; });
+  if (!model.projected) setupExamples(model.experiment).catch(() => { $('#example-picker').hidden = true; });
   $('#views').closest('.panel').hidden = true;
   const modelLabel = $('#model-label');
   modelLabel.textContent = compactModel ? `Accepted compact stage ${model.compact_stage} · ${(model.weight_bytes/1e6).toFixed(1)} MB` : model.novel_view ? 'Best accepted · novel-view fusion' : (model.report_url ? 'Live viewer model' : (model.experiment === 'baseline' ? 'Best accepted model' : `Experiment ${model.experiment}`));
+  if (model.projected) {
+    projectedViewer = await import('./projected.js');
+    modelLabel.textContent = 'Projected 63³ cells · local ' + model.device.toUpperCase();
+    $('#viewer-intro').textContent = 'Try the jet or choose up to 12 posed images of one object. Compare both reconstructions at the same angle.';
+    $('#image-hint').textContent = 'Images stay on this machine. Check yaw and pitch for each source before reconstructing.';
+    $('#viewer-footer').textContent = 'Eight aligned predictions share one decoder. The twelve views below the input are rendered from the selected 3D field. ';
+    const photos = document.createElement('a');
+    photos.href = '../data/experiment/compact-latent/stage-19-internet-objects.html';
+    photos.textContent = 'Photo comparisons →';
+    $('#viewer-footer').append(photos);
+    if (model.guide) {
+      for (const [path, label] of [['projected-cells.pdf', 'Implementation guide'],
+                                  ['projected-cells.typ', 'Typst source'], ['projected_demo.py', 'Python demo']]) {
+        const link = document.createElement('a');
+        link.href = '../guide/' + path;
+        link.textContent = label;
+        link.download = path;
+        $('#viewer-footer').append(link);
+      }
+    }
+    roundtrip.hidden = true;
+    $('#latent-title').textContent = 'Shared code · 26,624 values (excludes local cells)';
+    $('#source-poses').oninput = () => { imageSelection++; };
+    projectedViewer.samples(model.gallery, examples, (files, index) => {
+      imageInput.value = '';
+      setPromptImage(files[0], index, files);
+    });
+  }
   if (model.accepted_description) modelLabel.title = model.accepted_description;
   const experimentLink = $('#experiment-link');
   experimentLink.href = model.novel_view ? '../data/baseline/novel-view/index.html' : (model.report_url ?? `../data/${model.experiment}/index.html`);
@@ -252,7 +288,15 @@ function setPromptImage(file, example = '', files = file ? [file] : []) {
   if (compactModel && file) files.forEach((source, i) => {
     const row = document.createElement('div'); row.className='source-pose';
     const name = document.createElement('span'); name.textContent=source.name || `Source ${i+1}`; row.append(name);
-    for (const [axis, value, min, max] of [['Yaw', (139+60*i)%360, -360, 360], ['Pitch', 35.26438968, -90, 90]]) {
+    if (projectedViewer && files.length > 1) {
+      const thumb = document.createElement('img');
+      thumb.alt = '';
+      thumb.onload = thumb.onerror = () => URL.revokeObjectURL(thumb.src);
+      thumb.src = URL.createObjectURL(source);
+      name.prepend(thumb);
+    }
+    const preset = projectedViewer && files.length === 3 && i > 0;
+    for (const [axis, value, min, max] of [['Yaw', preset ? 90*(i-1) : (139+60*i)%360, -360, 360], ['Pitch', preset ? 0 : 35.26438968, -90, 90]]) {
       const label=document.createElement('label'); label.textContent=axis+' (°)';
       const input=document.createElement('input'); input.type='number'; input.step='any'; input.min=min; input.max=max; input.value=value; input.required=true;
       label.append(input); row.append(label);
@@ -263,7 +307,7 @@ function setPromptImage(file, example = '', files = file ? [file] : []) {
   previewUrl = file ? URL.createObjectURL(file) : '';
   if (file) imagePreview.src = previewUrl;
   else imagePreview.removeAttribute('src');
-  imagePreview.hidden = !file;
+  imagePreview.hidden = !file || Boolean(projectedViewer && files.length > 1);
   const fromImage = Boolean(file);
   button.textContent = imageOnly ? 'Reconstruct voxels →' :
     fromImage ? 'Generate from image →' : 'Generate from text →';
@@ -335,6 +379,12 @@ promptForm.addEventListener('submit', async event => {
   button.disabled = true;
   const manifest = await modelManifest;
   if (!manifest) return;
+  const selection = imageSelection;
+  if (manifest.projected && sourceImages.length > 12) {
+    status.textContent = 'Choose at most 12 source images.';
+    button.disabled = false;
+    return;
+  }
   let image, images, cameras;
   if (fromImage) {
     try {
@@ -349,6 +399,31 @@ promptForm.addEventListener('submit', async event => {
       imageInput.focus();
       return;
     }
+  }
+  if (manifest.projected) {
+    if (selection !== imageSelection) {
+      status.textContent = 'Input changed. Reconstruct again for the new images.';
+      button.disabled = false;
+      return;
+    }
+    status.textContent = 'Reconstructing eight aligned predictions and the Stage 19 baseline…';
+    version.disabled = true;
+    try {
+      const pair = await projectedViewer.reconstruct(images, cameras);
+      if (selection !== imageSelection) {
+        status.textContent = 'Input changed. Reconstruct again for the new images.';
+        return;
+      }
+      comparison = pair;
+      $('#comparison').hidden = false;
+      version.selectedIndex = 0;
+      showResult(pair[0]);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      version.disabled = button.disabled = false;
+    }
+    return;
   }
   const [encoderReady, experimentReady, auxiliaryReady] = await Promise.all([
     fromImage || encoderDownloadApproved || hasCachedEncoderWeights(),

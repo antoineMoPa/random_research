@@ -7,6 +7,7 @@
 5. Save the recipe, checkpoint, scores, and `standard_report_format` [HTML](data/latest.html). The `prompt_set` in provenance points to the shared snapshot relative to `data/`.
 6. Set `quality_accepted` and refresh the local viewer only on a pass.
 
+- Refresh `data/latest.html` (baseline visuals, architecture) and `update.html` (brief SOTA, active experiment) after experiments and periodically during training.
 - After each experiment, remove old `intermediates.pt` files and caches duplicating published viewer weights. Keep datasets.
 
 Keep only the experiment and baseline; append results to one log, replacing the baseline on acceptance.

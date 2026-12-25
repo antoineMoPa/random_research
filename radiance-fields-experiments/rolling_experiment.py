@@ -20,7 +20,10 @@ import rolling_plan
 from precision_cycle import config_from, measured_metrics
 
 HERE = Path(__file__).resolve().parent
-DATA = HERE / 'data'
+sys.path.insert(0, str(HERE.parent / 'scripts'))
+from experiment_retention import project_data
+
+DATA = project_data('radiance-fields')
 CANDIDATE = DATA / 'experiment'
 BASELINE = DATA / 'baseline'
 LOG = DATA / 'experiment-log.jsonl'

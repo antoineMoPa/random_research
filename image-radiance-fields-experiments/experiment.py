@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'radiance-fields-experiments/data'))
 sys.path.insert(0, str(ROOT / 'scripts'))
-from experiment_retention import publish_experiment, reset_experiment
+from experiment_retention import project_data, publish_experiment, reset_experiment
 from radiance_cycle.backgrounds import PATTERNED_RECIPE, backdrop, source_objects
 from radiance_cycle.core import BACKGROUND, ISO, field_loss, ray_samples, render_field
 from radiance_cycle.image_pose import rotate_fields, translate
@@ -1401,7 +1401,7 @@ def main():
                 tuned_block = model.pixel_refinements[-2]
                 tuned_block.requires_grad_(True)
     rolling = args.number is None
-    directory = HERE / 'data' / ('experiment' if rolling else f'{args.number:06d}')
+    directory = project_data('image-radiance-fields') / ('experiment' if rolling else f'{args.number:06d}')
     progress = directory / 'training-progress.pt'
     if rolling:
         if args.parent and args.parent.resolve().is_relative_to(directory.resolve()):
@@ -1778,7 +1778,7 @@ def main():
         if not record_resolution_comparison(recipe, parent_recipe, metrics):
             gate = previous['silhouette_iou']
             if args.sequence_control:
-                for path in (HERE / 'data').glob('*/recipe.json'):
+                for path in project_data('image-radiance-fields').glob('*/recipe.json'):
                     if not path.parent.name.isdecimal() or (args.number is not None and int(path.parent.name) >= args.number):
                         continue
                     prior = json.loads(path.read_text())

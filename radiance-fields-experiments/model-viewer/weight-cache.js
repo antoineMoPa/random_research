@@ -16,6 +16,7 @@ export async function loadModelManifest() {
     const local = await fetch(new URL('local-weights.json', base), { cache: 'no-store' }).catch(() => null);
     if (local?.ok) {
       const manifest = await local.json().catch(() => null);
+      if (manifest?.projected && location.hostname === '127.0.0.1') return manifest;
       if (manifest?.experiment === experiment && manifest.quality_accepted && (manifest.novel_view || manifest.config?.image_field === "compact-latent")) return manifest;
     }
   }

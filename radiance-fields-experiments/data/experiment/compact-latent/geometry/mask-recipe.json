@@ -1,0 +1,26 @@
+{
+  "kind": "mask",
+  "parameters": 25293957,
+  "fp16_weight_bytes": 50587914,
+  "parent_sha256": "f84b10a4cdc8c95fae5668e2bd49af220e5bd65de7eb6cca3f2090f92355d47b",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "seed": 20261225,
+  "rate": 7.5e-05,
+  "batch_size": 6,
+  "max_steps": 100000,
+  "field_mix": 0.2,
+  "previous_steps": 6000,
+  "warm_start": {
+    "steps": 6000,
+    "sha256": "9b2950df7e937b6e2b1094c48e15c7c9845dcb8708bf8d76e29219ed2c698fc7"
+  },
+  "native_mask_projection": true,
+  "shared_image_mix": 0.2,
+  "deadline": 1798122361.7480702,
+  "latent_values": 26624,
+  "target": "ray opacity",
+  "source_plan": "1 or 3 posed RGB inputs; observed target every third step",
+  "loss": "opacity BCE/Dice with contour-band and local silhouette gradient errors",
+  "steps_completed": 13397,
+  "checkpoint_sha256": "d7356faf474bf3273db5a955e5ce7cfe78892ccb0b966fd747523f3b74bffc4e"
+}

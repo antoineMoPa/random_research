@@ -1,0 +1,82 @@
+{
+  "mode": "cells-refine",
+  "geometry": "stage19-mask-lift",
+  "parent": "cells-stable",
+  "channels": 8,
+  "cell_side": 63,
+  "cell_count": 250047,
+  "seed": 20261224,
+  "batch_size": 1,
+  "deadline": 1798137661.7480702,
+  "warm_channels": 8,
+  "parent_sha256": "f84b10a4cdc8c95fae5668e2bd49af220e5bd65de7eb6cca3f2090f92355d47b",
+  "dataset_sha256": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+  "pixel_or_cell_checkpoint_sha256": "08d4df608e2b085897cb5cc4617f399eec7f5bade13191c9a3f97fd59cfb5ed6",
+  "encode": "8 corner RGBA samples + spatially projected image features + global and spatial stage 19 latent",
+  "decode": "FP16 local codes + stage 19 latent and field \u2192 eight corner residuals, mean at shared vertices",
+  "field_input_fraction": 0.2,
+  "source_prior_preserves_opacity": true,
+  "pattern_augmentation": true,
+  "generated_view_counts": [
+    0,
+    4,
+    8,
+    12
+  ],
+  "generated_view_layout": "rings",
+  "image_cell_teacher_weight": 0.12,
+  "teacher_frozen": true,
+  "bounded_codes": true,
+  "code_regularization": 0.003,
+  "image_correct_occupancy_retention": 1.0,
+  "training_patterns": "alternating stripes and checkers with cuts and protrusions",
+  "pattern_step_rule": "step mod 7 in 0,1,2",
+  "native_source_resolutions": [
+    64,
+    128
+  ],
+  "source_mask_detail": true,
+  "source_mask_supervision": "observed alpha and contour",
+  "parameters": 87300,
+  "steps_completed": 19369,
+  "checkpoint_sha256": "9c4d18976230ae57a473579e907d74d57ce43ccb32640e937738e5495006a6db",
+  "stopped_for_evaluation": true,
+  "novel_checkpoint_sha256": "58d4388378f5e160c8c7906f76b4929485854c9a296b06db2c8376c9fbaa15fa",
+  "early_stop_reason": "joint precision and direct-view refinement plateau; dedicate remaining window to isolated image encoder",
+  "final_benchmark": {
+    "cohorts": {
+      "held_out": 24,
+      "fresh": 8,
+      "patterned": 8,
+      "checkered": 8
+    },
+    "source_routes": [
+      1,
+      3,
+      0
+    ]
+  },
+  "final_route_selection": {
+    "1": "cells-image",
+    "3": "cells-image",
+    "0": "cells-refine"
+  },
+  "seen_shape_calibration": {
+    "1": {
+      "mask": "refined",
+      "strength": 0.5
+    },
+    "3": {
+      "mask": "refined",
+      "strength": 0.25
+    }
+  },
+  "seen_direct_highpass_calibration": {
+    "1": 0.75,
+    "3": 1.0
+  },
+  "parent_decoder_generated_views": 6,
+  "parent_decoder_view_layout": "orbit",
+  "recommended_extra_local_generated_views": 0,
+  "final_full_benchmark_extra_local_views": 12
+}

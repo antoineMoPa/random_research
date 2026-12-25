@@ -12,6 +12,7 @@ import time
 from compact_latent import EXPERIMENT
 from compact_latent_progress import summary, window_file
 from novel_view import BASELINE, pipeline, write_json
+from experiment_retention import prune_compact_checkpoints
 
 
 def read(path):
@@ -66,7 +67,8 @@ def find_parent(target):
         recipe=read(EXPERIMENT/f'stage-{stage}-recipe.json')
         name=Path(recipe['warm_start']['path']).stem
         return int(name.split('-')[1])
-    candidates=[stage for stage in target if (EXPERIMENT/f'stage-{stage}-benchmark.json').exists()]
+    candidates=[stage for stage in target if (EXPERIMENT/f'stage-{stage}-benchmark.json').exists()
+                  and (EXPERIMENT/f'stage-{stage}-inference.pt').exists()]
     return max(candidates,key=evaluate_parent) if candidates else 9
 
 
@@ -117,6 +119,12 @@ def main(after, through):
             continue
         if not execute(trial,deadline):
             return
+    # Prune only when all registered trials have completed, since future trials
+    # may select older candidates by their benchmark scores.
+    if all(any(entry["stage"] == trial["stage"] and entry["status"] == "evaluated"
+               for entry in read(window_file())["experiments"])
+           for trial in read(window_file())["plan"]):
+        print("Pruned", prune_compact_checkpoints(EXPERIMENT, keep=(9,)), flush=True)
 
 
 if __name__=='__main__':

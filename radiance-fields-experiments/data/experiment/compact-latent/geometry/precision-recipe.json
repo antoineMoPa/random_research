@@ -1,0 +1,146 @@
+{
+  "name": "Projected 63³ cells",
+  "working_directory": "radiance-fields-experiments",
+  "parent": "stage-19-inference.pt",
+  "required_local_inputs": [
+    "Retained compact model, cells-image and mask decoder from the preceding geometry recipes",
+    "Shared mask verification and geometry/window.json with mask_lift_counts [1]",
+    "Training rows, rolling evaluation data and the original voxel corpus for retraining",
+    "refine-novel.pt for the optional direct 2D comparisons",
+    "geometry/photo-inputs for the separate real-photo gallery"
+  ],
+  "model_files": {
+    "stage-19-inference.pt": {
+      "size": 118537089,
+      "sha": "f84b10a4cdc8c95fae5668e2bd49af220e5bd65de7eb6cca3f2090f92355d47b"
+    },
+    "mask-shared-decoder.pt": {
+      "size": 22929765,
+      "sha": "d1daa05e12ff4ec9685a9a40eca2751ebad0fd34d6544066913c95fed2d42dc0"
+    },
+    "cells-image.pt": {
+      "size": 196645,
+      "sha": "50e967b918a84a08c6f08adea384a4fe0249b372914551a1352fa0f61efec64f"
+    },
+    "refine-novel.pt": {
+      "size": 87315,
+      "sha": "58d4388378f5e160c8c7906f76b4929485854c9a296b06db2c8376c9fbaa15fa"
+    },
+    "projected.pt": {
+      "size": 299975,
+      "sha": "02f12bc70101306fdc0d21ae30024d15dbdefdbcdc0e4d414965a3c0cec7dd92"
+    }
+  },
+  "model": {
+    "projection": {
+      "name": "projected",
+      "steps": 18000,
+      "seed": 20261224,
+      "dataset": "9cedadc9a67d8b9f0502bb9e90721fafe20b305cb2eb732018983e0825d972d8",
+      "cell": "50e967b918a84a08c6f08adea384a4fe0249b372914551a1352fa0f61efec64f",
+      "parameters": 143860,
+      "features": 8
+    },
+    "stage19_orbit_views": 6,
+    "local_generated_views": 0,
+    "global_values": 26624,
+    "cell_side": 63,
+    "channels": 8,
+    "pose_plane_shape": [
+      8,
+      64,
+      64
+    ],
+    "source_resolution": 64,
+    "field_side": 64,
+    "aligned_passes": 8,
+    "single_image_anchor_blend": 0.5,
+    "multi_image_alpha_correction": "a + 0.4*a*(1-a)",
+    "voxel_input": "cells-image only"
+  },
+  "reference_cameras": [
+    [
+      139,
+      35.26438968
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      90,
+      0
+    ]
+  ],
+  "evaluation_cameras": [
+    [
+      180,
+      0
+    ],
+    [
+      270,
+      0
+    ],
+    [
+      45,
+      35
+    ],
+    [
+      225,
+      -25
+    ],
+    [
+      20,
+      72
+    ],
+    [
+      120,
+      -60
+    ],
+    [
+      315,
+      16
+    ],
+    [
+      210,
+      37
+    ]
+  ],
+  "training": "python -m precision.projected --steps 18000 --deadline $DEADLINE",
+  "deadline": "DEADLINE is a future Unix timestamp in seconds. Allocate enough time to reach the specified step limit.",
+  "report": [
+    "python -m precision.report --evaluate --projected projected",
+    "python -m precision.confirm projected",
+    "python -m precision.storage",
+    "python -m precision.photos",
+    "python -m precision.report"
+  ],
+  "shell_setup": "D=data/experiment/compact-latent/geometry/detail",
+  "encode": "python -m precision.infer --cells \"$D/cells-image.pt\" --projected \"$D/precision/projected.pt\" --image photo.jpg --camera 139 35.26438968 --bits 16 --output encoded",
+  "replay": "python -m precision.infer --cells \"$D/cells-image.pt\" --projected \"$D/precision/projected.pt\" --archive encoded/ensemble.npz --output decoded",
+  "multi_input": "Supply one --image and one --camera YAW PITCH per posed input, in matching order.",
+  "training_controls": [
+    "python -m precision.harmonics",
+    "python -m precision.benchmark",
+    "python -m precision.surface --steps 14000 --deadline $DEADLINE",
+    "python -m precision.evaluate surface-result surface surface-10000",
+    "python -m precision.opacity_probe surface-2000",
+    "python -m precision.angular --name angular --steps 11000 --angular --deadline $DEADLINE",
+    "python -m precision.angular --name control --steps 11000 --deadline $DEADLINE",
+    "python -m precision.evaluate angular-result angular control projected",
+    "python -m precision.agreement --steps 2000 --deadline $DEADLINE"
+  ],
+  "comparisons": [
+    "python -m precision.pose_ensemble",
+    "python -m precision.pose_ensemble --checkpoint projected",
+    "python -m precision.camera_trial projected-5000",
+    "python -m precision.camera_trial projected --ensemble",
+    "python -m precision.consensus projected",
+    "python -m precision.consensus angular",
+    "python -m precision.consensus control",
+    "python -m precision.texture_transfer projected",
+    "python -m precision.storage --repack",
+    "python -m precision.robustness"
+  ],
+  "tests": "python -m unittest precision.test_precision"
+}

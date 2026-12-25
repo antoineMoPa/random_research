@@ -137,7 +137,6 @@ def promote(stage):
         raise ValueError('Incomplete prompt evaluation')
     published = VIEWER / 'published'
     live_manifest=published/'local-weights.json'
-    previous=json.loads(live_manifest.read_text()) if live_manifest.is_file() else {}
     baseline = BASELINE / 'compact'
     baseline.mkdir(exist_ok=True)
     provenance = json.loads((EXPERIMENT / f'stage-{stage}-standard' / 'provenance.json').read_text())
@@ -151,7 +150,8 @@ def promote(stage):
                         report_url=f'../data/experiment/compact-latent/stage-{stage}-standard/index.html')
         os.replace(folder / f'{digest}.bin', published / f'{digest}.bin')
         pending=baseline/'compact-inference.pending'
-        copyfile(checkpoint,pending)
+        pending.unlink(missing_ok=True)
+        os.link(checkpoint,pending)
         pending.replace(baseline/'compact-inference.pt')
         write_json(baseline/'provenance.json',provenance)
         write_json(baseline/'viewer-manifest.json',manifest)
@@ -173,14 +173,8 @@ def promote(stage):
                      prompt_scores=f'stage-{stage}-prompt-rmse.json',shared_latent_values=manifest["config"]["latent_dim"],
                      compact_weight_bytes=checkpoint.stat().st_size,viewer_weight_bytes=manifest['weight_bytes'])
         write_json(root_record,current)
-    previous_stage=previous.get('compact_stage')
-    previous_digest=previous.get('checkpoint_sha256')
-    if previous_stage and previous_digest and previous_digest!=digest:
-        retained=EXPERIMENT/f'stage-{previous_stage}-inference.pt'
-        old_binary=published/f'{previous_digest}.bin'
-        referenced=any(previous_digest in path.read_text() for path in published.glob('*.json'))
-        if old_binary.is_file() and retained.is_file() and not referenced and pipeline.training.digest(retained)==previous_digest:
-            old_binary.unlink()
+    from experiment_retention import prune_unreferenced_viewer_exports
+    prune_unreferenced_viewer_exports()
     print(f'Promoted stage {stage} locally ({manifest["weight_bytes"]/1e6:.2f} MB)')
 
 

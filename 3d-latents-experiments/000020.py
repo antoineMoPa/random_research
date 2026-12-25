@@ -14,9 +14,9 @@ from volume_comparison import comparison
 from model import reconstruction_loss
 
 sys.path.insert(0, str(ROOT / 'scripts'))
-from experiment_retention import publish_experiment, reset_experiment
+from experiment_retention import project_data, publish_experiment, reset_experiment
 
-OUTPUT = ROOT / 'data/3d-latents/experiment'
+OUTPUT = project_data('3d-latents') / 'experiment'
 VOXEL_ARCHITECTURE = dict(kind='voxel_attention', latent_dim=1024)
 IMAGE_ARCHITECTURE = dict(image_side=128, channels=(32, 64, 96, 160, 256), hidden_dim=512)
 
