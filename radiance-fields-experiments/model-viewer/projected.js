@@ -51,3 +51,35 @@ export function samples(gallery, select, choose) {
   select.value = String(Math.max(0, gallery.findIndex(row => row.name === 'jet')) * 2);
   select.onchange();
 }
+
+// A local Atlas request contains RGB bytes only. Field textures are little-endian FP16.
+export async function reconstructAtlas(images) {
+  const size = 256 * 256 * 3;
+  if (!images.length || images.length > 12 || images.some(im => im.length !== size))
+    throw Error('Choose 1 to 12 images of one object.');
+  const body = new Uint8Array(images.length * size);
+  images.forEach((im, i) => {
+    for (let k = 0; k < size; k++) body[i * size + k] = Math.round(im[k] * 255);
+  });
+  const res = await fetch('reconstruct', {
+    method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body,
+  });
+  if (res.status === 429) throw Error('The local model is busy. Try again in a moment.');
+  if (!res.ok) throw Error('Local inference failed (' + res.status + ').');
+  const buffer = await res.arrayBuffer();
+  const sides = [128, 64, 64];
+  const length = 8 + 4 * codeSize + sides.reduce((n, s) => n + 8 * s ** 3 + 4 * atlasSize, 0);
+  if (buffer.byteLength !== length) throw Error('Invalid Atlas response. Reload the viewer.');
+  const [preferred, count] = new Uint32Array(buffer, 0, 2);
+  const code = new Float32Array(buffer, 8, codeSize);
+  let offset = 8 + codeSize * 4;
+  const results = sides.map((fieldSide, index) => {
+    const field = new Uint16Array(buffer, offset, fieldSide ** 3 * 4);
+    offset += field.byteLength;
+    const views = new Float32Array(buffer, offset, atlasSize);
+    offset += views.byteLength;
+    const label = ['Atlas-128', 'Atlas-64', 'Stage 19'][index];
+    return {code, fieldSide, field, views, label, count, projected:true, image:images[0], fromImage:true};
+  });
+  return {results, preferred};
+}

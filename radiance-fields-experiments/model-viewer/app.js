@@ -22,7 +22,7 @@ function paint(canvas, values, tileHeight = canvas.height) {
 }
 const canvas=$('#volume'), gl=canvas.getContext('webgl2'); let yaw=139*Math.PI/180,pitch=35.264*Math.PI/180,zoom=1;
 let draw=()=>{};
-let lastImage, lastCode, projectedViewer, comparison;
+let lastImage, lastCode, projectedViewer, comparison, poseFree = false;
 const version = $('#version');
 let showResult;
 version.onchange = () => showResult(comparison[version.selectedIndex]);
@@ -64,9 +64,11 @@ if(gl){
  vec3 rgb = vec3(0.);
  float trans = 1.;
  if (end > start) {
-   float stepSize = (end - start) / 64.;
+   float samples = max(64., fieldSide);
+   float stepSize = (end - start) / samples;
    float inverseSpacing = (fieldSide - 1.) * .5;
-   for (int i = 0; i < 64; i++) {
+   for (int i = 0; i < 128; i++) {
+     if (float(i) >= samples || trans < .0001) break;
      vec3 xyz = origin + (start + (float(i) + .5) * stepSize) * forward;
      // Map the cube boundary to the outer voxel centers, as in align_corners=True.
      vec4 v = texture(volume, ((xyz.zyx + 1.) * inverseSpacing + .5) / fieldSide);
@@ -118,10 +120,12 @@ if(gl){
    gl.uniform1f(fieldSideUniform, fieldSide);
    gl.uniform1i(gl.getUniformLocation(program, 'premultiplied'), data.projected ? 1 : 0);
    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, fieldSide, fieldSide, fieldSide, 0,
-     gl.RGBA, gl.FLOAT, data.field);
+     gl.RGBA, data.field instanceof Uint16Array ? gl.HALF_FLOAT : gl.FLOAT, data.field);
    fieldReady = true;
    draw();
-   status.textContent = data.projected
+   status.textContent = data.label
+     ? data.label + ' · ' + data.count + (data.count === 1 ? ' distinct image' : ' distinct images') + ' · drag to rotate.'
+     : data.projected
      ? (version.selectedIndex ? 'Stage 19 · drag to rotate.' : 'Atlas-64 · drag to rotate.')
      : 'Generated. Drag the field to explore.';
    button.disabled = false;
@@ -160,6 +164,7 @@ let sourceImages = [];
 let experimentDownloadApproved = false;
 let encoderDownloadApproved = false;
 const modelManifest = loadModelManifest().then(async model => {
+  poseFree = Boolean(model.atlas);
   imageOnly = Boolean(model.config.image_only);
   compactModel = model.config.image_field === "compact-latent";
   if (compactModel) { latentColumns=256; latentCellWidth=latentCellHeight=2; imageInput.multiple=true; }
@@ -204,8 +209,18 @@ const modelManifest = loadModelManifest().then(async model => {
     $('#viewer-intro').textContent = 'Try the jet or choose up to 12 posed images of one object. Compare both reconstructions at the same angle.';
     $('#image-hint').textContent = 'Images stay on this machine. Check yaw and pitch for each source before reconstructing.';
     $('#viewer-footer').textContent = 'Eight aligned predictions share one decoder. The twelve views below the input are rendered from the selected 3D field. ';
+    if (poseFree) {
+      modelLabel.textContent = 'Atlas · RGB only · local ' + model.device.toUpperCase();
+      $('#viewer-title').textContent = 'Reconstruct an object';
+      $('#viewer-intro').textContent = 'Choose 1–12 views in any order. Compare the three models from the same angle.';
+      $('#image-hint').textContent = 'Use upright views with the full object visible on a plain background. The model checks alignment automatically. Images stay on this computer.';
+      $('#viewer-footer').textContent = 'Camera angles are estimated from pixels. Symmetric objects and wide changes in viewpoint can confuse alignment. ';
+      $('#image').width = $('#image').height = 256;
+      version.replaceChildren(...['Atlas-128 · 128³', 'Atlas-64 · frozen', 'Stage 19 · baseline'].map(label => new Option(label)));
+      $('#views').nextElementSibling.textContent = 'Twelve views rendered from the selected volume.';
+    }
     const photos = document.createElement('a');
-    photos.href = '../data/experiment/compact-latent/stage-19-internet-objects.html';
+    photos.href = poseFree ? '../data/atlas-photos.html' : '../data/experiment/compact-latent/stage-19-internet-objects.html';
     photos.textContent = 'Photo comparisons →';
     $('#viewer-footer').append(photos);
     if (model.guide) {
@@ -294,6 +309,11 @@ function setPromptImage(file, example = '', files = file ? [file] : []) {
       thumb.onload = thumb.onerror = () => URL.revokeObjectURL(thumb.src);
       thumb.src = URL.createObjectURL(source);
       name.prepend(thumb);
+    }
+    if (poseFree) {
+      row.style.gridTemplateColumns = '1fr';
+      poseControls.append(row);
+      return;
     }
     const preset = projectedViewer && files.length === 3 && i > 0;
     for (const [axis, value, min, max] of [['Yaw', preset ? 90*(i-1) : (139+60*i)%360, -360, 360], ['Pitch', preset ? 0 : 35.26438968, -90, 90]]) {
@@ -390,7 +410,7 @@ promptForm.addEventListener('submit', async event => {
     try {
       if (compactModel) {
         images = await Promise.all(sourceImages.map(source => readPromptImage(source, manifest.config.image_side)));
-        cameras = Array.from($('#source-poses').children, row => Array.from(row.querySelectorAll('input'), input => Number(input.value)));
+        if (!poseFree) cameras = Array.from($('#source-poses').children, row => Array.from(row.querySelectorAll('input'), input => Number(input.value)));
         image=images[0];
       } else image = await readPromptImage(file, manifest.config.image_side);
     } catch {
@@ -406,18 +426,20 @@ promptForm.addEventListener('submit', async event => {
       button.disabled = false;
       return;
     }
-    status.textContent = 'Reconstructing eight aligned predictions and the Stage 19 baseline…';
+    status.textContent = poseFree ? 'Estimating cameras and reconstructing three volumes…' : 'Reconstructing eight aligned predictions and the Stage 19 baseline…';
     version.disabled = true;
     try {
-      const pair = await projectedViewer.reconstruct(images, cameras);
+      const {results, preferred} = poseFree
+        ? await projectedViewer.reconstructAtlas(images)
+        : {results: await projectedViewer.reconstruct(images, cameras), preferred: 0};
       if (selection !== imageSelection) {
         status.textContent = 'Input changed. Reconstruct again for the new images.';
         return;
       }
-      comparison = pair;
+      comparison = results;
       $('#comparison').hidden = false;
-      version.selectedIndex = 0;
-      showResult(pair[0]);
+      version.selectedIndex = preferred;
+      showResult(results[preferred]);
     } catch (error) {
       status.textContent = error.message;
     } finally {

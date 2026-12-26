@@ -3,6 +3,7 @@
 import argparse
 import json
 import mimetypes
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -50,9 +51,7 @@ class Model:
             if pipeline.training.digest(path) != weights[path.name]["sha"]:
                 raise RuntimeError(f"Selected weights changed: {path.name}")
         self.parent = load_compact(DETAIL.parents[1] / "stage-19-inference.pt", device)
-        self.mask = load_aux(
-            self.parent, "mask", device, checkpoint=DETAIL.parent / "mask-shared-decoder.pt"
-        )
+        self.mask = load_aux(self.parent, "mask", device, checkpoint=DETAIL.parent / "mask-shared-decoder.pt")
         self.mask.lift_counts = [1]
         self.net = load_cell_model(DETAIL / "cells-image.pt", device)
         self.decoder = load_projected(RUN / "projected.pt", weights["cells-image.pt"]["sha"], device)
@@ -79,12 +78,11 @@ class Model:
         return b"".join(x.cpu().numpy().astype("<f4", copy=False).tobytes() for x in (code, pair, atlas))
 
 
-def assets(device):
+def assets(device, atlas=None):
     viewer = ROOT / "model-viewer"
-    files = {
-        "/model-viewer/" + f.name: f for f in viewer.iterdir() if f.suffix in (".js", ".css", ".html")
-    }
+    files = {"/model-viewer/" + f.name: f for f in viewer.iterdir() if f.suffix in (".js", ".css", ".html")}
     files["/model-viewer/"] = viewer / "index.html"
+    files["/data/atlas-photos.html"] = RUN / "atlas/photos.html"
     docs = ["projected-cells.pdf", "projected-cells.typ", "projected_demo.py"]
     for name in docs:
         files["/guide/" + name] = TASK / name
@@ -112,6 +110,11 @@ def assets(device):
             view_layout="rings",
         ),
     )
+    if atlas:
+        manifest.update(atlas=True, mode=atlas["mode"])
+        manifest["config"]["image_side"] = 256
+        if atlas["gallery"]:
+            manifest["gallery"] = atlas["gallery"]
     return files, json.dumps(manifest).encode()
 
 
@@ -155,20 +158,32 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= LIMIT * (PIXELS + 2) * 4:
+            if self.server.atlas:
+                from precision.atlas.local import PIXELS as full_pixels, inputs as read_rgb
+
+                maximum = LIMIT * full_pixels
+            else:
+                maximum = LIMIT * (PIXELS + 2) * 4
+            if not 0 < length <= maximum:
                 return self.send_error(413)
             self.connection.settimeout(15)
             body = self.rfile.read(length)
             if len(body) != length:
                 return self.send_error(400)
-            poses, images = inputs(body)
+            if self.server.atlas:
+                images = read_rgb(body)
+            else:
+                poses, images = inputs(body)
         except ValueError:
             return self.send_error(400)
         model = self.server.model
         if not model.lock.acquire(blocking=False):
             return self.send_error(429)
         try:
-            result = model.predict(poses, images)
+            if self.server.atlas:
+                result = self.server.atlas.response(images)
+            else:
+                result = model.predict(poses, images)
         except RuntimeError:
             self.log_error("Inference failed")
             return self.send_error(500)
@@ -178,18 +193,27 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    torch.use_deterministic_algorithms(True, warn_only=True)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument(
         "--device", choices=["cuda", "cpu"], default="cuda" if torch.cuda.is_available() else "cpu"
     )
     args = parser.parse_args()
-    torch.set_num_threads(4)
+    torch.set_num_threads(2)
+    config = RUN / "atlas/viewer.json"
+    selected = json.loads(config.read_text()) if config.is_file() else None
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-        server.files, server.manifest = assets(args.device)
+        server.files, server.manifest = assets(args.device, selected)
         server.model = Model(args.device)
+        server.atlas = None
+        if selected:
+            from precision.atlas.local import Local
+
+            server.atlas = Local(server.model, selected)
         print(
-            f"Atlas-64 viewer ({args.device}) at http://127.0.0.1:{server.server_port}/model-viewer/",
+            f"Atlas-{'128' if selected else '64'} viewer ({args.device}) at http://127.0.0.1:{server.server_port}/model-viewer/",
             flush=True,
         )
         server.serve_forever()
