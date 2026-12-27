@@ -160,6 +160,11 @@ def select():
     extra = RECIPE.with_name("atlas-native-recipe.json")
     if extra.exists():
         rows.extend(by_row[i] for i in json.loads(extra.read_text())["rows"])
+    views = RECIPE.with_name("atlas-views-recipe.json")
+    if views.exists():
+        used = {r["trellis"]["row"] for r in rows}
+        panel = json.loads(views.read_text())
+        rows.extend(by_row[i] for i in panel["rows"] + panel.get("replication", []) if i not in used)
     assert len({r["source_sha256"] for r in rows}) == len(rows)
     path = WORK / "pool.jsonl"
     tmp = path.with_suffix(".tmp")

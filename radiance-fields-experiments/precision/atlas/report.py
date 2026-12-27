@@ -271,6 +271,13 @@ def publish(status):
         if selection and config["weights"] == selection["weights"]:
             numbers, panel = selected_panel(selection)
             extra += numbers
+    from .views.report import section
+
+    summary, study = section()
+    if study:
+        extra = summary
+    if config.get("view_model"):
+        best = "Atlas-128 · one photo to three views"
     stamp = datetime.now().astimezone().strftime("%d %b %Y · %H:%M %Z")
     intro = f"<header>3D latents · {stamp}</header><h1>{best}</h1>{extra}<p><b>Run status</b> · {escape(status)}</p>"
     body = (
@@ -278,11 +285,22 @@ def publish(status):
     )
     write_html(
         TASK / "update.html",
-        body + "<small>Open latest.html for comparisons and architecture.</small></body></html>",
+        body
+        + '<nav><a href="http://127.0.0.1:8765/data/latest.html">Full report</a><a href="http://127.0.0.1:8765/model-viewer/">Local viewer</a></nav></body></html>',
     )
     page = HEADER + "<title>Atlas · Reconstruction</title><style>" + CSS + "</style><body>" + intro
-    if selection.get("test") and panel:
+    if 'id="scores"' in study:
+        turns = '<a href="#rotation">Rotate examples</a>' if 'id="rotation"' in study else ""
+        page += (
+            '<nav><a href="#generation">Predictions</a><a href="#scores">Results</a>'
+            + turns
+            + '<a href="#single-architecture">Architecture</a><a href="http://127.0.0.1:8765/model-viewer/">Local viewer</a></nav>'
+        )
+    elif selection.get("test") and panel:
         page += '<nav><a href="#examples">Test images</a><a href="#views">View counts</a><a href="#demo">One vs three</a><a href="#architecture">Architecture</a><a href="http://127.0.0.1:8765/model-viewer/">Local viewer</a></nav>'
+    page += study
+    if study:
+        page += "<details><summary>Earlier Atlas-128 baseline and real multi-image experiments</summary>"
     page += panel
     if (WORK / "unseen.html").exists():
         page += '<div id="demo">' + (WORK / "unseen.html").read_text() + "</div>"
@@ -363,6 +381,8 @@ def publish(status):
                 + table(dict(history))
                 + "</section></details>"
             )
+    if study:
+        page += "</details>"
     page += """
     <section id="architecture"><h2>Architecture</h2>
     <p><b>Stage 19</b> encodes 64 × 64 RGB images into a shared latent. Six generated views help decode the 64³ field.</p>

@@ -176,19 +176,30 @@ class Local:
             self.one = load_correction("one.pt", model.device)[0]
         self.head, _ = decoder(config["head"], model.device)
         self.extras = refinements(config["weights"], model.device)
+        self.views = None
+        if "view_model" in config:
+            from .views.pipeline import Pipeline
+            from .views.select import signature
+
+            spec = config["view_model"]
+            if not self.one or signature(config, spec["variant"], spec["weight"]) != spec:
+                raise RuntimeError("One-image model mismatch")
+            self.views = Pipeline(model.device, spec["variant"], spec["weight"])
         self.mode = config["mode"]
         self.joint = config.get("joint", False)
         self.framing = load_framing(model.device) if "framing.pt" in config["weights"] else None
 
     @torch.inference_mode()
-    def reconstruct(self, images):
+    def reconstruct(self, images, previews=None, source_ids=None):
         model = self.model
         rgb = images.to(model.device)
         bg = rgb.new_tensor(BG)
         rgb = torch.where(((rgb - bg).abs() < 0.5 / 255).all(-1, keepdim=True), bg, rgb)
+        order = list(range(len(rgb)))
         cropped = False
         if self.framing is not None:
-            rgb = rgb[ordered(rgb)]
+            order = ordered(rgb)
+            rgb = rgb[order]
             before = plain_background(rgb)
             rgb = normalize(self.framing, rgb, "selective") if len(rgb) > 1 else plain_background(rgb)
             cropped = not torch.equal(before, rgb)
@@ -203,23 +214,31 @@ class Local:
         else:
             ids, cams = register(self.pose, rgb)
             rgb = rgb[ids]
+        if source_ids is not None:
+            source_ids.extend(order[i] for i in ids)
         small = F.avg_pool2d(rgb.movedim(-1, 1), 4).movedim(1, -1)[None]
         code = model.parent.encode_images(small, cams).half().float()
         stage = model.parent.reconstruct(code, True, cams[0])
         atlas = estimate(model.parent, model.mask, model.net, model.decoder, small, cams)
         raw = self.head(atlas, rgb, cams)
-        if self.one and len(ids) == 1:
-            fine = single_prediction(self.one, atlas, raw, rgb, cams)
+        if self.views is not None and len(ids) == 1:
+            fine, pred = self.views.predict(self, atlas, raw, rgb, cams[0])
+            if previews is not None:
+                previews.append(pred[..., :3])
         else:
-            fine = preserve(atlas, raw, len(ids) == 1)
-        for net in self.extras:
-            fine = net(fine, rgb, cams)
+            if self.one and len(ids) == 1:
+                fine = single_prediction(self.one, atlas, raw, rgb, cams)
+            else:
+                fine = preserve(atlas, raw, len(ids) == 1)
+            for net in self.extras:
+                fine = net(fine, rgb, cams)
         preferred = int((len(ids) == 1 and self.mode == "multi") or self.mode == "compare")
         return code, (fine, atlas, stage), cams, preferred
 
     @torch.inference_mode()
-    def response(self, images):
-        code, fields, cams, preferred = self.reconstruct(images)
+    def response(self, images, include_views=False):
+        previews = [] if include_views else None
+        code, fields, cams, preferred = self.reconstruct(images, previews)
         chunks = [
             np.array([preferred, len(cams)], dtype="<u4").tobytes(),
             code.cpu().numpy().astype("<f4").tobytes(),
@@ -232,6 +251,9 @@ class Local:
             premul = torch.cat((field[..., :3] * field[..., 3:], field[..., 3:]), -1)
             chunks.append(premul.half().cpu().numpy().astype("<f2", copy=False).tobytes())
             chunks.append(atlas.cpu().numpy().astype("<f4", copy=False).tobytes())
+        if previews:
+            strip = torch.cat(previews[0].unbind(), dim=1)
+            chunks.append((strip.clamp(0, 1) * 255).round().byte().cpu().numpy().tobytes())
         return b"".join(chunks)
 
 

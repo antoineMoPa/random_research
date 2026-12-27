@@ -29,10 +29,22 @@ def run():
         with Image.open(images / (entry["id"] + ".jpg")) as f:
             photo = prepare_photo(ImageOps.exif_transpose(f).convert("RGB"), 256)
         rgb = torch.from_numpy(np.array(photo)[::-1].copy())[None].float() / 255
-        _, fields, cams, preferred = viewer.reconstruct(rgb)
+        previews = []
+        _, fields, cams, preferred = viewer.reconstruct(rgb, previews)
         html += f'<section><h2>{escape(entry["title"])}</h2>'
         labels = ["Atlas-128", "Atlas-64", "Stage 19"]
         html += f"<p>Viewer default · {labels[preferred]} · input elevation {cams[0][1]:.1f}°</p>"
+        if previews:
+            from .views.report import gallery
+
+            html += "<h3>Single-image predictions</h3>"
+            html += gallery(
+                [("Input", picture(rgb))]
+                + [
+                    (label, picture(image[None]))
+                    for label, image in zip(("+65°", "−65°", "Rear"), previews[0])
+                ]
+            )
         for offset in [40, 145]:
             row = {
                 "Original" if offset == 40 else "Preprocessed": rgb if offset == 40 else plain_background(rgb)

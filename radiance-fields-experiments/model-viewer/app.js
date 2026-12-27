@@ -111,6 +111,8 @@ if(gl){
    }
    if (!data.reencode) $('#result-image-title').textContent = data.fromImage ? 'Image prompt' : 'First impression';
    paint($('#image'), data.image);
+   $('#generated-panel').hidden = !data.generated;
+   if (data.generated) paint($('#generated-views'), data.generated);
    const views = $('#views');
    views.closest('.panel').hidden = !data.views;
    if (data.views) paint(views, data.views, 64);
@@ -213,7 +215,7 @@ const modelManifest = loadModelManifest().then(async model => {
       modelLabel.textContent = 'Atlas · RGB only · local ' + model.device.toUpperCase();
       $('#viewer-title').textContent = 'Reconstruct an object';
       $('#viewer-intro').textContent = 'Choose 1–12 views in any order. Compare the three models from the same angle.';
-      $('#image-hint').textContent = 'Use upright views with the full object visible on a plain background. The model checks alignment automatically. Images stay on this computer.';
+      $('#image-hint').textContent = 'Center the full upright object on a plain background. Leave a small margin around it. The model checks alignment automatically. Images stay on this computer.';
       $('#viewer-footer').textContent = 'Camera angles are estimated from pixels. Symmetric objects and wide changes in viewpoint can confuse alignment. ';
       $('#image').width = $('#image').height = 256;
       version.replaceChildren(...['Atlas-128 · 128³', 'Atlas-64 · frozen', 'Stage 19 · baseline'].map(label => new Option(label)));

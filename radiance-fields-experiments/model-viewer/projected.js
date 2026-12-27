@@ -62,14 +62,15 @@ export async function reconstructAtlas(images) {
     for (let k = 0; k < size; k++) body[i * size + k] = Math.round(im[k] * 255);
   });
   const res = await fetch('reconstruct', {
-    method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body,
+    method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'X-Atlas-Views': '3'}, body,
   });
   if (res.status === 429) throw Error('The local model is busy. Try again in a moment.');
   if (!res.ok) throw Error('Local inference failed (' + res.status + ').');
   const buffer = await res.arrayBuffer();
   const sides = [128, 64, 64];
   const length = 8 + 4 * codeSize + sides.reduce((n, s) => n + 8 * s ** 3 + 4 * atlasSize, 0);
-  if (buffer.byteLength !== length) throw Error('Invalid Atlas response. Reload the viewer.');
+  const previews = buffer.byteLength === length + 3 * size;
+  if (!previews && buffer.byteLength !== length) throw Error('Invalid Atlas response. Reload the viewer.');
   const [preferred, count] = new Uint32Array(buffer, 0, 2);
   const code = new Float32Array(buffer, 8, codeSize);
   let offset = 8 + codeSize * 4;
@@ -81,5 +82,8 @@ export async function reconstructAtlas(images) {
     const label = ['Atlas-128', 'Atlas-64', 'Stage 19'][index];
     return {code, fieldSide, field, views, label, count, projected:true, image:images[0], fromImage:true};
   });
+  if (previews && count === 1) {
+    results[0].generated = Float32Array.from(new Uint8Array(buffer, length), v => v / 255);
+  }
   return {results, preferred};
 }

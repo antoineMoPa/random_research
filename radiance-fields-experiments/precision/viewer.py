@@ -181,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(429)
         try:
             if self.server.atlas:
-                result = self.server.atlas.response(images)
+                result = self.server.atlas.response(images, self.headers.get("X-Atlas-Views") == "3")
             else:
                 result = model.predict(poses, images)
         except RuntimeError:
